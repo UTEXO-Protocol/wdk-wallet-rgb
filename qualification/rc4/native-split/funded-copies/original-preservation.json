@@ -1,0 +1,43 @@
+{
+  "wallets": {
+    "node/sender": {
+      "fileCount": 71,
+      "originalTreeBeforeSha256": "1f4dc7598396ed65d1bfb806581d2a01a4c51585d2bdfc3cb6b05faeb0f6fade",
+      "copyBytesAndModesMatched": true,
+      "noOriginalFileHandles": true,
+      "copyFilesUseIndependentInodes": true,
+      "originalTreeAfterSha256": "1f4dc7598396ed65d1bfb806581d2a01a4c51585d2bdfc3cb6b05faeb0f6fade",
+      "originalsByteAndMetadataIdentical": true
+    },
+    "node/receiver": {
+      "fileCount": 17,
+      "originalTreeBeforeSha256": "599aab144a7f7dcd9bc348bd820cd03a80beefb0db5ac05795d7f90839ec37f6",
+      "copyBytesAndModesMatched": true,
+      "noOriginalFileHandles": true,
+      "copyFilesUseIndependentInodes": true,
+      "originalTreeAfterSha256": "599aab144a7f7dcd9bc348bd820cd03a80beefb0db5ac05795d7f90839ec37f6",
+      "originalsByteAndMetadataIdentical": true
+    },
+    "bare/sender": {
+      "fileCount": 71,
+      "originalTreeBeforeSha256": "b2cc15a80d25b9a8ce3e471c2706a7a0157b71580ec5cc3b0494a6f9d88b08b3",
+      "copyBytesAndModesMatched": true,
+      "noOriginalFileHandles": true,
+      "copyFilesUseIndependentInodes": true,
+      "originalTreeAfterSha256": "b2cc15a80d25b9a8ce3e471c2706a7a0157b71580ec5cc3b0494a6f9d88b08b3",
+      "originalsByteAndMetadataIdentical": true
+    },
+    "bare/receiver": {
+      "fileCount": 17,
+      "originalTreeBeforeSha256": "405a5f0a733570e7ddf4c665abca79f18d80d8be8da3d50bc6ec1f72475342a0",
+      "copyBytesAndModesMatched": true,
+      "noOriginalFileHandles": true,
+      "copyFilesUseIndependentInodes": true,
+      "originalTreeAfterSha256": "405a5f0a733570e7ddf4c665abca79f18d80d8be8da3d50bc6ec1f72475342a0",
+      "originalsByteAndMetadataIdentical": true
+    }
+  },
+  "allOriginalsUnchanged": true,
+  "walletsCopied": 4,
+  "financialMutationsRequested": false
+}

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "scope": "Partial-target scripts/qualify-desktop.sh qualification; reused admitted binaries, no native compilation; these partial archives are not release artifacts",
+  "wrapperSource": "7c9bb42962c1a23d8c11fa4cbf96fa8196c57f78",
+  "nativeProducer": "60f22b2a62665ee61c4d0898320e29999c9f6209",
+  "nativeBuildPerformed": false,
+  "cases": [
+    {
+      "runtime": "node",
+      "target": "darwin-arm64",
+      "status": "passed",
+      "nativeSha256": "861d06600b835919e2e7912903968abaa6e7cb7141489768c193823415c0ca66",
+      "localLog": "partial-tools/node.log",
+      "checks": [
+        "source-only workspace with one native target staged",
+        "all 17 local archives installed with ignore-scripts and omit=optional",
+        "packed default native resolution and contract import/export/reopen",
+        "all five network profiles admit offline reads and public account keys",
+        "wrong native hash rejection",
+        "explicit custom-addon path"
+      ]
+    },
+    {
+      "runtime": "bare",
+      "target": "darwin-arm64",
+      "status": "passed",
+      "nativeSha256": "684d838bf14e13c2ade76955aa4423c2a11079d771d260db5715b9e67e5abf9a",
+      "localLog": "partial-tools/bare.log",
+      "checks": [
+        "source-only workspace with one native target staged",
+        "all 17 local archives installed with ignore-scripts and omit=optional",
+        "packed default native resolution and contract import/export/reopen",
+        "all five network profiles admit offline reads and public account keys",
+        "wrong native hash rejection",
+        "direct exclusive handle ownership and eight teardown/reopen cycles",
+        "bare-type 1.6.0 consumer compatibility"
+      ]
+    }
+  ]
+}

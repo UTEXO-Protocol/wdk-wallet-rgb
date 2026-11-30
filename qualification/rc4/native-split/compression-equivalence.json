@@ -1,0 +1,108 @@
+{
+  "source": "5f19dad46f73909f541af4d12ad88e174b67866a",
+  "sameUnpackedBytes": true,
+  "packages": [
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-darwin-arm64",
+      "macosSha256": "780056daf00bb6c5067abc57b7d74bc4d3f4b9e497db54c439bcafa6dc54a461",
+      "linuxSha256": "55a97e63088d54310c3d2bbb550a9d453b6efa896e4dc2a232c6e506e1fbd182",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-darwin-x64",
+      "macosSha256": "c5abdcec99041bebf113bd757ea5976e11b4ef2a155ae349cba259e5bd9893d6",
+      "linuxSha256": "2a274c7e0721b6e3606bef3ad0d9758e8b73d5650a890c527e3ab1e6c779fd4b",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-linux-arm64-gnu",
+      "macosSha256": "5f08d4d1c38a41f35aabb5c147905bde08c46d8f10c1be30e81998313263bba0",
+      "linuxSha256": "48b19cf314bba7143e20c5082684098db400b60ed5d249c0ff9b0070842ed23b",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-linux-x64-gnu",
+      "macosSha256": "622562fd3a7b53ea86b692af1b86a5667136472a2c5b586d4d9d2e07de10d599",
+      "linuxSha256": "db18df2f65d598699728ebd9e9c88e9dd77389480700ec136571ac076d548df1",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-linux-x64-musl",
+      "macosSha256": "d0b196bf394186487be5412dabc833b8865c1d8bacdf599144654cd2d2988c3f",
+      "linuxSha256": "16512ebe89312b316019286ac4eb8bf016942c963d66a9eccc877d979295f2df",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-arm",
+      "macosSha256": "e4b285e7ced3f5a6bfd70289f6fa541ac0388887f87e35e6f5bba1c6f0da0b01",
+      "linuxSha256": "871a25455c9c60319e0086cc6dff3869d9e3c1cb1fca56c98f11e65357e30935",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-arm64",
+      "macosSha256": "5fd22c757ede56beac4e3b9a4910f2482cfd8de3b0446ea479be1d49129b1424",
+      "linuxSha256": "3a8cd85aa78ad21f3069ec2ed8903fd52135422f2c69555580a75192b4fd009d",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-ia32",
+      "macosSha256": "68dcd3af18c668186f0dc73c905f925ef70f9926d392ed9f634502876f7faeb8",
+      "linuxSha256": "527d1cf656e427a66bfee71322eea5da5ba86953144cf8478dff48f1b9a6af4e",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-x64",
+      "macosSha256": "ee737a8ba141efcc07941c5d6e5c6dbed013c17625477e53bbf09b9845e90587",
+      "linuxSha256": "f0411785d2b83631b480a89011fd5a2525847f561cba9c118830e12aca93725a",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-darwin-arm64",
+      "macosSha256": "36dd0d3af3dbcc4fb8de1b79b4eef2c42f3f663540d75c4036c60609949304e3",
+      "linuxSha256": "1486e79c24c205d782c7a14663c7f1cb608eea6cb4336248b2b7594562dddcbb",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-darwin-x64",
+      "macosSha256": "0ac6cf8cf2d6fa416aaec616beb7863ca5cf87231e8df23a4c806f7cd8f93a27",
+      "linuxSha256": "d49c66033a38715976d62062cbf70c6c1553f949f59052d0d6e76f293c5a84ed",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-ios-arm64",
+      "macosSha256": "3e17cdc0aa37f61634b5b27394ebf41b0e9981d28b835daec14b82ed1f032c87",
+      "linuxSha256": "4bf2050eb40dd25c8ecd03e41295021bf350c59d5e1c3f9d96a27e613492e29c",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-ios-arm64-simulator",
+      "macosSha256": "bd761570e7e7bf9cfa5113d3b5fa6395810cff76deb20d431f1664e235505907",
+      "linuxSha256": "8e5b5417292271ee3cf0b8252d7cdd09c172ba7758d8f325b8f1c4d5d761be18",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-ios-x64-simulator",
+      "macosSha256": "d0e6e9dbed1cd3ec77c442cb0fc7766e2b6bc0473e55240f8b21de097e58fcc2",
+      "linuxSha256": "e61d6afc14d45cda6e44cbfe3d26f81c7579b7b2c4e543cbc9aa4ea0486a5e5a",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-linux-arm64",
+      "macosSha256": "d7f6295640c093a65b778b72d699a4ea25a9eeaf40b4c4580c38c146fd3c8806",
+      "linuxSha256": "af91e3c82fcc4f2858281ec8f432b0f87d24082b595a35e9899d6f85c7a09699",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-linux-x64",
+      "macosSha256": "2d886b7dcffe677fc14dbc3344dc59dd4c2718610072ad9ef9b6a27f302e5742",
+      "linuxSha256": "dd4aad67d1b55e030eff3b58819de46369f884c742b5a30759be54040f467eeb",
+      "sameFiles": true
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb",
+      "macosSha256": "02b2559083303c5cd0e07545b0c034cece4361058d7a36ce841bdd813cae89fa",
+      "linuxSha256": "25296cbdf48f50e48d853068a5b347fdb93517e7e2d32d3dcda219f1343ca72c",
+      "sameFiles": true
+    }
+  ]
+}

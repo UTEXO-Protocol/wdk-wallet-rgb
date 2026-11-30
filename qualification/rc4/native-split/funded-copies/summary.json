@@ -1,0 +1,33 @@
+{
+  "source": "5f19dad46f73909f541af4d12ad88e174b67866a",
+  "sdkArchiveSha256": "02b2559083303c5cd0e07545b0c034cece4361058d7a36ce841bdd813cae89fa",
+  "distributionManifestSha256": "5e929d3a1b483eb033e7433c959e2ffd1ff75990d20f354339e71bc165a7257f",
+  "nativeHashes": {
+    "node": "861d06600b835919e2e7912903968abaa6e7cb7141489768c193823415c0ca66",
+    "bare": "684d838bf14e13c2ade76955aa4423c2a11079d771d260db5715b9e67e5abf9a"
+  },
+  "defaultPackageAutoload": true,
+  "all17PackagesVerified": true,
+  "walletCopies": 4,
+  "originalWalletsByteAndMetadataIdentical": true,
+  "originalTransactionsStillConfirmed": 18,
+  "sdkTransfersRecovered": 8,
+  "burnProofsRecovered": 10,
+  "offlineAndOnlineProcessRestart": true,
+  "financialMutationsRequested": false,
+  "chainAndMempoolUnchanged": true,
+  "receipts": {
+    "qualification.json": "6885f2039091e003e564ad5ee0283da5b2b11b03969804dd998858b979290c9a",
+    "installed-admission.json": "8cf970251a9208c011e8f228979a7f2c4016593f296dfd7aa4e5e8d0e304fffe",
+    "original-preservation.json": "38947fede0d6bb64cda85e12b73eaf32275f361e73a400d4694a79a4eeecfcda",
+    "chain-before.json": "c3857144e25fb831f98ccc80d99ce31110148baf4671c8dad5e4084effa24204",
+    "chain-after.json": "c3857144e25fb831f98ccc80d99ce31110148baf4671c8dad5e4084effa24204"
+  },
+  "reproductionScripts": {
+    "run-qualification.py": "411f3b533cd09c4b5259707b86f6bddab3ef0a8e0d4864b22d83ef2b31192309",
+    "recover-copies.mjs": "ad0946fa995ff79882b3bd65f42008322f6358e542a94165b63f8aba21520a9e",
+    "readonly-peer.mjs": "cd7ee2ec99e2369cb108de241891e1cfb18c5f5600eb9bde26aa7b366714f55e",
+    "audit-chain.py": "eeceb78359890a8d83cd6d3a1ec602fa62318a5085cc240363d198f3f31f48e4"
+  },
+  "complete": true
+}

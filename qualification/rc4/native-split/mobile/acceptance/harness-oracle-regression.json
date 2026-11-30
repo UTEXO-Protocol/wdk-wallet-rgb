@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "scope": "qualification harness oracle only; no SDK/native assertion",
+  "workletSha256": "15898a86e423b9d1b06807da0d2d64a59cbbe4070498ade1b040e30b4c39e54f",
+  "checks": [
+    "flags and JSON field order do not change identity comparison",
+    "changed, missing, malformed and nonstring identity digests rejected",
+    "fresh contract import and copy allowed; missing reopened/restarted contract rejected without repair"
+  ]
+}

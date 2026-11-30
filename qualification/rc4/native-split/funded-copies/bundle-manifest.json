@@ -1,0 +1,50 @@
+{
+  "README.md": {
+    "bytes": 3950,
+    "sha256": "0f666208780323e386d7627492b41bf63de380dfa722179f77ec7a145b66e858"
+  },
+  "run-qualification.py": {
+    "bytes": 6617,
+    "sha256": "411f3b533cd09c4b5259707b86f6bddab3ef0a8e0d4864b22d83ef2b31192309"
+  },
+  "recover-copies.mjs": {
+    "bytes": 9008,
+    "sha256": "ad0946fa995ff79882b3bd65f42008322f6358e542a94165b63f8aba21520a9e"
+  },
+  "readonly-peer.mjs": {
+    "bytes": 2926,
+    "sha256": "cd7ee2ec99e2369cb108de241891e1cfb18c5f5600eb9bde26aa7b366714f55e"
+  },
+  "audit-chain.py": {
+    "bytes": 2294,
+    "sha256": "eeceb78359890a8d83cd6d3a1ec602fa62318a5085cc240363d198f3f31f48e4"
+  },
+  "summary.json": {
+    "bytes": 1718,
+    "sha256": "85a86702ca703b8d5176868774e21a6d7ca6a37dea340415f3b83d8e7a739e60"
+  },
+  "qualification.json": {
+    "bytes": 13362,
+    "sha256": "6885f2039091e003e564ad5ee0283da5b2b11b03969804dd998858b979290c9a"
+  },
+  "installed-admission.json": {
+    "bytes": 5251,
+    "sha256": "8cf970251a9208c011e8f228979a7f2c4016593f296dfd7aa4e5e8d0e304fffe"
+  },
+  "original-preservation.json": {
+    "bytes": 1817,
+    "sha256": "38947fede0d6bb64cda85e12b73eaf32275f361e73a400d4694a79a4eeecfcda"
+  },
+  "chain-before.json": {
+    "bytes": 6123,
+    "sha256": "c3857144e25fb831f98ccc80d99ce31110148baf4671c8dad5e4084effa24204"
+  },
+  "chain-after.json": {
+    "bytes": 6123,
+    "sha256": "c3857144e25fb831f98ccc80d99ce31110148baf4671c8dad5e4084effa24204"
+  },
+  "runner-admission.json": {
+    "bytes": 280,
+    "sha256": "c71cd45499001fe1798be42945a0810980870387224da499811aa6b540790460"
+  }
+}
