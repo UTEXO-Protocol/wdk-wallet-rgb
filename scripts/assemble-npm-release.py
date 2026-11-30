@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Reconstruct the reviewed npm archive from admitted GitHub native artifacts.
+
+Never builds, publishes, selects a replacement producer or changes admission.
+All inputs come from committed qualification, not workflow dispatch parameters.
+"""
+
+import argparse
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+sys.dont_write_bytecode = True
+SPEC = importlib.util.spec_from_file_location("prepare_release", Path(__file__).with_name("prepare-release.py"))
+release = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(release)
+ROOT = release.ROOT
+REPO = "UTEXO-Protocol/wdk-wallet-rgb"
+PLATFORMS = "qualification/rc4/platforms.json"
+PACK = "qualification/rc4/first-release/final/complete-pack.json"
+require = release.require
+
+
+def inputs(version):
+    require(not release.git("status", "--porcelain", "--untracked-files=normal").strip(),
+            "Release source must be committed and clean")
+    head = release.git("rev-parse", "HEAD").decode().strip()
+    package = release.committed_json(head, "package.json")
+    require(package["name"] == "@utexo/wdk-wallet-rgb" and package["version"] == version,
+            "Requested version differs from the checked-out package")
+    require(package.get("private") is False and package.get("publishConfig") == {"access": "public", "tag": "next"},
+            "Expected a public release under the next distribution tag")
+    native = release.committed_json(head, "src/onchain-bare-native.json")
+    node = release.committed_json(head, "src/onchain-node-native.json")
+    for manifest in (native, node):
+        release.verify_native_admission(manifest)
+    require(all(node[key] == native[key] for key in ("source", "overlayTree", "integrationTree", "protocol")),
+            "Node and Bare RGB identities differ")
+    require(native["overlayTree"] == native["integrationTree"], "Source overlays are not admitted")
+    require(node.get("nodeApiVersion") == 8 and node.get("runtime") == "node-in-process", "Unexpected Node ABI")
+    evidence = release.committed_json(head, PLATFORMS)
+    expected = {"bare-" + name for name in release.BARE_TARGETS} | {"node-" + name for name in release.NODE_TARGETS}
+    require(set(evidence["platforms"]) == expected and evidence["count"] == 16, "Incomplete target matrix")
+    producers = evidence.get("producers", {"bare": evidence.get("producerCommit"), "node": evidence.get("producerCommit")})
+    require(set(producers) == {"bare", "node"}, "Missing native producer")
+    for runtime, producer in producers.items():
+        release.verify_source(producer, head, runtime)
+    approved = release.committed_json(head, PACK)
+    release.git("merge-base", "--is-ancestor", approved["source"], head)
+    require(approved["archive"]["version"] == version and evidence["packageVersion"] == version,
+            "Version lacks matching pack and platform qualification")
+    return head, package, native, node, evidence, approved
+
+
+def api(path):
+    return json.loads(subprocess.check_output(["gh", "api", f"repos/{REPO}/{path}"], cwd=ROOT))
+
+
+def check_run(run, producer, run_id):
+    require(run["id"] == run_id and run["head_sha"] == producer,
+            "Native run differs from the admitted producer")
+    require(run["repository"]["full_name"] == REPO and run["head_repository"]["full_name"] == REPO,
+            "Native run belongs to a different repository")
+    require(run["path"] == ".github/workflows/build.yml" and
+            run["status"] == "completed" and run["conclusion"] == "success",
+            "Native build workflow did not complete successfully")
+
+
+def check_artifact(metadata, reviewed, name, run_id):
+    require(metadata["id"] == reviewed["artifactId"] and
+            metadata["name"] == f"native-{name}-{reviewed['sourceCommit']}", "Artifact identity changed")
+    require(metadata["expired"] is False, "Admitted artifact expired; restore the reviewed release inputs before publishing")
+    require(metadata["digest"] == reviewed["zipDigest"] and
+            re.fullmatch(r"sha256:[0-9a-f]{64}", metadata["digest"]), "Artifact ZIP digest changed")
+    require(metadata["workflow_run"]["id"] == run_id and
+            metadata["workflow_run"]["head_sha"] == reviewed["sourceCommit"], "Artifact producer changed")
+    require(0 < metadata["size_in_bytes"] <= release.MAX_ARCHIVE, "Artifact ZIP is oversized")
+
+
+def extract_binary(archive, reviewed, destination):
+    require("sha256:" + release.file_identity(archive)["sha256"] == reviewed["zipDigest"],
+            "Downloaded artifact ZIP digest mismatch")
+    with zipfile.ZipFile(archive) as zipped:
+        matches = [entry for entry in zipped.infolist() if entry.filename == reviewed["binaryFile"]]
+        require(len(matches) == 1, "Artifact must contain exactly one root addon")
+        entry = matches[0]
+        mode = entry.external_attr >> 16
+        require(not entry.is_dir() and stat.S_IFMT(mode) in (0, stat.S_IFREG), "Addon is not a regular file")
+        require(0 < entry.file_size == reviewed["bytes"] <= release.MAX_FILE, "Unexpected addon size")
+        # Read only this fixed root member, never extract paths supplied by a ZIP.
+        data = zipped.read(entry)
+        require(hashlib.sha256(data).hexdigest() == reviewed["sha256"], "Downloaded addon hash mismatch")
+        with destination.open("xb") as output:
+            output.write(data)
+
+
+def new_directory(path):
+    path = path.absolute()
+    require(not path.exists() and not path.is_symlink(), "Output already exists")
+    require(not path.resolve().is_relative_to(ROOT.resolve()), "Keep release output outside the checkout")
+    path.mkdir(mode=0o700)
+    return path
+
+
+def download(evidence, destination):
+    root = new_directory(destination)
+    checked_runs = set()
+    for name, reviewed in sorted(evidence["platforms"].items()):
+        expected_binary = "utexo-rgb-native.node" if name.startswith("node-") else "utexo__wdk-wallet-rgb.bare"
+        require(reviewed["binaryFile"] == expected_binary, "Unexpected addon filename")
+        match = re.fullmatch(rf"https://github.com/{REPO}/actions/runs/([0-9]+)/artifacts/([0-9]+)", reviewed["artifactUrl"])
+        require(match and int(match[2]) == reviewed["artifactId"], "Invalid admitted artifact URL")
+        run_id = int(match[1])
+        if (run_id, reviewed["sourceCommit"]) not in checked_runs:
+            check_run(api(f"actions/runs/{run_id}"), reviewed["sourceCommit"], run_id)
+            checked_runs.add((run_id, reviewed["sourceCommit"]))
+        metadata = api(f"actions/artifacts/{reviewed['artifactId']}")
+        check_artifact(metadata, reviewed, name, run_id)
+        target = root / name
+        target.mkdir(mode=0o700)
+        print(f"Verifying {name}", file=sys.stderr)
+        with tempfile.TemporaryDirectory(prefix=".download-", dir=root) as temp:
+            archive = Path(temp) / "artifact.zip"
+            with archive.open("xb") as output:
+                subprocess.run(["gh", "api", f"repos/{REPO}/actions/artifacts/{reviewed['artifactId']}/zip"],
+                               cwd=ROOT, stdout=output, check=True, timeout=300)
+            require(archive.stat().st_size == metadata["size_in_bytes"], "Downloaded ZIP size mismatch")
+            extract_binary(archive, reviewed, target / reviewed["binaryFile"])
+    return {"artifacts": str(root), "count": len(evidence["platforms"])}
+
+
+def verify_archive(archive, admitted):
+    head, package, native, node, _, approved = admitted
+    expected = approved["archive"]
+    require(archive.name == expected["filename"], "Unexpected package filename")
+    require(archive.is_file() and not archive.is_symlink() and archive.stat().st_size == expected["size"],
+            "Archive is not the qualified regular file")
+    require(release.file_identity(archive) == {"bytes": expected["size"], "sha256": expected["sha256"]},
+            "Archive differs from the qualified complete pack; do not publish a newly repacked variant")
+    report = release.verify_pack(archive, head, package, native, node)
+    return {"source": head, "version": package["version"], "archive": report}
+
+
+def assemble(artifacts, destination, admitted):
+    head, package, native, node, evidence, _ = admitted
+    release.verify_platforms(evidence, artifacts, package["version"], native, node)
+    root = new_directory(destination)
+    for name, reviewed in sorted(evidence["platforms"].items()):
+        kind, target = name.split("-", 1)
+        subprocess.run(["node", f"scripts/stage-{kind}.mjs", str(artifacts / name / reviewed["binaryFile"]), target],
+                       cwd=ROOT, check=True)
+    subprocess.run(["node", "scripts/check-candidate-pack.mjs", "--require-all-targets"], cwd=ROOT, check=True)
+    with tempfile.TemporaryDirectory(prefix=".pack-", dir=root) as temp:
+        subprocess.run(["npm", "pack", "--ignore-scripts", "--json", "--pack-destination", temp],
+                       cwd=ROOT, stdout=subprocess.DEVNULL, check=True)
+        archive = Path(temp) / admitted[5]["archive"]["filename"]
+        verify_archive(archive, admitted)
+        result = subprocess.check_output([
+            sys.executable, "-I", "-B", "scripts/prepare-release.py", "--qualification", PLATFORMS,
+            "--archive", str(archive), "--artifacts", str(artifacts), "--output", str(root / "assets")], cwd=ROOT)
+    return json.loads(result)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", required=True)
+    sub = parser.add_subparsers(dest="command", required=True)
+    get = sub.add_parser("download")
+    get.add_argument("--destination", type=Path, required=True)
+    pack = sub.add_parser("assemble")
+    pack.add_argument("--artifacts", type=Path, required=True)
+    pack.add_argument("--destination", type=Path, required=True)
+    verify = sub.add_parser("verify")
+    verify.add_argument("--archive", type=Path, required=True)
+    args = parser.parse_args()
+    admitted = inputs(args.version)
+    if args.command == "download":
+        result = download(admitted[4], args.destination)
+    elif args.command == "assemble":
+        result = assemble(args.artifacts.resolve(), args.destination, admitted)
+    else:
+        result = verify_archive(args.archive, admitted)
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, KeyError, subprocess.CalledProcessError, subprocess.TimeoutExpired, zipfile.BadZipFile) as error:
+        raise SystemExit(f"Release assembly failed: {error}") from error
