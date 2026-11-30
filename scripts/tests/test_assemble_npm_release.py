@@ -115,15 +115,31 @@ class ReleaseAcquisitionTests(unittest.TestCase):
             assemble.extract_binary(archive, self.reviewed, output)
         self.assertEqual(output.read_bytes(), b"retained")
 
-    def test_different_package_compression_or_bytes_require_requalification(self):
+    def test_changed_delivery_archive_rejected_before_package_verification(self):
         archive = self.root / "sdk.tgz"
         archive.write_bytes(b"repacked")
         approved = {"archive": {"filename": "sdk.tgz", "size": 8, "sha256": "0" * 64}}
         admitted = (self.producer, {}, {}, {}, {}, approved)
         with patch.object(assemble.release, "verify_pack") as verifier:
-            with self.assertRaisesRegex(ValueError, "qualified complete pack"):
-                assemble.verify_archive(archive, admitted)
+            with self.assertRaisesRegex(ValueError, "prepared delivery artifact"):
+                assemble.verify_archive(archive, admitted, "0" * 64)
             verifier.assert_not_called()
+
+    def test_repack_must_match_qualified_source_and_current_source(self):
+        archive = self.root / "sdk.tgz"
+        archive.write_bytes(b"repacked")
+        qualified = "b" * 40
+        approved = {"source": qualified, "archive": {"filename": "sdk.tgz", "sha256": "0" * 64}}
+        admitted = (self.producer, {"version": "3.0.0-rc.4"}, {}, {}, {}, approved)
+        with patch.object(assemble.release, "committed_json", return_value={}), \
+                patch.object(assemble.release, "verify_pack", return_value={}) as verifier:
+            result = assemble.verify_archive(archive, admitted)
+            self.assertEqual([call.args[1] for call in verifier.call_args_list], [qualified, self.producer])
+            self.assertTrue(result["qualifiedPackageContentsMatched"])
+        with patch.object(assemble.release, "committed_json", return_value={}), \
+                patch.object(assemble.release, "verify_pack", side_effect=ValueError("Package differs from committed source")):
+            with self.assertRaisesRegex(ValueError, "Package differs"):
+                assemble.verify_archive(archive, admitted)
 
     def test_release_output_must_be_new_and_outside_checkout(self):
         with self.assertRaisesRegex(ValueError, "already exists"):

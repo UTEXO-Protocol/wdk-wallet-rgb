@@ -37,6 +37,7 @@ jobs:
       actions: read
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      archive-sha256: ${{ steps.assemble.outputs.archive-sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,9 +64,11 @@ jobs:
           python3 -I -B scripts/assemble-npm-release.py --version "$RELEASE_VERSION" download \
             --destination "$RUNNER_TEMP/native-artifacts"
       - name: Reconstruct and verify the complete qualified archive
+        id: assemble
         run: |
           python3 -I -B scripts/assemble-npm-release.py --version "$RELEASE_VERSION" assemble \
             --artifacts "$RUNNER_TEMP/native-artifacts" --destination "$RUNNER_TEMP/release"
+          printf 'archive-sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/release/assets/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Test the exact packed Node and Bare consumers
         run: |
           bash scripts/test-release-consumers.sh "$RUNNER_TEMP/release/assets/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz"
@@ -120,9 +123,12 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/release
       - name: Reverify source and every packed addon before publication
+        env:
+          PREPARED_SHA256: ${{ needs.prepare.outputs.archive-sha256 }}
         run: |
+          test -n "$PREPARED_SHA256"
           python3 -I -B scripts/assemble-npm-release.py --version "$RELEASE_VERSION" verify \
-            --archive "$RUNNER_TEMP/release/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz"
+            --archive "$RUNNER_TEMP/release/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz" --expected-sha256 "$PREPARED_SHA256"
       - name: Publish once using npm trusted publishing
         run: |
           archive="$RUNNER_TEMP/release/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz"

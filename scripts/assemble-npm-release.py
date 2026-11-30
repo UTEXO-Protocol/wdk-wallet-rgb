@@ -136,16 +136,29 @@ def download(evidence, destination):
     return {"artifacts": str(root), "count": len(evidence["platforms"])}
 
 
-def verify_archive(archive, admitted):
+def verify_archive(archive, admitted, expected_sha256=None):
     head, package, native, node, _, approved = admitted
     expected = approved["archive"]
     require(archive.name == expected["filename"], "Unexpected package filename")
-    require(archive.is_file() and not archive.is_symlink() and archive.stat().st_size == expected["size"],
-            "Archive is not the qualified regular file")
-    require(release.file_identity(archive) == {"bytes": expected["size"], "sha256": expected["sha256"]},
-            "Archive differs from the qualified complete pack; do not publish a newly repacked variant")
+    require(archive.is_file() and not archive.is_symlink() and 0 < archive.stat().st_size <= release.MAX_ARCHIVE,
+            "Archive is not a bounded regular file")
+    if expected_sha256 is not None:
+        require(re.fullmatch(r"[0-9a-f]{64}", expected_sha256) and
+                release.file_identity(archive)["sha256"] == expected_sha256,
+                "Archive differs from the prepared delivery artifact")
+    # Node distributions use different zlib versions. The gzip bytes can differ
+    # even when all npm members are identical. Anchor every member to BOTH the
+    # qualified source snapshot and this dispatch, rather than accepting a new
+    # wrapper solely because its native binaries still match.
+    qualified_source = approved["source"]
+    release.verify_pack(archive, qualified_source,
+                        release.committed_json(qualified_source, "package.json"),
+                        release.committed_json(qualified_source, "src/onchain-bare-native.json"),
+                        release.committed_json(qualified_source, "src/onchain-node-native.json"))
     report = release.verify_pack(archive, head, package, native, node)
-    return {"source": head, "version": package["version"], "archive": report}
+    return {"source": head, "version": package["version"], "archive": report,
+            "qualifiedSource": qualified_source, "qualifiedArchiveSha256": expected["sha256"],
+            "qualifiedPackageContentsMatched": True}
 
 
 def assemble(artifacts, destination, admitted):
@@ -161,11 +174,19 @@ def assemble(artifacts, destination, admitted):
         subprocess.run(["npm", "pack", "--ignore-scripts", "--json", "--pack-destination", temp],
                        cwd=ROOT, stdout=subprocess.DEVNULL, check=True)
         archive = Path(temp) / admitted[5]["archive"]["filename"]
-        verify_archive(archive, admitted)
+        qualification = verify_archive(archive, admitted)
         result = subprocess.check_output([
             sys.executable, "-I", "-B", "scripts/prepare-release.py", "--qualification", PLATFORMS,
             "--archive", str(archive), "--artifacts", str(artifacts), "--output", str(root / "assets")], cwd=ROOT)
-    return json.loads(result)
+    report = json.loads(result)
+    report["qualifiedPackage"] = {key: qualification[key] for key in (
+        "qualifiedSource", "qualifiedArchiveSha256", "qualifiedPackageContentsMatched")}
+    assets = root / "assets"
+    (assets / "release-manifest.json").write_bytes(release.json_bytes(report))
+    names = (report["package"]["filename"], "release-manifest.json")
+    (assets / "SHA256SUMS").write_text("".join(
+        f"{release.file_identity(assets / name)['sha256']}  {name}\n" for name in sorted(names)))
+    return report
 
 
 def main():
@@ -179,6 +200,7 @@ def main():
     pack.add_argument("--destination", type=Path, required=True)
     verify = sub.add_parser("verify")
     verify.add_argument("--archive", type=Path, required=True)
+    verify.add_argument("--expected-sha256", help="Exact archive identity emitted by the preparation job")
     args = parser.parse_args()
     admitted = inputs(args.version)
     if args.command == "download":
@@ -186,7 +208,7 @@ def main():
     elif args.command == "assemble":
         result = assemble(args.artifacts.resolve(), args.destination, admitted)
     else:
-        result = verify_archive(args.archive, admitted)
+        result = verify_archive(args.archive, admitted, args.expected_sha256)
     print(json.dumps(result, indent=2))
 
 
