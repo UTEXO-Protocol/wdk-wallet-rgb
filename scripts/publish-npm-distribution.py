@@ -42,25 +42,45 @@ def verify_local_archive(archive, entry):
         raise ValueError("Prepared archive changed before npm publication")
 
 
+REGISTRY_WAIT_SECONDS = 300
+
+
 def verified_after_upload(directory, manifest, name):
-    # Registry propagation may lag an upload. Retry only reads, never npm publish.
-    for attempt in range(6):
+    # Bound propagation waiting with a monotonic clock. In-flight reads retain
+    # the verifier's network timeout. Never retry npm publish or integrity errors.
+    started = time.monotonic()
+    deadline = started + REGISTRY_WAIT_SECONDS
+    attempt = 0
+    while True:
+        attempt += 1
         try:
             return registry(directory, manifest=manifest, package=name, require_tag=True)
         except urllib.error.HTTPError as error:
             if error.code not in (404, 408, 429) and not 500 <= error.code < 600:
                 raise
-            if attempt == 5:
-                raise
-        except (urllib.error.URLError, TimeoutError):
-            if attempt == 5:
-                raise
+            failure = error
+            detail = f"HTTP {error.code} at {error.url}"
+        except (urllib.error.URLError, TimeoutError) as error:
+            failure = error
+            detail = str(error)
         except ValueError as error:
             # Version and dist-tag metadata can propagate separately. Integrity
             # or archive mismatches are immutable conflicts, never retry them.
-            if not str(error).startswith("Registry next tag does not point to ") or attempt == 5:
+            if not str(error).startswith("Registry next tag does not point to "):
                 raise
-        time.sleep(5)
+            failure = error
+            detail = str(error)
+        now = time.monotonic()
+        remaining = deadline - now
+        if remaining <= 0:
+            raise TimeoutError(
+                f"Registry verification timed out for {name} after {now - started:.0f}s "
+                f"({attempt} attempts): {detail}"
+            ) from failure
+        delay = min(5 * attempt, 30, remaining)
+        print(f"Waiting for registry: {name}, attempt {attempt}, elapsed {now - started:.0f}s: "
+              f"{detail}; retrying read in {delay:g}s", flush=True)
+        time.sleep(delay)
 
 
 def publish(directory, *, perform=False, expected_manifest_sha256=None):

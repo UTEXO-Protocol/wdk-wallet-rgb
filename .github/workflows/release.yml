@@ -98,7 +98,8 @@ jobs:
     needs: prepare
     if: inputs.publish == true && github.repository == 'UTEXO-Protocol/wdk-wallet-rgb' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Seventeen packages may each need five minutes for registry propagation.
+    timeout-minutes: 120
     environment: npm
     permissions:
       contents: read
