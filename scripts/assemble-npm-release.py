@@ -9,8 +9,10 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -56,7 +58,21 @@ def inputs(version):
     release.git("merge-base", "--is-ancestor", approved["source"], head)
     require(approved["archive"]["version"] == version and evidence["packageVersion"] == version,
             "Version lacks matching pack and platform qualification")
-    return head, package, native, node, evidence, approved
+    descriptor = release.distribution_descriptor(head)
+    require(set(native["targets"]) == set(release.BARE_TARGETS) and
+            set(node["targets"]) == set(release.NODE_TARGETS), "Native admission omits payload targets")
+    for name, reviewed in evidence["platforms"].items():
+        runtime, target = name.split("-", 1)
+        manifest = node if runtime == "node" else native
+        pin = manifest["targets"][target]
+        require(reviewed["sourceCommit"] == producers[runtime] and reviewed["receiptMatchedBinary"] is True,
+                "Payload lacks reviewed producer admission")
+        require(reviewed["bytes"] == pin["byteLength"] and reviewed["sha256"] == pin["sha256"],
+                "Payload pin differs from platform evidence")
+        packed = evidence["packedNodeTargets" if runtime == "node" else "packedBareTargets"][target]
+        require(packed["pin"] == pin and packed["producerCommit"] == producers[runtime],
+                "Payload pin differs from reviewed package admission")
+    return head, package, native, node, evidence, approved, descriptor
 
 
 def api(path):
@@ -137,7 +153,7 @@ def download(evidence, destination):
 
 
 def verify_archive(archive, admitted, expected_sha256=None):
-    head, package, native, node, _, approved = admitted
+    head, package, native, node, _, approved = admitted[:6]
     expected = approved["archive"]
     require(archive.name == expected["filename"], "Unexpected package filename")
     require(archive.is_file() and not archive.is_symlink() and 0 < archive.stat().st_size <= release.MAX_ARCHIVE,
@@ -161,31 +177,83 @@ def verify_archive(archive, admitted, expected_sha256=None):
             "qualifiedPackageContentsMatched": True}
 
 
+def distribution_checksums(directory, report):
+    names = [entry["filename"] for entry in report["packages"]] + ["distribution-manifest.json"]
+    return "".join(f"{release.file_identity(directory / name)['sha256']}  {name}\n" for name in sorted(names))
+
+
+def verify_directory(directory, admitted, expected_manifest_sha256=None):
+    head, _, native, node, evidence, _, descriptor = admitted
+    manifest_path = release.regular_file(directory, "distribution-manifest.json")
+    require(manifest_path.stat().st_size <= 8 * 1024 * 1024, "Distribution manifest is oversized")
+    if expected_manifest_sha256 is not None:
+        require(re.fullmatch(r"[0-9a-f]{64}", expected_manifest_sha256) and
+                release.file_identity(manifest_path)["sha256"] == expected_manifest_sha256,
+                "Distribution manifest differs from preparation")
+    manifest = json.loads(manifest_path.read_text())
+    entries = release.distribution_packages(head, descriptor)
+    require({path.name for path in directory.glob("*.tgz")} == {entry["filename"] for entry in entries},
+            "Distribution has missing or unreviewed package archives")
+    packages = [release.verify_distribution_archive(release.regular_file(directory, entry["filename"]),
+                                                     head, entry, native, node) for entry in entries]
+    expected = release.distribution_report(head, descriptor, packages, native, evidence)
+    require(manifest == expected, "Distribution manifest differs from verified source and package bytes")
+    sums = release.regular_file(directory, "SHA256SUMS")
+    require(sums.read_text() == distribution_checksums(directory, expected), "Distribution checksums differ")
+    return expected
+
+
 def assemble(artifacts, destination, admitted):
-    head, package, native, node, evidence, _ = admitted
+    head, package, native, node, evidence, _, descriptor = admitted
     release.verify_platforms(evidence, artifacts, package["version"], native, node)
     root = new_directory(destination)
-    for name, reviewed in sorted(evidence["platforms"].items()):
-        kind, target = name.split("-", 1)
-        subprocess.run(["node", f"scripts/stage-{kind}.mjs", str(artifacts / name / reviewed["binaryFile"]), target],
-                       cwd=ROOT, check=True)
-    subprocess.run(["node", "scripts/check-candidate-pack.mjs", "--require-all-targets"], cwd=ROOT, check=True)
-    with tempfile.TemporaryDirectory(prefix=".pack-", dir=root) as temp:
-        subprocess.run(["npm", "pack", "--ignore-scripts", "--json", "--pack-destination", temp],
-                       cwd=ROOT, stdout=subprocess.DEVNULL, check=True)
-        archive = Path(temp) / admitted[5]["archive"]["filename"]
-        qualification = verify_archive(archive, admitted)
-        result = subprocess.check_output([
-            sys.executable, "-I", "-B", "scripts/prepare-release.py", "--qualification", PLATFORMS,
-            "--archive", str(archive), "--artifacts", str(artifacts), "--output", str(root / "assets")], cwd=ROOT)
-    report = json.loads(result)
-    report["qualifiedPackage"] = {key: qualification[key] for key in (
-        "qualifiedSource", "qualifiedArchiveSha256", "qualifiedPackageContentsMatched")}
     assets = root / "assets"
-    (assets / "release-manifest.json").write_bytes(release.json_bytes(report))
-    names = (report["package"]["filename"], "release-manifest.json")
-    (assets / "SHA256SUMS").write_text("".join(
-        f"{release.file_identity(assets / name)['sha256']}  {name}\n" for name in sorted(names)))
+    assets.mkdir(mode=0o700)
+    entries = release.distribution_packages(head, descriptor)
+    for entry in entries:
+        if entry["kind"] == "native":
+            name = entry["runtime"] + "-" + entry["target"]
+            reviewed = evidence["platforms"][name]
+            source = release.regular_file(artifacts, name + "/" + reviewed["binaryFile"])
+            release.regular_file(ROOT, entry["directory"] + "/package.json")
+            binary = ROOT / entry["directory"] / entry["binary"]
+            current = ROOT / entry["directory"]
+            for part in Path(entry["binary"]).parts[:-1]:
+                current = current / part
+                require(not current.is_symlink(), "Payload directory cannot be a symlink")
+                current.mkdir(exist_ok=True)
+            require(not binary.is_symlink(), "Payload binary cannot be a symlink")
+            fd, temporary = tempfile.mkstemp(prefix=".stage-", dir=binary.parent)
+            os.close(fd)
+            try:
+                shutil.copyfile(source, temporary)
+                Path(temporary).chmod(0o644)
+                os.replace(temporary, binary)
+            finally:
+                Path(temporary).unlink(missing_ok=True)
+            for notice in release.PAYLOAD_NOTICE_FILES:
+                destination = ROOT / entry["directory"] / notice
+                require(not destination.is_symlink(), "Payload notice cannot be a symlink")
+                fd, temporary = tempfile.mkstemp(prefix=".notice-", dir=destination.parent)
+                try:
+                    with os.fdopen(fd, "wb") as output:
+                        output.write(release.blob(head, notice))
+                    Path(temporary).chmod(0o644)
+                    os.replace(temporary, destination)
+                finally:
+                    Path(temporary).unlink(missing_ok=True)
+    require(not release.git("status", "--porcelain", "--untracked-files=normal").strip(),
+            "Staged payload binaries must not change committed source")
+    packages = []
+    for entry in entries:
+        subprocess.run(["npm", "pack", "--ignore-scripts", "--json", "--pack-destination", str(assets),
+                        "./" + entry["directory"] if entry["directory"] else "."],
+                       cwd=ROOT, stdout=subprocess.DEVNULL, check=True)
+        packages.append(release.verify_distribution_archive(assets / entry["filename"], head, entry, native, node))
+    report = release.distribution_report(head, descriptor, packages, native, evidence)
+    (assets / "distribution-manifest.json").write_bytes(release.json_bytes(report))
+    (assets / "SHA256SUMS").write_text(distribution_checksums(assets, report))
+    verify_directory(assets, admitted)
     return report
 
 
@@ -199,14 +267,19 @@ def main():
     pack.add_argument("--artifacts", type=Path, required=True)
     pack.add_argument("--destination", type=Path, required=True)
     verify = sub.add_parser("verify")
-    verify.add_argument("--archive", type=Path, required=True)
+    source = verify.add_mutually_exclusive_group(required=True)
+    source.add_argument("--archive", type=Path, help="Historical single-package verifier")
+    source.add_argument("--directory", type=Path, help="Complete split distribution")
     verify.add_argument("--expected-sha256", help="Exact archive identity emitted by the preparation job")
+    verify.add_argument("--expected-manifest-sha256", help="Exact distribution manifest emitted by preparation")
     args = parser.parse_args()
     admitted = inputs(args.version)
     if args.command == "download":
         result = download(admitted[4], args.destination)
     elif args.command == "assemble":
         result = assemble(args.artifacts.resolve(), args.destination, admitted)
+    elif args.directory:
+        result = verify_directory(args.directory, admitted, args.expected_manifest_sha256)
     else:
         result = verify_archive(args.archive, admitted, args.expected_sha256)
     print(json.dumps(result, indent=2))

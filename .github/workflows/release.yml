@@ -9,7 +9,7 @@ on:
         required: true
         default: '3.0.0-rc.4'
       publish:
-        description: Publish the verified archive to npm under next
+        description: Publish verified native packages, then the SDK, under next
         type: boolean
         default: false
 
@@ -37,7 +37,7 @@ jobs:
       actions: read
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      archive-sha256: ${{ steps.assemble.outputs.archive-sha256 }}
+      manifest-sha256: ${{ steps.assemble.outputs.manifest-sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,25 +63,23 @@ jobs:
         run: |
           python3 -I -B scripts/assemble-npm-release.py --version "$RELEASE_VERSION" download \
             --destination "$RUNNER_TEMP/native-artifacts"
-      - name: Reconstruct and verify the complete qualified archive
+      - name: Reconstruct and verify the complete distribution and upload sizes
         id: assemble
         run: |
           python3 -I -B scripts/assemble-npm-release.py --version "$RELEASE_VERSION" assemble \
             --artifacts "$RUNNER_TEMP/native-artifacts" --destination "$RUNNER_TEMP/release"
-          printf 'archive-sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/release/assets/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          printf 'manifest-sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/release/assets/distribution-manifest.json" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Test the exact packed Node and Bare consumers
         run: |
-          bash scripts/test-release-consumers.sh "$RUNNER_TEMP/release/assets/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz"
+          bash scripts/test-release-consumers.sh "$RUNNER_TEMP/release/assets"
       - name: Check the publication plan without publishing
         run: |
-          archive="$RUNNER_TEMP/release/assets/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz"
-          npm publish "$archive" --dry-run --ignore-scripts --access public --tag next --registry=https://registry.npmjs.org
-          python3 -I -B scripts/verify-npm-release.py --archive "$archive" --allow-missing \
-            > "$RUNNER_TEMP/release/assets/registry-preflight.json"
+          python3 -I -B scripts/publish-npm-distribution.py --directory "$RUNNER_TEMP/release/assets" \
+            --receipt "$RUNNER_TEMP/release/assets/registry-preflight.json"
           {
             printf 'Verified SDK %s from %s.\n\n' "$RELEASE_VERSION" "$GITHUB_SHA"
-            printf 'All 5 Node and 11 Bare addons are included. Node/Bare packed consumers passed.\n\n'
-            printf 'SHA-256: %s\n\n' "$(sha256sum "$archive" | cut -d ' ' -f 1)"
+            printf 'SDK plus 5 Node and 11 Bare payload packages verified. Transitive packed installs and Node/Bare consumers passed.\n\n'
+            printf 'Manifest SHA-256: %s\n\n' "$(sha256sum "$RUNNER_TEMP/release/assets/distribution-manifest.json" | cut -d ' ' -f 1)"
             printf 'Publication requested: %s. A dry run does not establish npm ownership or OIDC authorization.\n' "$PUBLISH_REQUESTED"
           } >> "$GITHUB_STEP_SUMMARY"
         env:
@@ -100,7 +98,7 @@ jobs:
     needs: prepare
     if: inputs.publish == true && github.repository == 'UTEXO-Protocol/wdk-wallet-rgb' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     environment: npm
     permissions:
       contents: read
@@ -124,34 +122,18 @@ jobs:
           path: ${{ runner.temp }}/release
       - name: Reverify source and every packed addon before publication
         env:
-          PREPARED_SHA256: ${{ needs.prepare.outputs.archive-sha256 }}
+          PREPARED_SHA256: ${{ needs.prepare.outputs.manifest-sha256 }}
         run: |
           test -n "$PREPARED_SHA256"
           python3 -I -B scripts/assemble-npm-release.py --version "$RELEASE_VERSION" verify \
-            --archive "$RUNNER_TEMP/release/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz" --expected-sha256 "$PREPARED_SHA256"
-      - name: Publish once using npm trusted publishing
+            --directory "$RUNNER_TEMP/release" --expected-manifest-sha256 "$PREPARED_SHA256"
+      - name: Publish and verify native payloads before publishing the SDK
+        env:
+          PREPARED_SHA256: ${{ needs.prepare.outputs.manifest-sha256 }}
         run: |
-          archive="$RUNNER_TEMP/release/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz"
-          python3 -I -B scripts/verify-npm-release.py --archive "$archive" --allow-missing > "$RUNNER_TEMP/pre-publish.json"
-          if test "$(jq -r .state "$RUNNER_TEMP/pre-publish.json")" = absent; then
-            npm publish "$archive" --ignore-scripts --access public --tag next --registry=https://registry.npmjs.org
-          else
-            printf '%s\n' 'This exact archive is already public; skipping publication.'
-          fi
-      - name: Verify public bytes and the next tag
-        run: |
-          archive="$RUNNER_TEMP/release/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz"
-          # Retry reads for registry propagation, never the publication itself.
-          for attempt in 1 2 3 4 5 6; do
-            if python3 -I -B scripts/verify-npm-release.py --archive "$archive" --require-tag next \
-              > "$RUNNER_TEMP/registry-verification.json"; then
-              cat "$RUNNER_TEMP/registry-verification.json"
-              printf 'Verified public @utexo/wdk-wallet-rgb@%s under next, with identical archive bytes.\n' "$RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            if test "$attempt" -lt 6; then sleep 5; fi
-          done
-          exit 1
+          python3 -I -B scripts/publish-npm-distribution.py --directory "$RUNNER_TEMP/release" --publish \
+            --receipt "$RUNNER_TEMP/registry-verification.json" --expected-manifest-sha256 "$PREPARED_SHA256"
+          printf 'Verified all native packages and @utexo/wdk-wallet-rgb@%s under next, with identical prepared archive bytes.\n' "$RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: npm-registry-verification-${{ github.run_id }}-${{ github.run_attempt }}

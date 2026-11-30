@@ -1,0 +1,111 @@
+{
+  "source": "5f19dad46f73909f541af4d12ad88e174b67866a",
+  "manifestSha256": "5e929d3a1b483eb033e7433c959e2ffd1ff75990d20f354339e71bc165a7257f",
+  "installedFromSdkDependencyOnly": true,
+  "scriptsDisabled": true,
+  "all17PackagesAndTheirFilesMatched": true,
+  "packages": [
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-darwin-arm64",
+      "sha256": "780056daf00bb6c5067abc57b7d74bc4d3f4b9e497db54c439bcafa6dc54a461",
+      "integrity": "sha512-hS5uMYORFQ5+AlB0QXl8yf1SR3H6R5EMeumwUWTefBAtSLAePqn3dEu7GeN+AnDzXpY9KLTzpE6d1AtFjO5kPQ==",
+      "fileCount": 6
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-darwin-x64",
+      "sha256": "c5abdcec99041bebf113bd757ea5976e11b4ef2a155ae349cba259e5bd9893d6",
+      "integrity": "sha512-GKWGi3YLfFvN0UxUUgSTjcxV5Q9Rb+pQg24mQK3HlpZmQIqR2sNcLQBks7hz7T2sbQvOvfhwyvjSpcBtomf5FQ==",
+      "fileCount": 6
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-linux-arm64-gnu",
+      "sha256": "5f08d4d1c38a41f35aabb5c147905bde08c46d8f10c1be30e81998313263bba0",
+      "integrity": "sha512-p/ISa7h6pb3oAk2XAp76QUlXgK/zJD7evKkCyDxcoIcYf3Jgx8Pn/QYsTwrAq278jS4GsfdOcKq2qfOAldowWg==",
+      "fileCount": 6
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-linux-x64-gnu",
+      "sha256": "622562fd3a7b53ea86b692af1b86a5667136472a2c5b586d4d9d2e07de10d599",
+      "integrity": "sha512-ePSnU9Xjhjm8jQtwcRuW4UzdDo6GY8AsSK7IbYVvyjnHu/wgEVc6zJiNf7NX1qVgnxDXlDxc8YD64XTEE92hmg==",
+      "fileCount": 6
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-linux-x64-musl",
+      "sha256": "d0b196bf394186487be5412dabc833b8865c1d8bacdf599144654cd2d2988c3f",
+      "integrity": "sha512-V7OfSFZ5ZT14ivozw3HMDDV9jgcjhoOok3Hc/4hpNkHoYP77pPoKZzMdqqcq7pdVSobTG8Fee5JPMMeEKu8koQ==",
+      "fileCount": 6
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-arm",
+      "sha256": "e4b285e7ced3f5a6bfd70289f6fa541ac0388887f87e35e6f5bba1c6f0da0b01",
+      "integrity": "sha512-zVB5dksdx8TlqInQhk5VFGoyW5FIhcK3QzaD1JfCpRy9Dl3N5BUDwVaWJkOLRnGnd87+ys2bFWHnqeBzGqdnmw==",
+      "fileCount": 8
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-arm64",
+      "sha256": "5fd22c757ede56beac4e3b9a4910f2482cfd8de3b0446ea479be1d49129b1424",
+      "integrity": "sha512-y+Ffm+BHv58Sii/0zIjz1h/S72aP/z3QjZMFnP6dSwpcuXkaUTIo6CYke55EYdjEgJHYdq7dsMPI9kPvxeSy1A==",
+      "fileCount": 8
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-ia32",
+      "sha256": "68dcd3af18c668186f0dc73c905f925ef70f9926d392ed9f634502876f7faeb8",
+      "integrity": "sha512-qlpvXy1JLc383VbPjL2jsp1H58pjy/a1ppWzM8OTWH/t0AiNaPKyAJqzfssZ6gQ6YUf0FbgVjwFO4OfAB6suAA==",
+      "fileCount": 8
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-x64",
+      "sha256": "ee737a8ba141efcc07941c5d6e5c6dbed013c17625477e53bbf09b9845e90587",
+      "integrity": "sha512-od3d1VG1QrofvAofE2+qa1pWPsClDpBvEfEDxqu/bi4ZGRSQMXVzUHZNQJv7oFYFG+z8R9830/78NBOBY+mgqw==",
+      "fileCount": 8
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-darwin-arm64",
+      "sha256": "36dd0d3af3dbcc4fb8de1b79b4eef2c42f3f663540d75c4036c60609949304e3",
+      "integrity": "sha512-l3HzBxSkwp/p2xK/ueHyxk7hmVQ8/yyG430sxgityL4QLViTl2r2+1qzuelWzJ13wABHf4+SZbtc3SzAxXR5rA==",
+      "fileCount": 8
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-darwin-x64",
+      "sha256": "0ac6cf8cf2d6fa416aaec616beb7863ca5cf87231e8df23a4c806f7cd8f93a27",
+      "integrity": "sha512-0KXM8gIR285q9sGhDQwxhH3u8twCadWH9iztf3BYrrgTCtWRWSgYF4AJZnJ6NI+PPi2e04hN7z6Z7U3P4+L8Cw==",
+      "fileCount": 8
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-ios-arm64",
+      "sha256": "3e17cdc0aa37f61634b5b27394ebf41b0e9981d28b835daec14b82ed1f032c87",
+      "integrity": "sha512-oMfXdaJMGs+bGmk3bHsAkuOKAacrkMApelp/Kvsa8uZpEpzOs354CshUvyShh3owQKtxRniyT4BGo8/pO0Hwow==",
+      "fileCount": 8
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-ios-arm64-simulator",
+      "sha256": "bd761570e7e7bf9cfa5113d3b5fa6395810cff76deb20d431f1664e235505907",
+      "integrity": "sha512-Vo+5jf+DrPDAxzGAnU0feoNGZgqb1hVlUsKBcSS2ppdK3pZyGlatddwv4GchGeIbXlPaPd/HWpzf2Z41E0nFMg==",
+      "fileCount": 8
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-ios-x64-simulator",
+      "sha256": "d0e6e9dbed1cd3ec77c442cb0fc7766e2b6bc0473e55240f8b21de097e58fcc2",
+      "integrity": "sha512-55C6Kd1tCf0PBCB1MzIlhsdiHReiAawnY1UvC3dQk6ECtA1MJhYrMvz2TOE737Pi6Zl1PSQiIgpVi6PqHvdc4A==",
+      "fileCount": 8
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-linux-arm64",
+      "sha256": "d7f6295640c093a65b778b72d699a4ea25a9eeaf40b4c4580c38c146fd3c8806",
+      "integrity": "sha512-vJqnTKtL5TL+o3E/cqr1SHMfjZTmcAdXxrsjMLT9sooKT0GcaGZrBKo1zm5WjosR6KGMuQwRWxqJZSFvudcB4Q==",
+      "fileCount": 8
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-linux-x64",
+      "sha256": "2d886b7dcffe677fc14dbc3344dc59dd4c2718610072ad9ef9b6a27f302e5742",
+      "integrity": "sha512-q6AbBHLBXxPAaP50fGgPdAnZqXA4BtZwvwdypSSWB3OV1HF4riW6En2odg2VKA4M8HjDHD7XgdZiaQUYRfvr5A==",
+      "fileCount": 8
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb",
+      "sha256": "02b2559083303c5cd0e07545b0c034cece4361058d7a36ce841bdd813cae89fa",
+      "integrity": "sha512-K+nrgT4UOEMVs43PfR4tx/QGlAN6QieDB0huQ9MLvPa1S1QgzTKrrDfZvlE1JKnBCykSWzsTv+xeVIQGlfj1Iw==",
+      "fileCount": 35
+    }
+  ]
+}

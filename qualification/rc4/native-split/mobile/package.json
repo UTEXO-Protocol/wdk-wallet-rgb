@@ -1,0 +1,1 @@
+{"name":"wdk-split-mobile-qualification","version":"1.0.0","private":true,"type":"module","devDependencies":{"bare-link":"3.3.0","bare-node-runtime":"1.5.5","bare-pack":"3.0.2"},"dependencies":{"@utexo/wdk-wallet-rgb":"3.0.0-rc.4"}}

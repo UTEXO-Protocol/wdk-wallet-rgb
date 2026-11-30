@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { addonPath, assertTargetPin } from './node-targets.mjs'
+import { stagePayloadBytes } from './native-payloads.mjs'
 
 const [source, target, ...extra] = process.argv.slice(2)
 if (!source || !target || extra.length) throw new Error('Usage: stage-node.mjs <built-addon> <target>')
@@ -31,3 +32,4 @@ try {
   await unlink(temporary)
   throw error
 }
+await stagePayloadBytes('node', target, bytes)

@@ -105,6 +105,7 @@ sha256() {
 }
 hash="$(sha256 "$binary")"
 npm pack --ignore-scripts --pack-destination "$consumer" --json > "$out/npm-pack.json"
+node scripts/pack-native-payloads.mjs "$consumer" > "$out/npm-payload-packs.json"
 archive="$consumer/utexo-wdk-wallet-rgb-$version.tgz"
 sha256 "$archive" > "$out/packed-sha256.txt"
 cp "$archive" "$out/utexo-wdk-wallet-rgb-$version.tgz"
@@ -112,7 +113,10 @@ cp "$smoke" "$consumer/packed-smoke.mjs"
 (
   cd "$consumer"
   printf '{"name":"wdk-packed-platform-consumer","private":true}\n' > package.json
-  npm install --ignore-scripts --no-audit --no-fund "$archive"
+  # Source qualification admits only the target under test. The other payload
+  # archives contain their source metadata but no native bytes. They are local
+  # fixtures and cannot pass the complete release-distribution verifier.
+  npm install --ignore-scripts --omit=optional --no-audit --no-fund "$consumer"/*.tgz
   if [[ "$kind" == bare ]]; then
     "$bare_cli" ./packed-smoke.mjs "$target" "$hash"
     # A host that already uses the current shared Bare leaf must work without

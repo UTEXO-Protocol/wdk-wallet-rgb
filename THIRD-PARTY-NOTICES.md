@@ -1,8 +1,8 @@
 # Third-party notices
 
 The WDK adapter is licensed under [Apache-2.0](LICENSE). Its dependencies retain
-their own licenses. The npm distribution and the separately distributed Node
-workers must include this file, [the collected license and attribution
+their own licenses. The SDK and every native payload package must include
+this file, [the collected license and attribution
 texts](THIRD-PARTY-LICENSES.txt), and [the dependency
 inventory](third-party-dependencies.json).
 

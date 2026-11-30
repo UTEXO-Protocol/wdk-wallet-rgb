@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { addonPath, assertTargetPin, BARE_TARGETS } from './bare-targets.mjs'
-import { addonPath as nodeAddonPath, assertTargetPin as assertNodePin, NODE_TARGETS } from './node-targets.mjs'
+import { assertTargetPin, BARE_TARGETS } from './bare-targets.mjs'
+import { assertTargetPin as assertNodePin, NODE_TARGETS } from './node-targets.mjs'
+import { PAYLOAD_NOTICES, readPayloads, stagePayloadNotices } from './native-payloads.mjs'
 
 const root = new URL('../', import.meta.url)
 const readJson = path => JSON.parse(readFileSync(new URL(path, root), 'utf8'))
@@ -60,6 +61,9 @@ for (const path of files) {
 }
 
 const artifacts = [...files].filter(path => path.startsWith('prebuilds/'))
+assert.deepEqual(artifacts, [], 'Native binaries belong only in payload packages')
+const { distribution } = await readPayloads()
+if (requireNative) await stagePayloadNotices(distribution)
 const native = readJson('src/onchain-bare-native.json')
 const nodeNative = readJson('src/onchain-node-native.json')
 const nodeTargets = Object.keys(nodeNative.targets)
@@ -79,8 +83,7 @@ if (native.releaseHold !== false) {
 }
 for (const target of targets) assertTargetPin(target, native.targets[target], manifest.version)
 if (!requireNative) {
-  assert.deepEqual(artifacts, [], 'Public source-only CI must not contain staged native binaries')
-  console.log('Package exports and source-only inventory passed. Native admission is a separate gate.')
+  console.log('SDK exports and source-only inventory passed. Native admission is a separate gate.')
 } else {
   assert.ok(targets.length + nodeTargets.length, 'No reviewed native artifacts')
   if (requireAll) {
@@ -88,12 +91,32 @@ if (!requireNative) {
     assert.deepEqual(nodeTargets.sort(), [...NODE_TARGETS].sort(), 'Incomplete Node target coverage')
     assert.equal(nodeNative.releaseHold, false, 'Node artifact admission remains on hold')
   }
-  assert.deepEqual(artifacts.sort(), [...targets.map(addonPath), ...nodeTargets.map(nodeAddonPath)].sort(), 'Unexpected packed native addon inventory')
-  const servicePolicy = readFileSync(new URL('src/onchain-dev-services.json', root))
-  for (const [target, pin, path] of [...targets.map(target => [target, native.targets[target], addonPath(target)]),
-    ...nodeTargets.map(target => [target, nodeNative.targets[target], nodeAddonPath(target)])]) {
-    const bytes = readFileSync(new URL(path, root))
-    checkAssetMarkers(path, bytes)
+}
+
+const servicePolicy = readFileSync(new URL('src/onchain-dev-services.json', root))
+for (const payload of distribution.packages) {
+  const pin = (payload.runtime === 'node' ? nodeNative : native).targets[payload.target]
+  const [pack] = JSON.parse(execFileSync('npm', [
+    'pack', './' + payload.directory, '--dry-run', '--ignore-scripts', '--json'
+  ], { cwd: root, encoding: 'utf8' }))
+  const expected = ['LICENSE', 'package.json']
+  const packedFiles = pack.files.map(file => file.path)
+  for (const notice of PAYLOAD_NOTICES) {
+    if (requireNative || packedFiles.includes(notice)) {
+      expected.push(notice)
+      assert.deepEqual(readFileSync(new URL(payload.directory + '/' + notice, root)), readFileSync(new URL(notice, root)),
+        'Payload notice differs from its canonical source: ' + payload.name + '/' + notice)
+    }
+  }
+  if (payload.runtime === 'bare') expected.push('binding.js', 'native/package.json')
+  if (requireNative && pin) expected.push(payload.binary)
+  assert.deepEqual(packedFiles.sort(), expected.sort(),
+    'Unexpected native payload inventory: ' + payload.name)
+  assert.equal(pack.name, payload.name)
+  assert.equal(pack.version, manifest.version)
+  if (requireNative && pin) {
+    const bytes = readFileSync(new URL(payload.directory + '/' + payload.binary, root))
+    checkAssetMarkers(payload.binary, bytes)
     assert.equal(bytes.length, pin.byteLength)
     assert.equal(createHash('sha256').update(bytes).digest('hex'), pin.sha256)
     for (const identity of [native.source, native.overlayTree, native.integrationTree]) {
@@ -101,9 +124,7 @@ if (!requireNative) {
     }
     assert.ok(bytes.includes(Buffer.from('electrum-and-dev-esplora')), 'Native addon lacks the expected indexer capabilities')
     assert.ok(bytes.includes(Buffer.from('ssl://electrum.iriswallet.com:50003')), 'Native addon lacks mainnet indexer admission')
-    // The live SDK handshake checks the issuance capability. A compiler can
-    // inline or split short JSON keys, so searching the binary cannot attest it.
     assert.ok(bytes.includes(servicePolicy), 'Native addon and package disagree on the Dev Signet service policy')
   }
-  console.log('Package exports and exact native addon inventory passed.')
 }
+console.log(requireNative ? 'SDK and exact native payload inventory passed.' : 'Native payload source metadata passed.')

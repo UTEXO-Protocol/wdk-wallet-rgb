@@ -1,0 +1,33 @@
+{
+  "name": "@utexo/wdk-wallet-rgb-node-darwin-x64",
+  "version": "3.0.0-rc.4",
+  "description": "Verified Node native payload for @utexo/wdk-wallet-rgb on darwin-x64.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/UTEXO-Protocol/wdk-wallet-rgb.git",
+    "directory": "packages/native/node-darwin-x64"
+  },
+  "private": false,
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  },
+  "files": [
+    "LICENSE",
+    "native",
+    "THIRD-PARTY-NOTICES.md",
+    "THIRD-PARTY-LICENSES.txt",
+    "third-party-dependencies.json"
+  ],
+  "exports": {
+    "./package.json": "./package.json",
+    "./binding.node": "./native/utexo-rgb-native.node"
+  },
+  "utexoNativePayload": {
+    "schemaVersion": 1,
+    "owner": "@utexo/wdk-wallet-rgb",
+    "runtime": "node",
+    "target": "darwin-x64"
+  }
+}

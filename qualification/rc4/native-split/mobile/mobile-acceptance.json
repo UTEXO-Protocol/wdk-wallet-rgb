@@ -1,0 +1,410 @@
+{
+  "schemaVersion": 1,
+  "status": "PASS",
+  "completedAt": "2026-11-30T13:13:48.287419+00:00",
+  "sdk": {
+    "name": "@utexo/wdk-wallet-rgb",
+    "version": "3.0.0-rc.4",
+    "source": "5f19dad46f73909f541af4d12ad88e174b67866a",
+    "archiveSha256": "02b2559083303c5cd0e07545b0c034cece4361058d7a36ce841bdd813cae89fa",
+    "distributionManifestSha256": "5e929d3a1b483eb033e7433c959e2ffd1ff75990d20f354339e71bc165a7257f",
+    "all16NativePayloadArchivesUnchanged": true
+  },
+  "installation": {
+    "packages": 17,
+    "exactPackedFiles": true,
+    "workspaceLinks": false,
+    "onlySdkRequestedAsNativeDependency": true,
+    "ignoreScripts": true,
+    "omitOptional": true,
+    "nodeVersion": "22.23.3",
+    "npmVersion": "10.9.9"
+  },
+  "buildTools": {
+    "barePack": "3.0.2",
+    "bareLink": "3.3.0",
+    "bareKitAndroid": "3.1.0",
+    "bareKitIosArchiveSha256": "4235e864c74cb66709c3a8de8e68995b03996eb5a0900376fbf947e13e38c97b",
+    "workletRuntime": "1.37.1",
+    "releaseOptimization": true,
+    "metroRequired": false
+  },
+  "packagedTargets": {
+    "android-arm": {
+      "bundleSha256": "614da2c89cfe29dd2da21558cab4bb886f673a26d674f4807c91a4272d96c9b0",
+      "addonCount": 29,
+      "nativeSha256": "a56c1e49d49d5850bc610d010163d2126a8412893c32d8351af1bfddf7a7b84b",
+      "nativeBytes": 48476064,
+      "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+    },
+    "android-arm64": {
+      "bundleSha256": "0223997741f8ee043251834fabbd612d08682dc3cc9faa43b588ce21e42827de",
+      "addonCount": 29,
+      "nativeSha256": "c5160fa7a3fd5bdb23f095ba3f1507984a8e328ea0f2c276400852410bca88b0",
+      "nativeBytes": 68423864,
+      "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+    },
+    "android-ia32": {
+      "bundleSha256": "633fcaed6448636f46ea1c18e102fb4983c875aafe0e9a11534473a4fd3c9b9b",
+      "addonCount": 29,
+      "nativeSha256": "0b539481b0e2eeebc69f51ca911bb859b8fad829ed2b43926cab404ffc0f14c5",
+      "nativeBytes": 68805880,
+      "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+    },
+    "android-x64": {
+      "bundleSha256": "f8bbb2adae40b25590dcd273ed7603a1043fe4f24321cb569dcec2070c3d2d17",
+      "addonCount": 29,
+      "nativeSha256": "c4313eae8d8a59d45c85bdeec6b4d1ae697f6896644c0b0867978382ba42246c",
+      "nativeBytes": 70434216,
+      "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+    },
+    "ios-arm64": {
+      "bundleSha256": "e5b01781d6170e8e3b59956f130729ff68554d496cac1cc5305aefa4c82bb8d6",
+      "addonCount": 30,
+      "nativeSha256": "e7c58ace592d655ce529d2663eb61359d79514eb1971708f6c29635039aab040",
+      "nativeBytes": 47638392,
+      "linkedName": "utexo__wdk-wallet-rgb.3.0.0-rc.4.framework/utexo__wdk-wallet-rgb.3.0.0-rc.4"
+    },
+    "ios-arm64-simulator": {
+      "bundleSha256": "c4789fbe74a906ea8171ac86b8dc0dd08cd8d86294325892c13e35706fdfa2cd",
+      "addonCount": 30,
+      "nativeSha256": "940b2588a610e324c0848188a097780552000e767603cf3cb2ed65108fad70ec",
+      "nativeBytes": 47845376,
+      "linkedName": "utexo__wdk-wallet-rgb.3.0.0-rc.4.framework/utexo__wdk-wallet-rgb.3.0.0-rc.4"
+    },
+    "ios-x64-simulator": {
+      "bundleSha256": "098f35cd54265df599fd2670be7f8e362049abf88e65d2d34f120d2fe58da269",
+      "addonCount": 30,
+      "nativeSha256": "556a7c800fa4728e0a594773bece650dae63de9e29f939d84a9c4bef6a3cee3b",
+      "nativeBytes": 51519400,
+      "linkedName": "utexo__wdk-wallet-rgb.3.0.0-rc.4.framework/utexo__wdk-wallet-rgb.3.0.0-rc.4"
+    }
+  },
+  "artifacts": {
+    "sdkDistribution": "split mandatory native payloads",
+    "android": {
+      "sha256": "fa57ac380df3029871259339cb22c5fa4027e87aad49a396a39fbfa63c4a871a",
+      "bytes": 161450757,
+      "android-arm": {
+        "sha256": "a56c1e49d49d5850bc610d010163d2126a8412893c32d8351af1bfddf7a7b84b",
+        "bytes": 48476064,
+        "originalBytes": true
+      },
+      "android-arm64": {
+        "sha256": "c5160fa7a3fd5bdb23f095ba3f1507984a8e328ea0f2c276400852410bca88b0",
+        "bytes": 68423864,
+        "originalBytes": true
+      },
+      "android-ia32": {
+        "sha256": "0b539481b0e2eeebc69f51ca911bb859b8fad829ed2b43926cab404ffc0f14c5",
+        "bytes": 68805880,
+        "originalBytes": true
+      },
+      "android-x64": {
+        "sha256": "c4313eae8d8a59d45c85bdeec6b4d1ae697f6896644c0b0867978382ba42246c",
+        "bytes": 70434216,
+        "originalBytes": true
+      }
+    },
+    "ios": {
+      "ios-arm64": {
+        "sourceSha256": "e7c58ace592d655ce529d2663eb61359d79514eb1971708f6c29635039aab040",
+        "frameworkSha256": "b305031a7cdb090323ec41f8820ca991758b6c88ed3fa18b83993efccd85a1ec",
+        "storedSections": 13,
+        "allStoredSectionsAndSymbolsUnchanged": true
+      },
+      "ios-arm64-simulator": {
+        "sourceSha256": "940b2588a610e324c0848188a097780552000e767603cf3cb2ed65108fad70ec",
+        "frameworkSha256": "af9240983a4601874d0152b3a7e2c301052c2e54c8d7ec526591e681923666ad",
+        "storedSections": 13,
+        "allStoredSectionsAndSymbolsUnchanged": true
+      },
+      "ios-x64-simulator": {
+        "sourceSha256": "556a7c800fa4728e0a594773bece650dae63de9e29f939d84a9c4bef6a3cee3b",
+        "frameworkSha256": "af9240983a4601874d0152b3a7e2c301052c2e54c8d7ec526591e681923666ad",
+        "storedSections": 15,
+        "allStoredSectionsAndSymbolsUnchanged": true
+      }
+    },
+    "scope": "Android four ABI packaging; iOS all three slices. Separate installed ARM64 runtime receipts required.",
+    "iosRuntime": {
+      "sourceSha256": "940b2588a610e324c0848188a097780552000e767603cf3cb2ed65108fad70ec",
+      "signedEmbeddedFrameworkSha256": "3e2ef33a33d9ada37fb920a565b869ba6b4b55d0fbe410ca397bfd4922263d3d",
+      "bytes": 45406112,
+      "allStoredSectionsAndSymbolsUnchanged": true,
+      "allThreeHostJavaScriptBundleRetained": true
+    }
+  },
+  "installedIdentities": {
+    "package": "com.utexo.wdksplitqualification",
+    "android": {
+      "avd": "WDK_Split_Qualification_20261130",
+      "serial": "emulator-5570",
+      "sdk": "37",
+      "pagesize": "16384",
+      "apkSha256": "fa57ac380df3029871259339cb22c5fa4027e87aad49a396a39fbfa63c4a871a",
+      "nativeSha256": "c5160fa7a3fd5bdb23f095ba3f1507984a8e328ea0f2c276400852410bca88b0",
+      "nonDebuggable": true,
+      "backupDisabled": true
+    },
+    "ios": {
+      "ownedSimulator": "FEEC0867-B673-4B74-83EE-A67889887CA9",
+      "executableSha256": "7c779b6bfc46eea8a4fbb9602c68cf0c08e351e2f794dd1d962562677d37ed6e",
+      "nativeSha256": "3e2ef33a33d9ada37fb920a565b869ba6b4b55d0fbe410ca397bfd4922263d3d",
+      "signedRelease": true,
+      "installedBytesMatchBuiltApp": true
+    }
+  },
+  "runtimeAcceptance": {
+    "android": {
+      "initial": {
+        "runtime": "v1.37.1",
+        "target": "android-arm64",
+        "sdkPackageSha256": "02b2559083303c5cd0e07545b0c034cece4361058d7a36ce841bdd813cae89fa",
+        "checks": [
+          "wrong native hash rejected before wallet readiness",
+          "offline create/read/dispose/reopen: regtest,mainnet,signet,dev,staging",
+          "public account identities stable",
+          "BIP322 signing and changed-message rejection",
+          "issuance reaches native offline guard",
+          "contract import/export/reopen/reimport without allocations"
+        ],
+        "networks": {
+          "regtest": {
+            "addressSha256": "32be910d000132f0f6e00946574a34e49cba7ad61da329f3b68fae8845cd6cb4",
+            "publicKeysSha256": "e2e1027a18a226dd5bb7f9d53446562d48ee14fb4613becacea579b15a0e5c8b",
+            "reopen": true,
+            "offline": true,
+            "bip322": true
+          },
+          "mainnet": {
+            "addressSha256": "081313e16309a8347c1998e76972d17f4fe6bb200acaae499b7711e95e548692",
+            "publicKeysSha256": "b17505219eb117bb2b470de6703dd9f09d49a0fae5b9cede31f39bd28cbf529d",
+            "reopen": true,
+            "offline": true,
+            "bip322": true
+          },
+          "signet": {
+            "addressSha256": "553f53e68b649f65955e927f2be4d592f0e1eee7afe545cb68929e2592ba8f2e",
+            "publicKeysSha256": "63c2503b1dcb7820dbcff086503c8bb4bae375dc53f3ed011e8ad279b774cb83",
+            "reopen": true,
+            "offline": true,
+            "bip322": true
+          },
+          "dev": {
+            "addressSha256": "553f53e68b649f65955e927f2be4d592f0e1eee7afe545cb68929e2592ba8f2e",
+            "publicKeysSha256": "63c2503b1dcb7820dbcff086503c8bb4bae375dc53f3ed011e8ad279b774cb83",
+            "reopen": true,
+            "offline": true,
+            "bip322": true
+          },
+          "staging": {
+            "addressSha256": "553f53e68b649f65955e927f2be4d592f0e1eee7afe545cb68929e2592ba8f2e",
+            "publicKeysSha256": "63c2503b1dcb7820dbcff086503c8bb4bae375dc53f3ed011e8ad279b774cb83",
+            "reopen": true,
+            "offline": true,
+            "bip322": true
+          }
+        },
+        "phase": "finished",
+        "contract": {
+          "assetId": "rgb:mp_lQhFX-fPKiRA8-N_Rcwho-QrMcV1N-U2gI6HE-FL96Hj4",
+          "sourceSha256": "c7f1400bc974f2a44d0e7c2b16dab25d5d8d7281a5ccec98f1eab43098301041",
+          "exportSha256": "c7f1400bc974f2a44d0e7c2b16dab25d5d8d7281a5ccec98f1eab43098301041"
+        },
+        "contractChecks": {
+          "retainedContractRequired": true,
+          "copyImported": true
+        },
+        "nativeSha256": "c5160fa7a3fd5bdb23f095ba3f1507984a8e328ea0f2c276400852410bca88b0",
+        "result": "PASS"
+      },
+      "restart": {
+        "runtime": "v1.37.1",
+        "target": "android-arm64",
+        "sdkPackageSha256": "02b2559083303c5cd0e07545b0c034cece4361058d7a36ce841bdd813cae89fa",
+        "checks": [
+          "full process restart preserves public identity and BIP322 signing",
+          "saved contract must exist before export and duplicate rejection after process restart"
+        ],
+        "networks": {
+          "regtest": {
+            "addressSha256": "32be910d000132f0f6e00946574a34e49cba7ad61da329f3b68fae8845cd6cb4",
+            "publicKeysSha256": "e2e1027a18a226dd5bb7f9d53446562d48ee14fb4613becacea579b15a0e5c8b",
+            "reopen": true,
+            "offline": true,
+            "bip322": true
+          }
+        },
+        "phase": "finished",
+        "identityComparison": {
+          "previous": {
+            "addressSha256": "32be910d000132f0f6e00946574a34e49cba7ad61da329f3b68fae8845cd6cb4",
+            "publicKeysSha256": "e2e1027a18a226dd5bb7f9d53446562d48ee14fb4613becacea579b15a0e5c8b"
+          },
+          "current": {
+            "addressSha256": "32be910d000132f0f6e00946574a34e49cba7ad61da329f3b68fae8845cd6cb4",
+            "publicKeysSha256": "e2e1027a18a226dd5bb7f9d53446562d48ee14fb4613becacea579b15a0e5c8b"
+          },
+          "namedFieldsEqual": true
+        },
+        "contract": {
+          "assetId": "rgb:mp_lQhFX-fPKiRA8-N_Rcwho-QrMcV1N-U2gI6HE-FL96Hj4",
+          "sourceSha256": "c7f1400bc974f2a44d0e7c2b16dab25d5d8d7281a5ccec98f1eab43098301041",
+          "exportSha256": "c7f1400bc974f2a44d0e7c2b16dab25d5d8d7281a5ccec98f1eab43098301041"
+        },
+        "contractChecks": {
+          "retainedContractRequired": true,
+          "copyImported": false
+        },
+        "nativeSha256": "c5160fa7a3fd5bdb23f095ba3f1507984a8e328ea0f2c276400852410bca88b0",
+        "result": "PASS"
+      }
+    },
+    "ios": {
+      "initial": {
+        "runtime": "v1.37.1",
+        "target": "ios-arm64-simulator",
+        "sdkPackageSha256": "02b2559083303c5cd0e07545b0c034cece4361058d7a36ce841bdd813cae89fa",
+        "checks": [
+          "wrong native hash rejected before wallet readiness",
+          "offline create/read/dispose/reopen: regtest",
+          "public account identities stable",
+          "BIP322 signing and changed-message rejection",
+          "issuance reaches native offline guard",
+          "contract import/export/reopen/reimport without allocations"
+        ],
+        "networks": {
+          "regtest": {
+            "addressSha256": "32be910d000132f0f6e00946574a34e49cba7ad61da329f3b68fae8845cd6cb4",
+            "publicKeysSha256": "e2e1027a18a226dd5bb7f9d53446562d48ee14fb4613becacea579b15a0e5c8b",
+            "reopen": true,
+            "offline": true,
+            "bip322": true
+          }
+        },
+        "phase": "finished",
+        "contract": {
+          "assetId": "rgb:mp_lQhFX-fPKiRA8-N_Rcwho-QrMcV1N-U2gI6HE-FL96Hj4",
+          "sourceSha256": "c7f1400bc974f2a44d0e7c2b16dab25d5d8d7281a5ccec98f1eab43098301041",
+          "exportSha256": "c7f1400bc974f2a44d0e7c2b16dab25d5d8d7281a5ccec98f1eab43098301041",
+          "reopenedAndCopied": true
+        },
+        "nativeSha256": "3e2ef33a33d9ada37fb920a565b869ba6b4b55d0fbe410ca397bfd4922263d3d",
+        "result": "PASS"
+      },
+      "restart": {
+        "runtime": "v1.37.1",
+        "target": "ios-arm64-simulator",
+        "sdkPackageSha256": "02b2559083303c5cd0e07545b0c034cece4361058d7a36ce841bdd813cae89fa",
+        "checks": [
+          "full process restart preserves public identity and BIP322 signing",
+          "saved contract must exist before export and duplicate rejection after process restart"
+        ],
+        "networks": {
+          "regtest": {
+            "addressSha256": "32be910d000132f0f6e00946574a34e49cba7ad61da329f3b68fae8845cd6cb4",
+            "publicKeysSha256": "e2e1027a18a226dd5bb7f9d53446562d48ee14fb4613becacea579b15a0e5c8b",
+            "reopen": true,
+            "offline": true,
+            "bip322": true
+          }
+        },
+        "phase": "finished",
+        "identityComparison": {
+          "previous": {
+            "addressSha256": "32be910d000132f0f6e00946574a34e49cba7ad61da329f3b68fae8845cd6cb4",
+            "publicKeysSha256": "e2e1027a18a226dd5bb7f9d53446562d48ee14fb4613becacea579b15a0e5c8b"
+          },
+          "current": {
+            "addressSha256": "32be910d000132f0f6e00946574a34e49cba7ad61da329f3b68fae8845cd6cb4",
+            "publicKeysSha256": "e2e1027a18a226dd5bb7f9d53446562d48ee14fb4613becacea579b15a0e5c8b"
+          },
+          "namedFieldsEqual": true
+        },
+        "contract": {
+          "assetId": "rgb:mp_lQhFX-fPKiRA8-N_Rcwho-QrMcV1N-U2gI6HE-FL96Hj4",
+          "sourceSha256": "c7f1400bc974f2a44d0e7c2b16dab25d5d8d7281a5ccec98f1eab43098301041",
+          "exportSha256": "c7f1400bc974f2a44d0e7c2b16dab25d5d8d7281a5ccec98f1eab43098301041"
+        },
+        "contractChecks": {
+          "retainedContractRequired": true,
+          "copyImported": false
+        },
+        "nativeSha256": "3e2ef33a33d9ada37fb920a565b869ba6b4b55d0fbe410ca397bfd4922263d3d",
+        "result": "PASS"
+      }
+    }
+  },
+  "processRestart": {
+    "androidDifferentProcess": true,
+    "iosDifferentProcess": true,
+    "regtestPublicIdentityAndSavedContractUnchanged": true,
+    "missingContractCannotBeReimportedDuringRestart": true
+  },
+  "scope": {
+    "android": "Installed ARM64 Android 17, 16 KiB pages; all five profiles offline, signing, contract import/export/reimport/reopen and complete process restart of Regtest plus its retained contract. Four Android ABIs packaged and their exact native bytes checked.",
+    "ios": "Installed ARM64 iOS 27 simulator; Regtest offline wallet/signing/hash rejection/contract import/export/reimport/reopen and complete process restart. Eight scripted open attempts including one expected hash rejection. All three iOS slices linked and code/data/symbol identity checked; installed app uses normal ARM64 thinning and keeps the universal multi-host JavaScript bundle.",
+    "notClaimed": [
+      "Iris integration with split packages",
+      "funded mobile transfers or bridge settlement",
+      "public-network mobile synchronization",
+      "physical device or App Store acceptance",
+      "non-ARM64 mobile runtime execution",
+      "biometrics or PIN flows",
+      "legacy wallet migration"
+    ],
+    "isolation": "Separate standalone qualification app IDs; personal and funded Iris/Aster apps untouched. New disposable Android AVD; old locked qualification AVD preserved."
+  },
+  "regression": {
+    "initialIosUniversalBundleSelectedDevicePayloadOnArm64Simulator": true,
+    "integrityCheckRejectedMismatch": true,
+    "fixedInSource": "5f19dad46f73909f541af4d12ad88e174b67866a",
+    "allHostConditionsAndActualUniversalBundleVerified": true
+  },
+  "harnessOracle": {
+    "regressions": {
+      "status": "PASS",
+      "scope": "qualification harness oracle only; no SDK/native assertion",
+      "workletSha256": "15898a86e423b9d1b06807da0d2d64a59cbbe4070498ade1b040e30b4c39e54f",
+      "checks": [
+        "flags and JSON field order do not change identity comparison",
+        "changed, missing, malformed and nonstring identity digests rejected",
+        "fresh contract import and copy allowed; missing reopened/restarted contract rejected without repair"
+      ]
+    },
+    "initialIosAcceptedBundleSha256": "6276d9e1cf1ee529dbc3bea9d4a5837f86a82ae18d9be1f444e403a232e1a0b9",
+    "finalIosBundleSha256": "4cfa5836595f3a6ff70e1fe37f527f654cc448aec74572d1bce17e14f215fd3b",
+    "correction": "The first restart oracle compared two public identity fields with an initial record containing three additional evidence flags. The final oracle validates and compares only the two named hashes and requires saved contract metadata before export. The same original iOS wallet directories were reopened by the final installed app; only the public prior PASS receipt was restored. SDK package and native bytes are unchanged.",
+    "androidRestartBranch": "Final Android host passes its prior PASS receipt and enters the explicit restart branch; all five profiles run initially, Regtest and the retained contract run after full process restart."
+  },
+  "reproductionSources": {
+    "worklet.mjs": "15898a86e423b9d1b06807da0d2d64a59cbbe4070498ade1b040e30b4c39e54f",
+    "bundle-mobile.mjs": "83e0947a750c996c6cb4cb39a4f86d5f126be722ce7537908f5f7dcf2a485d9d",
+    "MainActivity.java": "7538f5b9148eb7df40606125beb05cca40a9354c1c7e8eee605272bcbf65c287",
+    "harness.c": "55103b65b67836487544647c0649ed4cf98ec0bbdddded7199cdf0cd103ff4fa",
+    "bare-kit.h": "94adca6ade41130ba2ab6b34312a6be3cd765ed480025de7e3275091946f317d",
+    "Main.m": "e4d2d5389595805163dff915dc0879fa997020abc89ec42ceb8f3ece7c166f8b",
+    "AndroidManifest.xml": "735fdc72809f36a42cc9e1d2085c766475859e38ee0f9939d57b3a1ad00a707f",
+    "Info.plist": "d640bf2cf4aa0fd08797a972a094f69af38df10f3980cfc1f1328263182e4055",
+    "build-android.py": "78ba0800ebfde9761490d75cad1a188adbe3d5336fd453124bb8067bfc4a12cb",
+    "build-ios.py": "da68f335fa721d66692021834c65237a69333078c124971b1fb76b1def51bd8b",
+    "prepare-ios-runtime.py": "52dcd25c429181fce13ffab19519179609b20de98a152b07babff2f7e38b30fe",
+    "verify-artifacts.py": "9bc08ebccfe41281ac7aa5da813bb6245adcb5b694e323ea67fe7e61be9b4c49",
+    "verify-ios-runtime.py": "3e565cdb0ddd140295b79419455f9aa4ef2605443b9ef1f5c29ad6c805289071",
+    "verify-installed-apps.py": "4b1b24c773ccab3a55663d64ac636078e968d82a8584c173fef98cc848a24f9c",
+    "capture-mobile-receipts.py": "7ca6a92f39da082be548ee87ce47fd6ac40649a426a3fc9947e204f46ea385ec",
+    "prepare-worklet.py": "e3e920216a78d4bfc7610f8ad9355e95dbafe106287f4a07ce4a68fbd898e85f",
+    "test-harness-oracle.mjs": "9a7a5ee8139b7a961d1b918f838ce0f8199e6d138a58a9c509e6370b18107d55",
+    "write-final-receipt.py": "e0585a5698f4269aa23f9561746af6ecc65137aa10c33b4a130d3b8302395bed",
+    "package.json": "d2e8e94bbbbc9cfa93c9693398b8da6f08138dea2e62f034f9848b10266c6937",
+    "package-lock.json": "23eb4ca9e17d5042efbf231bae1071140596454bb91b7f9a6b7712ea131c0558",
+    "README.md": "f86e764376576be3b64e6ac68497be8d26eeb04a4c351a33fdf2c656a4aeee45"
+  },
+  "screenshots": {
+    "android-initial.png": "0ce86c3322d90a0d913c36b7925f1f8ff0f2e6bebcb11fd5999635931a694950",
+    "android-restart.png": "989411d0fb4d6e9f155c9be1cd68515514d73ffaced25d0f56285b77b0491150",
+    "ios-initial.png": "a25047c8649268c8aaef07e757efd49615e5645728bb330e3bb53caa830768e4",
+    "ios-restart.png": "af023adfd7ac6ad9e68e3763319a29ef78a81aaa910b5b8be257d6cb539022c8"
+  }
+}

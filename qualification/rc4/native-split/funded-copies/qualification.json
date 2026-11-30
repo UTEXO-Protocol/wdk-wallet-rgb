@@ -1,0 +1,394 @@
+{
+  "source": "5f19dad46f73909f541af4d12ad88e174b67866a",
+  "distributionManifestSha256": "5e929d3a1b483eb033e7433c959e2ffd1ff75990d20f354339e71bc165a7257f",
+  "sdkArchiveSha256": "02b2559083303c5cd0e07545b0c034cece4361058d7a36ce841bdd813cae89fa",
+  "rgbSource": "f4971e0165c2ed35ca74e65e3fd0071e4eed7f2d",
+  "nativeHashes": {
+    "node": "861d06600b835919e2e7912903968abaa6e7cb7141489768c193823415c0ca66",
+    "bare": "684d838bf14e13c2ade76955aa4423c2a11079d771d260db5715b9e67e5abf9a"
+  },
+  "defaultPackageAutoload": true,
+  "originalWalletsOpened": false,
+  "financialMutationsRequested": false,
+  "runtimes": {
+    "node": {
+      "nativePackage": "@utexo/wdk-wallet-rgb-node-darwin-arm64",
+      "nativeArchiveSha256": "780056daf00bb6c5067abc57b7d74bc4d3f4b9e497db54c439bcafa6dc54a461",
+      "offline": {
+        "sender": {
+          "metadataAndRgbBalancesMatched": true,
+          "btcBalance": {
+            "vanilla": {
+              "settled": "1868436",
+              "future": "1868436",
+              "spendable": "1868436"
+            },
+            "colored": {
+              "settled": "125356",
+              "future": "125356",
+              "spendable": "125356"
+            }
+          },
+          "transferCount": 11,
+          "transactionCount": 12
+        },
+        "receiver": {
+          "metadataAndRgbBalancesMatched": true,
+          "btcBalance": {
+            "vanilla": {
+              "settled": "1888745",
+              "future": "1888745",
+              "spendable": "1888745"
+            },
+            "colored": {
+              "settled": "122000",
+              "future": "122000",
+              "spendable": "122000"
+            }
+          },
+          "transferCount": 3,
+          "transactionCount": 5
+        },
+        "nativeOperations": [
+          "version",
+          "version",
+          "open",
+          "bindJournal",
+          "bindJournal",
+          "listAssets",
+          "getAssetMetadata",
+          "getAssetBalance",
+          "getAssetBalance",
+          "getAssetBalance",
+          "listTransfers",
+          "listTransactions",
+          "getBtcBalance",
+          "getSendStatus",
+          "getSendStatus",
+          "getSendStatus",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "version",
+          "version",
+          "open",
+          "bindJournal",
+          "bindJournal",
+          "listAssets",
+          "getAssetMetadata",
+          "getAssetBalance",
+          "getAssetBalance",
+          "getAssetBalance",
+          "listTransfers",
+          "listTransactions",
+          "getBtcBalance"
+        ]
+      },
+      "online": {
+        "sender": {
+          "connected": true,
+          "chain": "regtest",
+          "height": 1222,
+          "metadataAndBfaBalanceMatched": true
+        },
+        "receiver": {
+          "connected": true,
+          "chain": "regtest",
+          "height": 1222,
+          "metadataAndBfaBalanceMatched": true
+        },
+        "nativeOperations": [
+          "version",
+          "version",
+          "open",
+          "bindJournal",
+          "bindJournal",
+          "goOnline",
+          "getNetworkInfo",
+          "getAssetMetadata",
+          "getAssetBalance",
+          "getSendStatus",
+          "getSendStatus",
+          "getSendStatus",
+          "getSendStatus",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "version",
+          "version",
+          "open",
+          "bindJournal",
+          "bindJournal",
+          "goOnline",
+          "getNetworkInfo",
+          "getAssetMetadata",
+          "getAssetBalance"
+        ]
+      },
+      "recoveredTransfers": [
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-node-bfa-send",
+          "txid": "adb79a2b0740c4f47b940e1775a6f1b8f779ce7869dbec9e88f95ed16373f1dc",
+          "state": "submitted"
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-node-btc-send",
+          "txid": "3150ba10261244ac8341596b6188ff21a261b7362b9c7c8189946b32b32f705e",
+          "state": "submitted"
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-node-nia-send",
+          "txid": "497bbf9ae6caa808397b53e2179242795ac27006bd3da0263ce24e85f8a8b993",
+          "state": "submitted"
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-node-cfa-send",
+          "txid": "faeb58c93f3a219abf55875ad0736e861ba6b49334624f4e2e16e0d9e26b5e76",
+          "state": "submitted"
+        }
+      ],
+      "recoveredBurns": [
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-node-burn-arbitrum",
+          "txid": "2262d15d129b4a6baa7754602eeb0908a836f4ebc9b7e03d90dab648735bf133",
+          "sha256": "fec02aec129d016670b73dddbd0261deceff3e908bf404b5fbb2e5270f305b30",
+          "afterFullProcessRestart": true
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-node-burn-ethereum",
+          "txid": "9e1e07d9e44bfe71ca9e9cd10e34a9327bbf2d6f9a3bd2ef02f40dc3aac3df18",
+          "sha256": "9f9c2a122fe6243f5f9add8d4b1957b4679d95c4ed7c8c7f91fcce860b5e9445",
+          "afterFullProcessRestart": true
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-node-burn-polygon",
+          "txid": "ce530a7f2eba1c95dabd2895ac1410be3438960647631108982e5a1e29c080e7",
+          "sha256": "c9d2d1ab3479334c70b3199dd84029a1a970b679000d813632161525783dedde",
+          "afterFullProcessRestart": true
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-node-burn-plasma",
+          "txid": "3e05d7f135e79e99a6744dd3ff5d887c8e8e0bcc76d93a5c7f743be0d8d84aaa",
+          "sha256": "bf01e213f3e2dd77e3651ae04425059650f728acdff83818ae28e5ee6b3334e6",
+          "afterFullProcessRestart": true
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-node-burn-tron",
+          "txid": "f4fe6aeaf50af25e251370639ded3076c138448af7103fe6ca720cc056adab61",
+          "sha256": "bb3aac9f43d041942a8b0e414771c8bfb80410634f19a8f161ede6a2f05bbf85",
+          "afterFullProcessRestart": true
+        }
+      ],
+      "complete": true
+    },
+    "bare": {
+      "nativePackage": "@utexo/wdk-wallet-rgb-bare-darwin-arm64",
+      "nativeArchiveSha256": "36dd0d3af3dbcc4fb8de1b79b4eef2c42f3f663540d75c4036c60609949304e3",
+      "offline": {
+        "sender": {
+          "metadataAndRgbBalancesMatched": true,
+          "btcBalance": {
+            "vanilla": {
+              "settled": "1868436",
+              "future": "1868436",
+              "spendable": "1868436"
+            },
+            "colored": {
+              "settled": "125356",
+              "future": "125356",
+              "spendable": "125356"
+            }
+          },
+          "transferCount": 11,
+          "transactionCount": 12
+        },
+        "receiver": {
+          "metadataAndRgbBalancesMatched": true,
+          "btcBalance": {
+            "vanilla": {
+              "settled": "1888745",
+              "future": "1888745",
+              "spendable": "1888745"
+            },
+            "colored": {
+              "settled": "122000",
+              "future": "122000",
+              "spendable": "122000"
+            }
+          },
+          "transferCount": 3,
+          "transactionCount": 5
+        },
+        "nativeOperations": [
+          "version",
+          "version",
+          "open",
+          "bindJournal",
+          "bindJournal",
+          "listAssets",
+          "getAssetMetadata",
+          "getAssetBalance",
+          "getAssetBalance",
+          "getAssetBalance",
+          "listTransfers",
+          "listTransactions",
+          "getBtcBalance",
+          "getSendStatus",
+          "getSendStatus",
+          "getSendStatus",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "version",
+          "version",
+          "open",
+          "bindJournal",
+          "bindJournal",
+          "listAssets",
+          "getAssetMetadata",
+          "getAssetBalance",
+          "getAssetBalance",
+          "getAssetBalance",
+          "listTransfers",
+          "listTransactions",
+          "getBtcBalance"
+        ]
+      },
+      "online": {
+        "sender": {
+          "connected": true,
+          "chain": "regtest",
+          "height": 1222,
+          "metadataAndBfaBalanceMatched": true
+        },
+        "receiver": {
+          "connected": true,
+          "chain": "regtest",
+          "height": 1222,
+          "metadataAndBfaBalanceMatched": true
+        },
+        "nativeOperations": [
+          "version",
+          "version",
+          "open",
+          "bindJournal",
+          "bindJournal",
+          "goOnline",
+          "getNetworkInfo",
+          "getAssetMetadata",
+          "getAssetBalance",
+          "getSendStatus",
+          "getSendStatus",
+          "getSendStatus",
+          "getSendStatus",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "getConsignment",
+          "version",
+          "version",
+          "open",
+          "bindJournal",
+          "bindJournal",
+          "goOnline",
+          "getNetworkInfo",
+          "getAssetMetadata",
+          "getAssetBalance"
+        ]
+      },
+      "recoveredTransfers": [
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-bare-bfa-send",
+          "txid": "2411dd11231dc9de9ff732bf43bc3d407c0a975dcf1633e8fa888309ff3d4b46",
+          "state": "submitted"
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-bare-btc-send",
+          "txid": "dc5ab133d40b2c968daf4291af3a2f89c6e086a443d3e5c8244d652721a19a44",
+          "state": "submitted"
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-bare-nia-send",
+          "txid": "172cc8c564bb315f892699618c6df689e7cd84616b507debf84450fb2f9ca78d",
+          "state": "submitted"
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-bare-cfa-send",
+          "txid": "5db20b1c05902fe9104e2ce15126adc95adc5e5394a31cb719fcc1ab9b8b0879",
+          "state": "submitted"
+        }
+      ],
+      "recoveredBurns": [
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-bare-burn-arbitrum",
+          "txid": "33c5467701553b797d0fba3c2da0eb203c42205ecd46bb77067afdaa92204f71",
+          "sha256": "769ac59000cc84c85150b99c6154ba451aaa98f7f353af9ae12d95204c9eb5e3",
+          "afterFullProcessRestart": true
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-bare-burn-ethereum",
+          "txid": "c2bc69546893d32d1fb7f354fbd6986bda51220de3df6fa06c722315d3128275",
+          "sha256": "030f4fd1e345733ced68866b4092e595eb0c393eee48836acc1c56cf2dbbf2a8",
+          "afterFullProcessRestart": true
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-bare-burn-polygon",
+          "txid": "c17673bd15694b3e5dff0e77b946b0ca60a667c66041005c91747b5f433dbc9c",
+          "sha256": "a0f4b1a7a6f5029a29087661f8f1c1f1c49c8c91663d7c4115c9d46a76df1089",
+          "afterFullProcessRestart": true
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-bare-burn-plasma",
+          "txid": "ab232341678f3cbe76d9f3532cb24890b6cc96cd1d8c7822ec025d4df859fe40",
+          "sha256": "aa501f0dc3720feb967a01e976cf7be55e8359ae148f0ea49a6c3c37bb4c2bf2",
+          "afterFullProcessRestart": true
+        },
+        {
+          "operationId": "first-release-ab3ca36e07a9d8b5-bare-burn-tron",
+          "txid": "c369214040cc3bd24324b62b1220cad22264952118430bacb6c590535ca2dcb3",
+          "sha256": "dd88630a37b84eab061c32170d893dd6893e31ba95973ce76826ce065ef246b5",
+          "afterFullProcessRestart": true
+        }
+      ],
+      "complete": true
+    }
+  },
+  "scope": "Recovery and reads from independent copies of previously funded local wallets; no new funding, issuance, mint, send, burn, invoice or import.",
+  "complete": true,
+  "distributionAdmissionSha256": "8cf970251a9208c011e8f228979a7f2c4016593f296dfd7aa4e5e8d0e304fffe",
+  "originalPreservationSha256": "38947fede0d6bb64cda85e12b73eaf32275f361e73a400d4694a79a4eeecfcda",
+  "runnerSha256": {
+    "run-qualification.py": "411f3b533cd09c4b5259707b86f6bddab3ef0a8e0d4864b22d83ef2b31192309",
+    "recover-copies.mjs": "ad0946fa995ff79882b3bd65f42008322f6358e542a94165b63f8aba21520a9e",
+    "readonly-peer.mjs": "cd7ee2ec99e2369cb108de241891e1cfb18c5f5600eb9bde26aa7b366714f55e"
+  },
+  "priorFundedReceiptSha256": "116d6f51c2584c276dacafb6892c3df2c467a2df405867588ff8a8d24f2bded9",
+  "priorFinancialResultsReplayed": false
+}

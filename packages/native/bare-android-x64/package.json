@@ -1,0 +1,35 @@
+{
+  "name": "@utexo/wdk-wallet-rgb-bare-android-x64",
+  "version": "3.0.0-rc.4",
+  "description": "Verified Bare native payload for @utexo/wdk-wallet-rgb on android-x64.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/UTEXO-Protocol/wdk-wallet-rgb.git",
+    "directory": "packages/native/bare-android-x64"
+  },
+  "private": false,
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  },
+  "files": [
+    "LICENSE",
+    "native",
+    "binding.js",
+    "THIRD-PARTY-NOTICES.md",
+    "THIRD-PARTY-LICENSES.txt",
+    "third-party-dependencies.json"
+  ],
+  "exports": {
+    "./package.json": "./package.json",
+    "./binding": "./binding.js"
+  },
+  "utexoNativePayload": {
+    "schemaVersion": 1,
+    "owner": "@utexo/wdk-wallet-rgb",
+    "runtime": "bare",
+    "target": "android-x64"
+  },
+  "type": "module"
+}

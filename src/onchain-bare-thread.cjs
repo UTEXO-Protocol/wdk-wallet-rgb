@@ -1,6 +1,9 @@
 // Copyright 2026 UTEXO. Licensed under the Apache License, Version 2.0.
 const { parentPort } = require('bare-worker')
-const native = require.addon('..')
+const binding = require('#onchain-bare-binding')
+const { verifyNativePayload } = require('./onchain-native-payload.js')
+verifyNativePayload(binding.identity.metadata, 'bare', Bare.Addon.host, binding.identity.canonical)
+const native = binding.loadAddon()
 
 const handle = native.create()
 

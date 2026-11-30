@@ -1,0 +1,104 @@
+{
+  "hosts": {
+    "android-arm": {
+      "bundleSha256": "614da2c89cfe29dd2da21558cab4bb886f673a26d674f4807c91a4272d96c9b0",
+      "addonCount": 29,
+      "nativeSha256": "a56c1e49d49d5850bc610d010163d2126a8412893c32d8351af1bfddf7a7b84b",
+      "nativeBytes": 48476064,
+      "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+    },
+    "android-arm64": {
+      "bundleSha256": "0223997741f8ee043251834fabbd612d08682dc3cc9faa43b588ce21e42827de",
+      "addonCount": 29,
+      "nativeSha256": "c5160fa7a3fd5bdb23f095ba3f1507984a8e328ea0f2c276400852410bca88b0",
+      "nativeBytes": 68423864,
+      "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+    },
+    "android-ia32": {
+      "bundleSha256": "633fcaed6448636f46ea1c18e102fb4983c875aafe0e9a11534473a4fd3c9b9b",
+      "addonCount": 29,
+      "nativeSha256": "0b539481b0e2eeebc69f51ca911bb859b8fad829ed2b43926cab404ffc0f14c5",
+      "nativeBytes": 68805880,
+      "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+    },
+    "android-x64": {
+      "bundleSha256": "f8bbb2adae40b25590dcd273ed7603a1043fe4f24321cb569dcec2070c3d2d17",
+      "addonCount": 29,
+      "nativeSha256": "c4313eae8d8a59d45c85bdeec6b4d1ae697f6896644c0b0867978382ba42246c",
+      "nativeBytes": 70434216,
+      "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+    },
+    "ios-arm64": {
+      "bundleSha256": "e5b01781d6170e8e3b59956f130729ff68554d496cac1cc5305aefa4c82bb8d6",
+      "addonCount": 30,
+      "nativeSha256": "e7c58ace592d655ce529d2663eb61359d79514eb1971708f6c29635039aab040",
+      "nativeBytes": 47638392,
+      "linkedName": "utexo__wdk-wallet-rgb.3.0.0-rc.4.framework/utexo__wdk-wallet-rgb.3.0.0-rc.4"
+    },
+    "ios-arm64-simulator": {
+      "bundleSha256": "c4789fbe74a906ea8171ac86b8dc0dd08cd8d86294325892c13e35706fdfa2cd",
+      "addonCount": 30,
+      "nativeSha256": "940b2588a610e324c0848188a097780552000e767603cf3cb2ed65108fad70ec",
+      "nativeBytes": 47845376,
+      "linkedName": "utexo__wdk-wallet-rgb.3.0.0-rc.4.framework/utexo__wdk-wallet-rgb.3.0.0-rc.4"
+    },
+    "ios-x64-simulator": {
+      "bundleSha256": "098f35cd54265df599fd2670be7f8e362049abf88e65d2d34f120d2fe58da269",
+      "addonCount": 30,
+      "nativeSha256": "556a7c800fa4728e0a594773bece650dae63de9e29f939d84a9c4bef6a3cee3b",
+      "nativeBytes": 51519400,
+      "linkedName": "utexo__wdk-wallet-rgb.3.0.0-rc.4.framework/utexo__wdk-wallet-rgb.3.0.0-rc.4"
+    }
+  },
+  "staged": {
+    "canonicalDirectory": "/absolute/path/to/mobile-qualification/canonical-mobile",
+    "packageName": "@utexo/wdk-wallet-rgb",
+    "version": "3.0.0-rc.4",
+    "targets": {
+      "android-arm": {
+        "path": "/absolute/path/to/mobile-qualification/canonical-mobile/prebuilds/android-arm/utexo__wdk-wallet-rgb.bare",
+        "sha256": "a56c1e49d49d5850bc610d010163d2126a8412893c32d8351af1bfddf7a7b84b",
+        "byteLength": 48476064,
+        "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+      },
+      "android-arm64": {
+        "path": "/absolute/path/to/mobile-qualification/canonical-mobile/prebuilds/android-arm64/utexo__wdk-wallet-rgb.bare",
+        "sha256": "c5160fa7a3fd5bdb23f095ba3f1507984a8e328ea0f2c276400852410bca88b0",
+        "byteLength": 68423864,
+        "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+      },
+      "android-ia32": {
+        "path": "/absolute/path/to/mobile-qualification/canonical-mobile/prebuilds/android-ia32/utexo__wdk-wallet-rgb.bare",
+        "sha256": "0b539481b0e2eeebc69f51ca911bb859b8fad829ed2b43926cab404ffc0f14c5",
+        "byteLength": 68805880,
+        "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+      },
+      "android-x64": {
+        "path": "/absolute/path/to/mobile-qualification/canonical-mobile/prebuilds/android-x64/utexo__wdk-wallet-rgb.bare",
+        "sha256": "c4313eae8d8a59d45c85bdeec6b4d1ae697f6896644c0b0867978382ba42246c",
+        "byteLength": 70434216,
+        "linkedName": "libutexo__wdk-wallet-rgb.3.0.0-rc.4.so"
+      },
+      "ios-arm64": {
+        "path": "/absolute/path/to/mobile-qualification/canonical-mobile/prebuilds/ios-arm64/utexo__wdk-wallet-rgb.bare",
+        "sha256": "e7c58ace592d655ce529d2663eb61359d79514eb1971708f6c29635039aab040",
+        "byteLength": 47638392,
+        "linkedName": "utexo__wdk-wallet-rgb.3.0.0-rc.4.framework/utexo__wdk-wallet-rgb.3.0.0-rc.4"
+      },
+      "ios-arm64-simulator": {
+        "path": "/absolute/path/to/mobile-qualification/canonical-mobile/prebuilds/ios-arm64-simulator/utexo__wdk-wallet-rgb.bare",
+        "sha256": "940b2588a610e324c0848188a097780552000e767603cf3cb2ed65108fad70ec",
+        "byteLength": 47845376,
+        "linkedName": "utexo__wdk-wallet-rgb.3.0.0-rc.4.framework/utexo__wdk-wallet-rgb.3.0.0-rc.4"
+      },
+      "ios-x64-simulator": {
+        "path": "/absolute/path/to/mobile-qualification/canonical-mobile/prebuilds/ios-x64-simulator/utexo__wdk-wallet-rgb.bare",
+        "sha256": "556a7c800fa4728e0a594773bece650dae63de9e29f939d84a9c4bef6a3cee3b",
+        "byteLength": 51519400,
+        "linkedName": "utexo__wdk-wallet-rgb.3.0.0-rc.4.framework/utexo__wdk-wallet-rgb.3.0.0-rc.4"
+      }
+    }
+  },
+  "androidBundleSha256": "244cc1fc48c6ebb889e42b31581bf160a9242880afca5ba1377ab46fc07f0c0a",
+  "iosBundleSha256": "4cfa5836595f3a6ff70e1fe37f527f654cc448aec74572d1bce17e14f215fd3b"
+}

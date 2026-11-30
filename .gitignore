@@ -5,3 +5,8 @@ package-lock.json
 !/native/bare/package-lock.json
 
 /prebuilds/
+/packages/native/*/native/prebuilds/
+/packages/native/*/native/*.node
+/packages/native/*/THIRD-PARTY-NOTICES.md
+/packages/native/*/THIRD-PARTY-LICENSES.txt
+/packages/native/*/third-party-dependencies.json

@@ -2,7 +2,15 @@
 
 This register covers `@utexo/wdk-wallet-rgb@3.0.0-rc.4`. Build, packed runtime, funded local and installed-app checks have separate scopes. Receipts and disposable fixtures are excluded from the npm package.
 
-## Current first-release candidate
+## Current split distribution
+
+The SDK now depends on sixteen exact-version native payload packages. [Split-distribution qualification](qualification/rc4/native-split/README.md) records source `5f19dad46f73909f541af4d12ad88e174b67866a`, the 283,621-byte SDK archive and the largest 23,590,641-byte native archive. Every native binary retains its original producer, byte length and SHA-256; the native graph and wallet operations below are unchanged. The earlier combined archive is superseded for publication.
+
+Fresh SDK-only installs fetch all payloads transitively, including with install scripts and optional dependencies disabled. All nine desktop targets execute the packed SDK. Installed standalone Android and iOS Release acceptance and recovery of four independent funded wallet copies have separate receipts and scopes in that qualification directory. The split does not constitute a new Iris build, physical-device acceptance or new funded settlement.
+
+The workflow verifies the complete distribution, enforces archive and estimated upload limits, publishes and verifies payloads before the SDK, and rejects an existing version with different bytes. Local npm dry runs and source CI do not establish registry upload acceptance or authorization. DevOps must configure publishing rights/trusted publishing for the SDK and sixteen new package names before publication.
+
+## Retained native and funded first-release baseline
 
 The release now pins merged RGB-Tools `f4971e0165c2ed35ca74e65e3fd0071e4eed7f2d`, tree `0c20cd05eb2899962c152b6ccac324e2a705dc38`, with the merged public contract APIs from #124 and no downstream source patch. The source package labels itself `0.3.0-beta.7`; the exact commit identifies the implementation. Closed #138 is not included or required for this fresh-wallet release.
 

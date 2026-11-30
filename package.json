@@ -33,7 +33,23 @@
     "bare-path": "3.1.2",
     "bare-timers": "3.2.4",
     "bare-url": "2.5.5",
-    "bare-worker": "4.5.3"
+    "bare-worker": "4.5.3",
+    "@utexo/wdk-wallet-rgb-node-darwin-arm64": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-node-darwin-x64": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-node-linux-arm64-gnu": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-node-linux-x64-gnu": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-node-linux-x64-musl": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-bare-android-arm": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-bare-android-arm64": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-bare-android-ia32": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-bare-android-x64": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-bare-darwin-arm64": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-bare-darwin-x64": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-bare-ios-arm64": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-bare-ios-arm64-simulator": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-bare-ios-x64-simulator": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-bare-linux-arm64": "3.0.0-rc.4",
+    "@utexo/wdk-wallet-rgb-bare-linux-x64": "3.0.0-rc.4"
   },
   "devDependencies": {
     "@tetherto/wdk": "1.0.0-beta.23",
@@ -54,6 +70,10 @@
       "react-native": "./src/onchain-webrgb.js",
       "bare": "./src/onchain-webrgb.js",
       "node": "./src/onchain-webrgb.js"
+    },
+    "./mobile-build": {
+      "types": "./mobile-build.d.ts",
+      "node": "./src/mobile-build.js"
     }
   },
   "private": false,
@@ -80,11 +100,11 @@
     "src/onchain-bare-thread.cjs",
     "src/onchain-bare-native.json",
     "src/onchain-dev-services.json",
-    "prebuilds/*/utexo__wdk-wallet-rgb.bare",
     "webrgb-onchain.d.ts",
     "src/onchain-node-thread.cjs",
     "src/onchain-node-native.json",
-    "prebuilds/*/utexo-rgb-native.node"
+    "src/mobile-build.js",
+    "mobile-build.d.ts"
   ],
   "imports": {
     "#onchain-webrgb-url": {
@@ -102,6 +122,34 @@
     "#onchain-native": {
       "bare": "./src/onchain-bare-native.json",
       "node": "./src/onchain-node-native.json"
+    },
+    "#onchain-bare-binding": {
+      "android": {
+        "arm": "@utexo/wdk-wallet-rgb-bare-android-arm/binding",
+        "arm64": "@utexo/wdk-wallet-rgb-bare-android-arm64/binding",
+        "ia32": "@utexo/wdk-wallet-rgb-bare-android-ia32/binding",
+        "x64": "@utexo/wdk-wallet-rgb-bare-android-x64/binding"
+      },
+      "darwin": {
+        "arm64": "@utexo/wdk-wallet-rgb-bare-darwin-arm64/binding",
+        "x64": "@utexo/wdk-wallet-rgb-bare-darwin-x64/binding"
+      },
+      "ios": {
+        "arm64": {
+          "simulator": "@utexo/wdk-wallet-rgb-bare-ios-arm64-simulator/binding",
+          "default": "@utexo/wdk-wallet-rgb-bare-ios-arm64/binding"
+        },
+        "x64": {
+          "simulator": "@utexo/wdk-wallet-rgb-bare-ios-x64-simulator/binding"
+        }
+      },
+      "linux": {
+        "arm64": "@utexo/wdk-wallet-rgb-bare-linux-arm64/binding",
+        "x64": "@utexo/wdk-wallet-rgb-bare-linux-x64/binding"
+      }
     }
-  }
+  },
+  "workspaces": [
+    "packages/native/*"
+  ]
 }
