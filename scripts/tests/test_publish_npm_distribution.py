@@ -52,6 +52,71 @@ class PublicationTests(unittest.TestCase):
     def response(self, name, state="absent"):
         return {"packages": [{"name": name, "state": state}]}
 
+    def add_second_payload(self):
+        name = "@utexo/wdk-wallet-rgb-node-linux-arm64-gnu"
+        entry = {"name": name, "version": "3.0.0-rc.4", "filename": "2.tgz"}
+        archive = self.directory / entry["filename"]
+        archive.write_bytes(name.encode())
+        entry.update(release.verifier.archive_identity(archive))
+        self.manifest["packages"].insert(1, entry)
+        self.names.insert(1, name)
+
+    def test_native_uploads_precede_waiting_but_all_checks_gate_sdk(self):
+        self.add_second_payload()
+        events = []
+        def registry(directory, **kwargs):
+            name = kwargs.get("package", "all")
+            if kwargs.get("require_tag"):
+                events.append(("verify", name))
+            return self.response(name)
+        def run(command):
+            events.append(("upload", Path(command[2]).name))
+            return subprocess.CompletedProcess(command, 0, "", "")
+        with patch.object(release, "registry", side_effect=registry), patch.object(release, "run", side_effect=run):
+            result = release.publish(self.directory, perform=True)
+        self.assertEqual(events, [("upload", "0.tgz"), ("upload", "2.tgz"),
+                                 ("verify", self.names[0]), ("verify", self.names[1]),
+                                 ("upload", "1.tgz"), ("verify", self.names[2])])
+        self.assertEqual([entry["name"] for entry in result["packages"]], self.names)
+
+    def test_native_batch_shares_one_deadline_and_blocks_sdk(self):
+        self.add_second_payload()
+        def registry(directory, **kwargs):
+            name = kwargs.get("package", "all")
+            if kwargs.get("require_tag"):
+                if name == self.names[0]:
+                    self.elapsed = release.REGISTRY_WAIT_SECONDS - 1
+                else:
+                    raise http_error("https://registry.npmjs.org/payload", 404, "Not Found")
+            return self.response(name)
+        with patch.object(release, "registry", side_effect=registry), patch.object(
+                release, "run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run:
+            with self.assertRaisesRegex(TimeoutError, self.names[1]):
+                release.publish(self.directory, perform=True)
+        self.assertEqual(self.elapsed, release.REGISTRY_WAIT_SECONDS)
+        self.assertEqual([Path(call.args[0][2]).name for call in run.call_args_list], ["0.tgz", "2.tgz"])
+
+    def test_second_native_conflict_blocks_sdk_without_retry(self):
+        self.add_second_payload()
+        def registry(directory, **kwargs):
+            name = kwargs.get("package", "all")
+            if kwargs.get("require_tag") and name == self.names[1]:
+                raise ValueError("Published integrity differs")
+            return self.response(name)
+        with patch.object(release, "registry", side_effect=registry), patch.object(
+                release, "run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run:
+            with self.assertRaisesRegex(ValueError, "Published integrity differs"):
+                release.publish(self.directory, perform=True)
+        self.assertEqual(run.call_count, 2)
+        self.sleep.assert_not_called()
+
+    def test_exhausted_batch_budget_does_not_read_or_upload(self):
+        with patch.object(release, "registry") as reads, patch.object(release, "run") as run:
+            with self.assertRaisesRegex(TimeoutError, "budget exhausted"):
+                release.verified_after_upload(self.directory, self.manifest, self.names[0], deadline=0)
+        reads.assert_not_called()
+        run.assert_not_called()
+
     def test_dry_run_never_publishes(self):
         with patch.object(release, "registry", return_value={}), patch.object(
                 release, "run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run:
@@ -126,7 +191,7 @@ class PublicationTests(unittest.TestCase):
             with self.subTest(url=url):
                 started = self.elapsed
                 def registry(directory, **kwargs):
-                    if self.elapsed - started < 180:
+                    if self.elapsed - started < 720:
                         raise http_error(url, 404, "Not Found")
                     return {"state": "complete"}
                 with patch.object(release, "registry", side_effect=registry) as reads, \
@@ -153,7 +218,7 @@ class PublicationTests(unittest.TestCase):
     def test_deadline_includes_time_spent_in_requests(self):
         url = "https://registry.npmjs.org/package"
         def registry(directory, **kwargs):
-            self.elapsed += 100
+            self.elapsed += release.REGISTRY_WAIT_SECONDS // 3
             raise http_error(url, 503, "Unavailable")
         with patch.object(release, "registry", side_effect=registry) as reads:
             with self.assertRaisesRegex(TimeoutError, "3 attempts.*HTTP 503"):

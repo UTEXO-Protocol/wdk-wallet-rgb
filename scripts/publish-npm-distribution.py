@@ -42,14 +42,16 @@ def verify_local_archive(archive, entry):
         raise ValueError("Prepared archive changed before npm publication")
 
 
-REGISTRY_WAIT_SECONDS = 300
+REGISTRY_WAIT_SECONDS = 30 * 60
 
 
-def verified_after_upload(directory, manifest, name):
+def verified_after_upload(directory, manifest, name, *, deadline=None):
     # Bound propagation waiting with a monotonic clock. In-flight reads retain
     # the verifier's network timeout. Never retry npm publish or integrity errors.
     started = time.monotonic()
-    deadline = started + REGISTRY_WAIT_SECONDS
+    deadline = started + REGISTRY_WAIT_SECONDS if deadline is None else deadline
+    if started >= deadline:
+        raise TimeoutError(f"Registry verification budget exhausted before checking {name}")
     attempt = 0
     while True:
         attempt += 1
@@ -91,35 +93,45 @@ def publish(directory, *, perform=False, expected_manifest_sha256=None):
     preflight = registry(directory, manifest=manifest, allow_missing=True)
     packages = {entry["name"]: entry for entry in manifest["packages"]}
     receipt = {"published": perform, "packages": []}
-    for name in manifest["publishOrder"]:
-        entry = packages[name]
-        archive = directory / entry["filename"]
-        command = ["npm", "publish", str(archive), "--ignore-scripts", "--access", "public",
-                   "--tag", "next", "--registry=https://registry.npmjs.org"]
-        if not perform:
-            verify_local_archive(archive, entry)
-            result = run(command + ["--dry-run"])
-            print(result.stdout, end="", flush=True)
-            receipt["packages"].append({"name": name, "action": "dry-run"})
-            continue
-        # Recheck immediately before each immutable upload; an earlier partial
-        # run may already have published it. No version or tag is overwritten.
-        current = registry(directory, manifest=manifest, package=name, allow_missing=True)
-        entries = current["packages"]
-        if len(entries) != 1 or entries[0]["name"] != name:
-            raise ValueError("Registry preflight returned an unexpected package")
-        if entries[0]["state"] == "absent":
-            verify_local_archive(archive, entry)
-            result = run(command)
-            print(result.stdout, end="", flush=True)
-            action = "published"
-        elif entries[0]["state"] == "verified":
-            action = "already-present"
-        else:
-            raise ValueError("Unexpected registry state")
-        verified = verified_after_upload(directory, manifest, name)
-        receipt["packages"].append({"name": name, "action": action, "verification": verified})
-        print(f"Verified {name}@{entry['version']}", flush=True)
+    order = manifest["publishOrder"]
+    if not order or order[-1] != verifier.PACKAGE or verifier.PACKAGE in order[:-1]:
+        raise ValueError("SDK must be last in the publication order")
+    # Submit native uploads sequentially without waiting between them, so npm
+    # can scan them concurrently. The SDK remains gated on ALL native checks.
+    for batch in (order[:-1], order[-1:]):
+        pending = []
+        for name in batch:
+            entry = packages[name]
+            archive = directory / entry["filename"]
+            command = ["npm", "publish", str(archive), "--ignore-scripts", "--access", "public",
+                       "--tag", "next", "--registry=https://registry.npmjs.org"]
+            if not perform:
+                verify_local_archive(archive, entry)
+                result = run(command + ["--dry-run"])
+                print(result.stdout, end="", flush=True)
+                receipt["packages"].append({"name": name, "action": "dry-run"})
+                continue
+            # Recheck immediately before each immutable upload; an earlier partial
+            # run may already have published it. No version or tag is overwritten.
+            current = registry(directory, manifest=manifest, package=name, allow_missing=True)
+            entries = current["packages"]
+            if len(entries) != 1 or entries[0]["name"] != name:
+                raise ValueError("Registry preflight returned an unexpected package")
+            if entries[0]["state"] == "absent":
+                verify_local_archive(archive, entry)
+                result = run(command)
+                print(result.stdout, end="", flush=True)
+                action = "published"
+            elif entries[0]["state"] == "verified":
+                action = "already-present"
+            else:
+                raise ValueError("Unexpected registry state")
+            pending.append((name, action))
+        deadline = time.monotonic() + REGISTRY_WAIT_SECONDS
+        for name, action in pending:
+            verified = verified_after_upload(directory, manifest, name, deadline=deadline)
+            receipt["packages"].append({"name": name, "action": action, "verification": verified})
+            print(f"Verified {name}@{packages[name]['version']}", flush=True)
     if not perform:
         receipt["preflight"] = preflight
     return receipt
