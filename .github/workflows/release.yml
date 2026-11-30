@@ -1,0 +1,160 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact qualified package version
+        type: string
+        required: true
+        default: '3.0.0-rc.4'
+      publish:
+        description: Publish the verified archive to npm under next
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: npm-release-${{ github.repository }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
+  npm_config_ignore_scripts: 'true'
+
+jobs:
+  prepare:
+    if: github.repository == 'UTEXO-Protocol/wdk-wallet-rgb' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      archive-sha256: ${{ steps.assemble.outputs.archive-sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.2'
+          package-manager-cache: false
+      - name: Use the qualified packer and OIDC-capable npm
+        run: npm install --global npm@11.20.0 --ignore-scripts --no-audit --no-fund
+      - name: Check source and release tooling
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+          npm run check:types
+          python3 -I -B -m unittest discover -s scripts/tests -p 'test_*.py'
+          npm audit --omit=dev --audit-level=moderate
+      - name: Download only the admitted native artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I -B scripts/assemble-npm-release.py --version "$RELEASE_VERSION" download \
+            --destination "$RUNNER_TEMP/native-artifacts"
+      - name: Reconstruct and verify the complete qualified archive
+        id: assemble
+        run: |
+          python3 -I -B scripts/assemble-npm-release.py --version "$RELEASE_VERSION" assemble \
+            --artifacts "$RUNNER_TEMP/native-artifacts" --destination "$RUNNER_TEMP/release"
+          printf 'archive-sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/release/assets/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Test the exact packed Node and Bare consumers
+        run: |
+          bash scripts/test-release-consumers.sh "$RUNNER_TEMP/release/assets/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz"
+      - name: Check the publication plan without publishing
+        run: |
+          archive="$RUNNER_TEMP/release/assets/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz"
+          npm publish "$archive" --dry-run --ignore-scripts --access public --tag next --registry=https://registry.npmjs.org
+          python3 -I -B scripts/verify-npm-release.py --archive "$archive" --allow-missing \
+            > "$RUNNER_TEMP/release/assets/registry-preflight.json"
+          {
+            printf 'Verified SDK %s from %s.\n\n' "$RELEASE_VERSION" "$GITHUB_SHA"
+            printf 'All 5 Node and 11 Bare addons are included. Node/Bare packed consumers passed.\n\n'
+            printf 'SHA-256: %s\n\n' "$(sha256sum "$archive" | cut -d ' ' -f 1)"
+            printf 'Publication requested: %s. A dry run does not establish npm ownership or OIDC authorization.\n' "$PUBLISH_REQUESTED"
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          PUBLISH_REQUESTED: ${{ inputs.publish }}
+      - name: Retain the verified delivery set
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: npm-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release/assets/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+  publish:
+    needs: prepare
+    if: inputs.publish == true && github.repository == 'UTEXO-Protocol/wdk-wallet-rgb' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: npm
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.2'
+          package-manager-cache: false
+      - run: npm install --global npm@11.20.0 --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/release
+      - name: Reverify source and every packed addon before publication
+        env:
+          PREPARED_SHA256: ${{ needs.prepare.outputs.archive-sha256 }}
+        run: |
+          test -n "$PREPARED_SHA256"
+          python3 -I -B scripts/assemble-npm-release.py --version "$RELEASE_VERSION" verify \
+            --archive "$RUNNER_TEMP/release/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz" --expected-sha256 "$PREPARED_SHA256"
+      - name: Publish once using npm trusted publishing
+        run: |
+          archive="$RUNNER_TEMP/release/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz"
+          python3 -I -B scripts/verify-npm-release.py --archive "$archive" --allow-missing > "$RUNNER_TEMP/pre-publish.json"
+          if test "$(jq -r .state "$RUNNER_TEMP/pre-publish.json")" = absent; then
+            npm publish "$archive" --ignore-scripts --access public --tag next --registry=https://registry.npmjs.org
+          else
+            printf '%s\n' 'This exact archive is already public; skipping publication.'
+          fi
+      - name: Verify public bytes and the next tag
+        run: |
+          archive="$RUNNER_TEMP/release/utexo-wdk-wallet-rgb-$RELEASE_VERSION.tgz"
+          # Retry reads for registry propagation, never the publication itself.
+          for attempt in 1 2 3 4 5 6; do
+            if python3 -I -B scripts/verify-npm-release.py --archive "$archive" --require-tag next \
+              > "$RUNNER_TEMP/registry-verification.json"; then
+              cat "$RUNNER_TEMP/registry-verification.json"
+              printf 'Verified public @utexo/wdk-wallet-rgb@%s under next, with identical archive bytes.\n' "$RELEASE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if test "$attempt" -lt 6; then sleep 5; fi
+          done
+          exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: npm-registry-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/registry-verification.json
+          if-no-files-found: error
+          retention-days: 90

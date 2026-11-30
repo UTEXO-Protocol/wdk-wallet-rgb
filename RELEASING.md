@@ -52,13 +52,34 @@ The application qualification uses WebRGB and WalletConnect `0.1.7`; a newer wir
 
 ## Publication, when authorized
 
-- Obtain the required PR review and merge approval. Revalidate source equivalence and the assembled release set against the reviewed release commit. If native inputs or the package version changed, rebuild affected binaries and repeat admission; do not silently reuse earlier versioned mobile libraries.
-- Authenticate with the release owner's npm maintainer account and check `npm whoami`, `npm access list packages`, and `npm view @utexo/wdk-wallet-rgb versions dist-tags --json`. Confirm organization publication rights and that `3.0.0-rc.4` is unused. An anonymous 404 does not establish package ownership or availability. Do not place credentials in source, logs or assets.
-- Resolve the repository's required reviews on the final commit. Use a normal merge; do not rewrite the admitted producer ancestry. Inspect the merged source before making the tag.
-- Use maintainer 2FA or the organization's approved npm publication authentication. This branch has no publication workflow; merging this PR does not publish the package.
-- Publish only the verified tarball: `npm publish /absolute/path/utexo-wdk-wallet-rgb-3.0.0-rc.4.tgz --access public --tag next`. Do not publish a source-only checkout or promote this release candidate to `latest`.
-- Create the matching Git tag and GitHub Release from the reviewed source, attach the complete verified delivery set and use `RELEASE-NOTES.md`. Record registry integrity, final URLs and checksums.
-- Install the published tarball as a fresh consumer and compare its bytes/integrity with the approved local archive. Verify all sixteen bundled addons against the admitted manifest. No rebuild should occur during installation.
+The manual [Release workflow](.github/workflows/release.yml) publishes through npm trusted publishing (OIDC). It does not need an npm token or personal npm access for the person dispatching it. Merging code or pushing a tag does not publish anything. The workflow runs only from `main`, and its `publish` input defaults to `false`.
+
+### One-time DevOps setup
+
+After `release.yml` is on `main`, an npm package owner must confirm access to `@utexo/wdk-wallet-rgb` and configure its trusted publisher:
+
+| Setting | Value |
+| --- | --- |
+| Provider | GitHub Actions |
+| Organization | `UTEXO-Protocol` |
+| Repository | `wdk-wallet-rgb` |
+| Workflow filename | `release.yml` |
+| Environment | `npm` |
+| Allowed action | Direct `npm publish` |
+
+Use the GitHub `npm` environment with the team's approval and branch protection policy. If approval is required, ensure an eligible reviewer can approve the release. Do not add `NPM_TOKEN` or reuse a source-read token. Stage-only permission is insufficient: this workflow intentionally uses direct publishing, without a second npm stage approval. See [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
+
+If npm does not yet recognize the package, the npm owner must resolve first-publication setup before this workflow can authenticate. An anonymous registry 404 does not establish package ownership or permission. Configure a new trust relationship close to release: npm currently expires an unused new configuration after two days. The dry run cannot validate OIDC authorization because it never requests publication.
+
+### Run the release
+
+1. Merge the reviewed release source while preserving native producer ancestry. In Actions → Release → Run workflow, select `main`, enter `3.0.0-rc.4`, and leave **publish unchecked**.
+2. Inspect the successful run and its `npm-release-<run>-<attempt>` artifact. The workflow downloads the exact sixteen admitted artifact IDs, checks their successful producer runs, ZIP digests and addon hashes, then reconstructs the complete archive with the pinned Node/npm versions. It verifies every packed file against both the qualified source snapshot in `qualification/rc4/first-release/final/complete-pack.json` and the dispatch commit, then runs actual Node/Bare consumers. Node distributions use different gzip libraries, so archive compression may differ from the earlier macOS qualification tarball even when every file is identical. The release manifest records that equivalence; the preparation job's exact archive checksum is required again before publication. All outputs stay outside the source checkout. The workflow never selects a newer artifact or rebuilds silently if an admitted artifact expired; restore and review the release inputs first. The current producer artifacts have fourteen-day retention.
+3. After approval to publish and DevOps setup, dispatch again from the reviewed `main` with the same version and **publish checked**. Preparation repeats. Only the separate job using environment `npm` receives OIDC permission; it reverifies every packed file before publishing the exact archive with public access and tag `next`. Lifecycle scripts remain disabled. No source-only checkout is published.
+4. Require the final registry check to pass. It downloads the public archive and compares its size, SHA-256, SHA-1 and SHA-512 with the qualified archive, then verifies `next`. If a publish response is lost, rerun: an identical existing version is verified and publication is skipped. Different bytes under that version fail. The workflow never overwrites versions or moves a changed distribution tag on retry. If publication succeeded but the final check failed, inspect the public version before taking further action; do not bump a version or publish a second package automatically.
+5. Separately, when authorized, create the matching Git tag and GitHub Release at the workflow's exact source SHA. Attach its verified archive, `SHA256SUMS`, `release-manifest.json` and registry verification receipt; use `RELEASE-NOTES.md`. This workflow does not create tags or GitHub Releases. Update Iris to the verified registry version as described above.
+
+The workflow's consumer checks exercise fresh offline wallets, native hash rejection, contract import/export and reopen on the runner's Node/Bare hosts. They verify the already qualified archive, not new funded, mobile or hosted settlement scopes. A new version or packed-file change needs updated qualification and, when native inputs/version change, newly admitted binaries; changing workflow inputs cannot bypass those requirements.
 
 Stable `3.0.0` is a separate release decision. Its versioned mobile libraries must be built and admitted for that version. Application/device acceptance and hosted settlement claims must have their own evidence before they are advertised.
 
