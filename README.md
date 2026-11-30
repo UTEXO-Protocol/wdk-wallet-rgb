@@ -42,7 +42,7 @@ Balance, history, asset, output, fee and chain getters retry one `INDEXER_UNAVAI
 | Android Bare | ARM64, ARMv7, x64 and x86 |
 | iOS Bare | ARM64 device; ARM64 and x64 simulators |
 
-GNU hosts must provide the GLIBC symbol versions recorded in each addon receipt. macOS binaries target macOS 11 or newer; the selected Node/Bare host runtime can require a newer OS. Linux musl is available for the Node x64 addon only.
+GNU x64 addons require GLIBC 2.34 or newer; GNU ARM64 addons require GLIBC 2.38 or newer. macOS binaries target macOS 11 or newer; the selected Node/Bare host runtime can require a newer OS. Linux musl is available for the Node x64 addon only.
 
 Build and ABI verification, packed desktop execution, funded fixture tests and installed application acceptance have separate scopes. The [qualification register](https://github.com/UTEXO-Protocol/wdk-wallet-rgb/blob/candidate/onchain-bfa/QUALIFICATION.md) records exact versions and evidence. Windows is not supported.
 

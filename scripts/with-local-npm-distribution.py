@@ -17,11 +17,13 @@ from pathlib import Path
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
 from urllib.parse import unquote, urlsplit
 
+sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location("verify_npm_fixture", ROOT / "scripts/verify-npm-release.py")
 verifier = importlib.util.module_from_spec(SPEC)

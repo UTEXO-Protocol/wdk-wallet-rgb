@@ -14,10 +14,12 @@ import json
 from pathlib import Path
 import re
 import stat
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = "@utexo/wdk-wallet-rgb"
 REGISTRY = "https://registry.npmjs.org"

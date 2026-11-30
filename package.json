@@ -135,11 +135,13 @@
         "x64": "@utexo/wdk-wallet-rgb-bare-darwin-x64/binding"
       },
       "ios": {
-        "simulator": {
-          "arm64": "@utexo/wdk-wallet-rgb-bare-ios-arm64-simulator/binding",
-          "x64": "@utexo/wdk-wallet-rgb-bare-ios-x64-simulator/binding"
+        "arm64": {
+          "simulator": "@utexo/wdk-wallet-rgb-bare-ios-arm64-simulator/binding",
+          "default": "@utexo/wdk-wallet-rgb-bare-ios-arm64/binding"
         },
-        "arm64": "@utexo/wdk-wallet-rgb-bare-ios-arm64/binding"
+        "x64": {
+          "simulator": "@utexo/wdk-wallet-rgb-bare-ios-x64-simulator/binding"
+        }
       },
       "linux": {
         "arm64": "@utexo/wdk-wallet-rgb-bare-linux-arm64/binding",

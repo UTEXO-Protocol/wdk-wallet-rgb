@@ -10,9 +10,12 @@ import importlib.util
 import json
 from pathlib import Path
 import subprocess
+import sys
 import time
 import urllib.error
 
+# Verification requires a clean checkout, including when invoked without -B.
+sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent.parent
 VERIFY = ROOT / "scripts/verify-npm-release.py"
 SPEC = importlib.util.spec_from_file_location("verify_npm_distribution", VERIFY)
