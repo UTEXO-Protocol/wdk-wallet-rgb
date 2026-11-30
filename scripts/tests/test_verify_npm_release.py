@@ -151,6 +151,58 @@ class RegistryVerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "only the next"):
             self.verify(require_tag="latest")
 
+    def distribution(self):
+        native = self.archive.with_name("native.tgz")
+        native.write_bytes(b"native fixture")
+        name = "@utexo/wdk-wallet-rgb-node-linux-x64-gnu"
+        return {"packages": [
+            {"name": name, "version": self.package["version"], "filename": native.name, **release.archive_identity(native)},
+            {**self.package, "filename": self.archive.name, **self.identity},
+        ]}
+
+    def test_partial_publication_reports_immutable_existing_and_missing_packages(self):
+        manifest = self.distribution()
+        def check(archive, package, **kwargs):
+            self.assertEqual(kwargs["allowed_packages"], {entry["name"] for entry in manifest["packages"]})
+            return {"name": package["name"], "state": "verified" if archive.name == "native.tgz" else "absent"}
+        with patch.object(release, "verify", side_effect=check):
+            result = release.verify_distribution(self.archive.parent, manifest, allow_missing=True)
+        self.assertEqual(result["state"], "partial")
+        self.assertEqual([entry["state"] for entry in result["packages"]], ["verified", "absent"])
+
+    def test_distribution_only_selects_a_reviewed_exact_package(self):
+        manifest = self.distribution()
+        with patch.object(release, "verify", return_value={"state": "verified"}) as verify:
+            result = release.verify_distribution(self.archive.parent, manifest, package_name=release.PACKAGE)
+            self.assertEqual(result["state"], "complete")
+            self.assertEqual(verify.call_count, 1)
+            self.assertEqual(verify.call_args.args[1]["name"], release.PACKAGE)
+            with self.assertRaisesRegex(ValueError, "reviewed distribution"):
+                release.verify_distribution(self.archive.parent, manifest, package_name="@utexo/another-package")
+
+    def test_payloads_are_not_admitted_without_a_distribution(self):
+        name = "@utexo/wdk-wallet-rgb-node-linux-x64-gnu"
+        with self.assertRaisesRegex(ValueError, "Unexpected package name"):
+            release.verify(self.archive, {"name": name, "version": self.package["version"]})
+
+    def test_local_payload_changes_fail_before_registry_checks(self):
+        manifest = self.distribution()
+        (self.archive.parent / "native.tgz").write_bytes(b"tampered")
+        with patch.object(release, "verify") as verify:
+            with self.assertRaisesRegex(ValueError, "changed before"):
+                release.verify_distribution(self.archive.parent, manifest, allow_missing=True)
+            verify.assert_not_called()
+
+    def test_native_package_metadata_matches_selected_payload_not_sdk(self):
+        name = "@utexo/wdk-wallet-rgb-node-linux-x64-gnu"
+        metadata = {**self.metadata, "name": name}
+        with self.metadata_and_archive(metadata):
+            result = release.verify(self.archive, {"name": name, "version": self.package["version"]}, allowed_packages={name})
+        self.assertEqual(result["name"], name)
+        with self.metadata_and_archive():
+            with self.assertRaisesRegex(ValueError, "different package"):
+                release.verify(self.archive, {"name": name, "version": self.package["version"]}, allowed_packages={name})
+
 
 if __name__ == "__main__":
     unittest.main()

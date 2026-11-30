@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Preflight or publish a verified distribution, native packages before the SDK.
+
+Publication is explicit. A failed upload is never replayed here: rerun only after
+checking registry state. Existing versions must have exactly the prepared bytes.
+"""
+
+import argparse
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import time
+import urllib.error
+
+ROOT = Path(__file__).resolve().parent.parent
+VERIFY = ROOT / "scripts/verify-npm-release.py"
+SPEC = importlib.util.spec_from_file_location("verify_npm_distribution", VERIFY)
+verifier = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(verifier)
+
+
+def run(command):
+    return subprocess.run(command, check=True, text=True, capture_output=True)
+
+
+def admit(directory, expected_manifest_sha256=None):
+    return verifier.admitted_distribution(directory, expected_manifest_sha256)
+
+
+def registry(directory, *, manifest, package=None, allow_missing=False, require_tag=False):
+    return verifier.verify_distribution(directory, manifest, package_name=package,
+                                        allow_missing=allow_missing, require_tag="next" if require_tag else None)
+
+
+def verify_local_archive(archive, entry):
+    expected = {key: entry[key] for key in ("bytes", "sha256", "shasum", "integrity")}
+    if verifier.archive_identity(archive) != expected:
+        raise ValueError("Prepared archive changed before npm publication")
+
+
+def verified_after_upload(directory, manifest, name):
+    # Registry propagation may lag an upload. Retry only reads, never npm publish.
+    for attempt in range(6):
+        try:
+            return registry(directory, manifest=manifest, package=name, require_tag=True)
+        except urllib.error.HTTPError as error:
+            if error.code not in (404, 408, 429) and not 500 <= error.code < 600:
+                raise
+            if attempt == 5:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 5:
+                raise
+        except ValueError as error:
+            # Version and dist-tag metadata can propagate separately. Integrity
+            # or archive mismatches are immutable conflicts, never retry them.
+            if not str(error).startswith("Registry next tag does not point to ") or attempt == 5:
+                raise
+        time.sleep(5)
+
+
+def publish(directory, *, perform=False, expected_manifest_sha256=None):
+    directory = directory.resolve(strict=True)
+    # The verifier admits names, filenames, source, inventory, hashes and size
+    # limits before any npm command. Preflight every version before uploading one.
+    manifest = admit(directory, expected_manifest_sha256)
+    preflight = registry(directory, manifest=manifest, allow_missing=True)
+    packages = {entry["name"]: entry for entry in manifest["packages"]}
+    receipt = {"published": perform, "packages": []}
+    for name in manifest["publishOrder"]:
+        entry = packages[name]
+        archive = directory / entry["filename"]
+        command = ["npm", "publish", str(archive), "--ignore-scripts", "--access", "public",
+                   "--tag", "next", "--registry=https://registry.npmjs.org"]
+        if not perform:
+            verify_local_archive(archive, entry)
+            result = run(command + ["--dry-run"])
+            print(result.stdout, end="", flush=True)
+            receipt["packages"].append({"name": name, "action": "dry-run"})
+            continue
+        # Recheck immediately before each immutable upload; an earlier partial
+        # run may already have published it. No version or tag is overwritten.
+        current = registry(directory, manifest=manifest, package=name, allow_missing=True)
+        entries = current["packages"]
+        if len(entries) != 1 or entries[0]["name"] != name:
+            raise ValueError("Registry preflight returned an unexpected package")
+        if entries[0]["state"] == "absent":
+            verify_local_archive(archive, entry)
+            result = run(command)
+            print(result.stdout, end="", flush=True)
+            action = "published"
+        elif entries[0]["state"] == "verified":
+            action = "already-present"
+        else:
+            raise ValueError("Unexpected registry state")
+        verified = verified_after_upload(directory, manifest, name)
+        receipt["packages"].append({"name": name, "action": action, "verification": verified})
+        print(f"Verified {name}@{entry['version']}", flush=True)
+    if not perform:
+        receipt["preflight"] = preflight
+    return receipt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory", type=Path, required=True)
+    parser.add_argument("--publish", action="store_true")
+    parser.add_argument("--receipt", type=Path, required=True)
+    parser.add_argument("--expected-manifest-sha256", help="Exact distribution identity from preparation")
+    args = parser.parse_args()
+    receipt = publish(args.directory, perform=args.publish, expected_manifest_sha256=args.expected_manifest_sha256)
+    args.receipt.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        if error.stderr:
+            print(error.stderr, end="")
+        raise SystemExit("Release stopped. Check registry state before rerunning; no upload was retried.") from error
+    except (ValueError, OSError, KeyError, urllib.error.URLError) as error:
+        raise SystemExit(f"Release stopped: {error}. Check registry state before rerunning; no upload was retried.") from error

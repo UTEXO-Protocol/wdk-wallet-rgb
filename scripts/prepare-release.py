@@ -7,6 +7,7 @@ anchors. The supplied tarball must be packed from the current committed source.
 """
 
 import argparse
+import base64
 import fnmatch
 import gzip
 import hashlib
@@ -36,6 +37,157 @@ NODE_TARGETS = (
 NOTICE_FILES = ("THIRD-PARTY-NOTICES.md", "THIRD-PARTY-LICENSES.txt", "third-party-dependencies.json", "DEPENDENCY-POLICY.md")
 MAX_FILE = 128 * 1024 * 1024
 MAX_ARCHIVE = 2 * 1024 * 1024 * 1024
+MAX_PUBLISH_ARCHIVE = 64 * 1024 * 1024
+MAX_PUBLISH_BODY = 96 * 1024 * 1024
+PUBLISH_METADATA_ALLOWANCE = 1024 * 1024
+DISTRIBUTION = "scripts/native-payloads.json"
+PAYLOAD_NOTICE_FILES = ("THIRD-PARTY-NOTICES.md", "THIRD-PARTY-LICENSES.txt", "third-party-dependencies.json")
+
+
+def npm_identity(path):
+    hashes = {name: hashlib.new(name) for name in ("sha256", "sha1", "sha512")}
+    size = 0
+    with path.open("rb") as stream:
+        for data in iter(lambda: stream.read(1024 * 1024), b""):
+            size += len(data)
+            for digest in hashes.values():
+                digest.update(data)
+    return {"bytes": size, "sha256": hashes["sha256"].hexdigest(),
+            "shasum": hashes["sha1"].hexdigest(),
+            "integrity": "sha512-" + base64.b64encode(hashes["sha512"].digest()).decode("ascii")}
+
+
+def verify_publish_size(size):
+    # Local release policy, not a claim about npm's undocumented server limits.
+    require(0 < size <= MAX_PUBLISH_ARCHIVE, "Archive exceeds the 64 MiB release policy")
+    body = 4 * ((size + 2) // 3) + PUBLISH_METADATA_ALLOWANCE
+    require(body <= MAX_PUBLISH_BODY, "Estimated publish body exceeds the 96 MiB release policy")
+    return body
+
+
+def distribution_descriptor(head):
+    descriptor = committed_json(head, DISTRIBUTION)
+    package = committed_json(head, "package.json")
+    require(descriptor.get("schemaVersion") == 1 and descriptor.get("owner") == package["name"] == "@utexo/wdk-wallet-rgb"
+            and descriptor.get("version") == package["version"], "Distribution identity differs from SDK")
+    expected = {("bare", target) for target in BARE_TARGETS} | {("node", target) for target in NODE_TARGETS}
+    entries = descriptor.get("packages")
+    require(isinstance(entries, list) and len(entries) == len(expected), "Incomplete native payload distribution")
+    actual = set()
+    names = set()
+    for entry in entries:
+        require(set(entry) == {"name", "runtime", "target", "directory", "binary"}, "Unexpected payload descriptor fields")
+        runtime, target = entry["runtime"], entry["target"]
+        require((runtime, target) in expected and (runtime, target) not in actual, "Unknown or duplicate payload target")
+        actual.add((runtime, target))
+        name = f"@utexo/wdk-wallet-rgb-{runtime}-{target}"
+        require(entry["name"] == name and name not in names, "Unexpected payload package name")
+        names.add(name)
+        require(entry["directory"] == f"packages/native/{runtime}-{target}", "Unexpected payload source directory")
+        binary = ("native/utexo-rgb-native.node" if runtime == "node" else
+                  f"native/prebuilds/{target}/utexo__wdk-wallet-rgb.bare")
+        require(entry["binary"] == binary, "Unexpected payload binary layout")
+        manifest = committed_json(head, entry["directory"] + "/package.json")
+        require(manifest.get("name") == name and manifest.get("version") == package["version"], "Payload manifest identity differs")
+        require(manifest.get("private") is False and manifest.get("publishConfig") == {"access": "public", "tag": "next"},
+                "Payload must publish publicly under next")
+        require(not any(field in manifest for field in ("scripts", "dependencies", "optionalDependencies", "peerDependencies",
+                    "bundledDependencies", "bundleDependencies", "os", "cpu", "libc", "bin", "workspaces")),
+                "Native payloads must have no hooks, dependencies, binaries or host filters")
+        require(package.get("dependencies", {}).get(name) == package["version"], "SDK must require every exact payload version")
+        require(name not in package.get("optionalDependencies", {}) and name not in package.get("peerDependencies", {}),
+                "Native payloads must be mandatory dependencies")
+    declared = {name for name in package.get("dependencies", {}) if name.startswith("@utexo/wdk-wallet-rgb-")}
+    require(declared == names, "SDK has an unreviewed native payload dependency")
+    return descriptor
+
+
+def package_sources(head, directory, package):
+    prefix = directory.rstrip("/") + "/" if directory else ""
+    tracked = git("ls-tree", "-r", "--name-only", head).decode().splitlines()
+    paths = [path[len(prefix):] for path in tracked if path.startswith(prefix)]
+    expected = {"package.json"}
+    for path in paths:
+        if path in ("README.md", "LICENSE") or any(
+                fnmatch.fnmatchcase(path, pattern) or path.startswith(pattern.rstrip("/") + "/")
+                for pattern in package.get("files", [])):
+            expected.add(path)
+    require("LICENSE" in expected, "Every npm package must include its license")
+    result = {path: prefix + path for path in expected}
+    if directory:
+        for notice in PAYLOAD_NOTICE_FILES:
+            require(notice in package.get("files", []), "Payload must explicitly include third-party notices")
+            require(prefix + notice not in tracked, "Payload notices must derive from canonical root sources")
+            require(notice in tracked, "Missing canonical third-party notice")
+            result[notice] = notice
+    return result
+
+
+def distribution_packages(head, descriptor):
+    entries = []
+    for payload in descriptor["packages"]:
+        entries.append({**payload, "kind": "native", "version": descriptor["version"]})
+    entries.append({"name": descriptor["owner"], "version": descriptor["version"], "kind": "sdk", "directory": ""})
+    for entry in entries:
+        entry["filename"] = entry["name"].replace("@", "").replace("/", "-") + "-" + entry["version"] + ".tgz"
+        entry["manifest"] = committed_json(head, (entry["directory"] + "/" if entry["directory"] else "") + "package.json")
+    return entries
+
+
+def verify_distribution_archive(archive, head, entry, native, node_native):
+    require(archive.name == entry["filename"] and archive.is_file() and not archive.is_symlink(),
+            "Unexpected npm archive file")
+    body = verify_publish_size(archive.stat().st_size)
+    sources = package_sources(head, entry["directory"], entry["manifest"])
+    expected = set(sources)
+    binary_path = entry.get("binary")
+    if binary_path:
+        require(binary_path not in sources, "Native payload binary must come from qualified artifacts")
+        expected.add(binary_path)
+    inventory = {}
+    total = 0
+    with tarfile.open(archive, "r:gz") as stream:
+        for member in stream:
+            require(member.isfile() and member.name.startswith("package/"), "Unsafe npm archive member")
+            path = member.name[len("package/"):]
+            require(path in expected and path not in inventory, "Unexpected or duplicate npm member: " + path)
+            require(0 <= member.size <= MAX_FILE, "Oversized npm member")
+            total += member.size
+            require(total <= MAX_ARCHIVE, "Oversized unpacked package")
+            with stream.extractfile(member) as source:
+                data = source.read()
+            require(len(data) == member.size, "Truncated npm member")
+            if path == binary_path:
+                pin = (node_native if entry["runtime"] == "node" else native)["targets"][entry["target"]]
+                require(len(data) == pin["byteLength"] and sha256(data) == pin["sha256"], "Packed native payload differs from admission")
+            else:
+                require(data == blob(head, sources[path]), "Package differs from committed source: " + sources[path])
+            inventory[path] = {"bytes": len(data), "sha256": sha256(data)}
+    require(set(inventory) == expected, "Missing npm members: " + ", ".join(sorted(expected - set(inventory))))
+    result = {key: entry[key] for key in ("name", "version", "kind", "filename")}
+    if entry["kind"] == "native":
+        result.update(runtime=entry["runtime"], target=entry["target"])
+    return {**result, **npm_identity(archive), "estimatedPublishBodyBytes": body, "files": inventory}
+
+
+def distribution_report(head, descriptor, packages, native, evidence):
+    platforms = {}
+    for name, entry in sorted(evidence["platforms"].items()):
+        platforms[name] = {key: entry[key] for key in ("bytes", "sha256", "nativeRuntimeExecuted", "artifactUrl")}
+        platforms[name]["producerCommit"] = entry["sourceCommit"]
+        if "abi" in entry:
+            platforms[name]["abi"] = entry["abi"]
+    producers = evidence.get("producers", {"bare": evidence.get("producerCommit"), "node": evidence.get("producerCommit")})
+    for package in packages:
+        if package["kind"] == "native":
+            package["producerCommit"] = producers[package["runtime"]]
+    return {"schemaVersion": 1, "source": head,
+            "sdk": {"name": descriptor["owner"], "version": descriptor["version"]},
+            "native": {key: native[key] for key in ("source", "overlayTree", "integrationTree", "protocol")},
+            "platforms": platforms, "packages": packages, "publishOrder": [package["name"] for package in packages],
+            "sourceEquivalence": {runtime: verify_source(producer, head, runtime) for runtime, producer in producers.items()},
+            "policy": {"maxArchiveBytes": MAX_PUBLISH_ARCHIVE, "maxPublishBodyBytes": MAX_PUBLISH_BODY,
+                       "metadataAllowanceBytes": PUBLISH_METADATA_ALLOWANCE}, "published": False}
 
 
 def require(condition, message):

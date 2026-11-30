@@ -4,7 +4,20 @@ const { createHash } = require('node:crypto')
 const { lstatSync, readFileSync, realpathSync } = require('node:fs')
 
 if (isMainThread || !parentPort) throw new Error('Native wallet requires its dedicated worker')
-const { addon, pin } = workerData
+const { addon, pin, payload } = workerData
+if (payload) {
+  const metadataFile = lstatSync(payload.packageFile)
+  if (!metadataFile.isFile() || realpathSync(payload.packageFile) !== payload.packageFile || (metadataFile.mode & 0o022) !== 0) {
+    throw new Error('Native payload metadata changed before loading')
+  }
+  const metadata = JSON.parse(readFileSync(payload.packageFile, 'utf8'))
+  const identity = metadata.utexoNativePayload
+  if (metadata.name !== payload.name || metadata.version !== payload.version ||
+      identity?.schemaVersion !== 1 || identity.owner !== payload.owner ||
+      identity.runtime !== payload.runtime || identity.target !== payload.target) {
+    throw new Error('Native payload identity changed before loading')
+  }
+}
 // Check again in the loading isolate, immediately before loading the module.
 const file = lstatSync(addon)
 if (!file.isFile() || realpathSync(addon) !== addon || (file.mode & 0o022) !== 0 ||

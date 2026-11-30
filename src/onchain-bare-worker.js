@@ -8,6 +8,8 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { hex } from '@scure/base'
 import manifest from './onchain-bare-native.json' with { type: 'json' }
 import { WalletRuntimeError } from './onchain-runtime-error.js'
+import { verifyNativePayload } from './onchain-native-payload.js'
+import { identity, resolveAddon } from '#onchain-bare-binding'
 
 export const nativeRuntime = 'bare-in-process'
 
@@ -63,7 +65,8 @@ export class OnchainWorker {
     if (!target) {
       throw new WalletRuntimeError('NATIVE_PLATFORM_UNSUPPORTED', 'No qualified Bare addon for this platform')
     }
-    const resolution = import.meta.addon.resolve('..')
+    verifyNativePayload(identity.metadata, 'bare', host, identity.canonical)
+    const resolution = resolveAddon()
     let addon
     if (host.startsWith('ios-')) {
       if (typeof expectedSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(expectedSha256)) {

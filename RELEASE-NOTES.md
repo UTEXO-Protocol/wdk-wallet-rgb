@@ -17,8 +17,9 @@ This release candidate replaces the 2.x wrapper and is intended for npm `next`.
 - Five Node-API addons and eleven Bare addons, each admitted by source and hash.
 
 Node requires `^22.21.0 || >=24.9.0`; Bare requires `>=1.37.1`, including embedded
-mobile runtimes. The npm archive contains all Node and Bare addons; Node selects
-its addon automatically and no longer requires an executable path. Mobile applications link the appropriate native artifact.
+mobile runtimes. Exact-version native payload packages deliver all Node and Bare
+addons without installation scripts. Node selects its addon automatically and no
+longer requires an executable path. Mobile applications link the appropriate native artifact.
 
 Follow [MIGRATION.md](https://github.com/UTEXO-Protocol/wdk-wallet-rgb/blob/v3.0.0-rc.4/MIGRATION.md) when replacing 2.x. This first version 3 release
 uses fresh wallet directories. Preserve the complete directory for later

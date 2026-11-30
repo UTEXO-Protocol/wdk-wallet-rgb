@@ -20,7 +20,7 @@ This first release is qualified with fresh wallet directories. Normal creation a
 
 ## Build and use
 
-Public JavaScript checks run from the lock with `npm ci --ignore-scripts`, `npm test`, and `npm run check:types`. The Node and Bare manifests admit only explicitly recorded native artifacts. Node uses a Node-API addon on a dedicated worker thread; Bare retains its existing addon and worker. Both are delivered in the npm archive. Native builds do not require RGB source patches. The [SDK repository](https://github.com/UTEXO-Protocol/wdk-wallet-rgb) contains the native build runbook and qualification evidence.
+Public JavaScript checks run from the lock with `npm ci --ignore-scripts`, `npm test`, and `npm run check:types`. The Node and Bare manifests admit only explicitly recorded native artifacts. Node uses a Node-API addon on a dedicated worker thread; Bare retains its existing addon and worker. Exact-version native payload dependencies deliver both without install hooks. Native builds do not require RGB source patches. The [SDK repository](https://github.com/UTEXO-Protocol/wdk-wallet-rgb) contains the native build runbook and qualification evidence.
 
 Supply a canonical private data directory and a disposable seed for qualification. Use a separate directory for each network and profile.
 
@@ -38,6 +38,21 @@ The public staging environment is now named Sandbox; the SDK retains `profile: '
 For manual hosted Dev testing, set `network: 'signet'`, `mode: 'rgb'` and `profile: 'dev'`. Set `indexerUrl: 'https://dev.esplora-01.mint.utexo.com'`, `transportEndpoint: 'rpcs://dev.rgb-proxy.utexo.com/json-rpc'` and `evmRpcUrls: { 42161: 'https://arb1.arbitrum.io/rpc' }`. Dev verifies its own block-one checkpoint and uses a separate wallet directory. The application configures its asset ID, approved public contract and exact V1 routes. Register the contract with `registerAssetContract()` before requesting an asset-pinned invoice. A generic receive can still discover an unknown asset through a validated transfer. Hosted mint, burn and payout acceptance are tracked separately. [Dev bridge route table](https://github.com/UTEXO-Protocol/utexo-bridge-fe/blob/a0e21415213b9e99adc20424ce59891bff7e7448/utexo/src/mintBurn/burnDestination.ts#L16-L23)
 
 The Node entry selects and verifies the exact packaged Node-API addon for its OS, architecture and libc. An optional `nativeAddon` path must match that same admitted binary. Desktop Bare loads and hashes the addon for its exact host. Android links the worklet, preserves the admitted addon bytes under the versioned native library name and supplies its canonical `androidNativeLibraryDir`. iOS uses Bare Link to build and sign the app framework, then supplies `iosNativeFrameworkDir` and `nativeSha256` for the final framework binary. The iOS package prebuild and the final embedded framework have separate hashes. The SDK verifies the native profile before opening on each target.
+
+The SDK depends on sixteen `@utexo/wdk-wallet-rgb-node-*` and `@utexo/wdk-wallet-rgb-bare-*` packages at the same exact version. They deliberately have no host filters or optional dependencies: a desktop build host needs the mobile payloads too. Bare payloads retain canonical SDK metadata under `native/`, preserving the existing versioned Android library and iOS framework names. Resolve mobile addons with Bare's bundler; do not assume they reside in the SDK's former `prebuilds/` directory. Native loading remains lazy and follows integrity verification. The split reduces individual npm uploads; it does not reduce the total installed native bytes.
+
+Bare Link needs all selected iOS slices under one canonical addon directory. During the app build, use the Node-only helper to verify and stage them into a new directory outside `node_modules`:
+
+```js
+import { stageMobilePayloads } from '@utexo/wdk-wallet-rgb/mobile-build'
+
+const { canonicalDirectory, targets } = await stageMobilePayloads({
+  outputDirectory: '/absolute/path/to/build/rgb-native',
+  targets: ['ios-arm64', 'ios-arm64-simulator', 'ios-x64-simulator']
+})
+```
+
+The parent directory must already exist; the output directory must not. Pass `canonicalDirectory` as the addon base to Bare Link. Omitting `targets` stages all four Android and three iOS targets. Each result in `targets` records the copied path, original SHA-256 and length, and linked name. The helper changes no binary bytes or installed package and runs no native code. Recreate this build directory for a new SDK version; never rename an older native library to match a new version.
 
 Both native backends are trusted in-process code. Node's worker keeps blocking calls off the application event loop, but native code still shares the process environment, crash boundary and upstream diagnostic handlers. The SDK enforces a private wallet root and does not change the application's global umask or panic hook. Await shutdown: a caller deadline cannot cancel a native mutation that has already started.
 

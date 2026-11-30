@@ -30,7 +30,9 @@ Git history.
   native shutdown. Pure getters can retry one unavailable indexer response;
   financial operations retain their original identity and are not replayed.
 - Five Node-API addons and eleven Bare addons with source, lock, ABI and checksum
-  admission, all delivered in the npm archive. Node runs the unchanged engine on a
+  admission, delivered as exact-version platform packages without install hooks.
+  The split preserves their qualified binary bytes and mobile library names.
+  Node runs the unchanged engine on a
   dedicated thread and waits for native cleanup without replaying interrupted operations.
 
 ### Integration and dependencies

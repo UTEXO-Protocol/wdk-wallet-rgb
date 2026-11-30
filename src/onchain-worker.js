@@ -1,18 +1,42 @@
 // Copyright 2026 UTEXO. Licensed under the Apache License, Version 2.0.
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { lstat, realpath } from 'node:fs/promises'
+import { lstat, readFile, realpath } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { isAbsolute } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import manifest from './onchain-node-native.json' with { type: 'json' }
 import { WalletRuntimeError } from './onchain-runtime-error.js'
+import { nativePayloadName, verifyNativePayload } from './onchain-native-payload.js'
 
 const MAX_REQUEST_BYTES = 6 * 1024 * 1024
 const MAX_RESPONSE_BYTES = 14 * 1024 * 1024
 const REQUEST_TIMEOUT_MS = 120_000
 
 export const nativeRuntime = 'node-in-process'
+const require = createRequire(import.meta.url)
+
+async function packagedAddon (target) {
+  const name = nativePayloadName('node', target)
+  let packageFile
+  let path
+  try {
+    packageFile = require.resolve(name + '/package.json')
+    path = require.resolve(name + '/binding.node')
+  } catch {
+    throw new WalletRuntimeError('NATIVE_PAYLOAD_MISSING', 'The native package for this platform is missing; reinstall the SDK dependencies')
+  }
+  const file = await lstat(packageFile)
+  if (!file.isFile() || await realpath(packageFile) !== packageFile || (file.mode & 0o022) !== 0) {
+    throw new WalletRuntimeError('NATIVE_IDENTITY_MISMATCH', 'Native payload metadata failed integrity verification')
+  }
+  let metadata
+  try { metadata = JSON.parse(await readFile(packageFile, 'utf8')) } catch {
+    throw new WalletRuntimeError('NATIVE_IDENTITY_MISMATCH', 'Native payload metadata is invalid')
+  }
+  const identity = verifyNativePayload(metadata, 'node', target)
+  return { path, payload: { ...identity, packageFile } }
+}
 
 function nativeTarget () {
   if (process.platform === 'darwin') return 'darwin-' + process.arch
@@ -40,7 +64,8 @@ export class OnchainWorker {
     const target = nativeTarget()
     const pin = Object.hasOwn(manifest.targets, target) ? manifest.targets[target] : undefined
     if (!pin) throw new WalletRuntimeError('NATIVE_PLATFORM_UNSUPPORTED', 'No qualified Node addon for this platform')
-    const path = nativeAddon ?? fileURLToPath(new URL('../prebuilds/' + target + '/utexo-rgb-native.node', import.meta.url))
+    const packaged = nativeAddon === undefined ? await packagedAddon(target) : undefined
+    const path = nativeAddon ?? packaged?.path
     if (typeof path !== 'string' || !isAbsolute(path) || !path.endsWith('.node')) {
       throw new TypeError('Node requires a canonical native addon path ending in .node')
     }
@@ -57,7 +82,7 @@ export class OnchainWorker {
     if (hash.digest('hex') !== pin.sha256) {
       throw new WalletRuntimeError('NATIVE_IDENTITY_MISMATCH', 'Packaged Node addon failed integrity verification')
     }
-    const worker = new OnchainWorker(path, pin)
+    const worker = new OnchainWorker(path, pin, packaged?.payload)
     try {
       const version = await worker.request('version')
       if (version?.runtime !== nativeRuntime || version.indexer !== 'electrum-and-dev-esplora' ||
@@ -71,9 +96,9 @@ export class OnchainWorker {
     }
   }
 
-  constructor (addon, pin) {
+  constructor (addon, pin, payload) {
     this.#worker = new Worker(new URL('./onchain-node-thread.cjs', import.meta.url), {
-      workerData: { addon, pin },
+      workerData: { addon, pin, payload },
       // Native code remains in this process. Do not inherit JavaScript preload
       // hooks or expose application environment values in the worker's JS context.
       execArgv: [], env: { LANG: 'C', PATH: '/usr/bin:/bin' }, stdout: true, stderr: true

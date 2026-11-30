@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
 import { addonPath, assertTargetPin } from './bare-targets.mjs'
+import { stagePayloadBytes } from './native-payloads.mjs'
 
 const [source, target = 'android-arm64', ...extra] = process.argv.slice(2)
 if (!source || extra.length) throw new Error('Usage: stage-bare.mjs <built-addon> [target]')
@@ -15,6 +16,7 @@ const bytes = await readFile(source)
 if (bytes.length !== pin.byteLength || createHash('sha256').update(bytes).digest('hex') !== pin.sha256) {
   throw new Error('The built addon does not match the qualified native manifest')
 }
+await stagePayloadBytes('bare', target, bytes)
 const output = new URL('../' + addonPath(target), import.meta.url)
 const directory = new URL('.', output)
 await mkdir(directory, { recursive: true })

@@ -9,6 +9,7 @@ never publishes, changes distribution tags, or overwrites an npm version.
 import argparse
 import base64
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -95,24 +96,25 @@ def archive_identity(archive):
         return digest_stream(stream, MAX_ARCHIVE)
 
 
-def verify(archive, package, *, allow_missing=False, require_tag=None):
-    require(package.get("name") == PACKAGE, "Unexpected package name")
+def verify(archive, package, *, allow_missing=False, require_tag=None, allowed_packages=None):
+    package_name = package.get("name")
+    require(package_name in (allowed_packages if allowed_packages is not None else {PACKAGE}), "Unexpected package name")
     version = package.get("version")
     require(isinstance(version, str) and re.fullmatch(
         r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", version), "Unexpected package version")
     require(require_tag in (None, "next"), "This release supports only the next distribution tag")
     require(not (allow_missing and require_tag), "Tag verification cannot allow an absent version")
     local = archive_identity(archive)
-    package_url = REGISTRY + "/" + urllib.parse.quote(PACKAGE, safe="")
+    package_url = REGISTRY + "/" + urllib.parse.quote(package_name, safe="")
     version_url = package_url + "/" + urllib.parse.quote(version, safe="")
     try:
         metadata = read_metadata(version_url)
     except urllib.error.HTTPError as error:
         error.close()
         if error.code == 404 and allow_missing:
-            return {"state": "absent", "name": PACKAGE, "version": version, "archive": local}
+            return {"state": "absent", "name": package_name, "version": version, "archive": local}
         raise
-    require(metadata.get("name") == PACKAGE and metadata.get("version") == version,
+    require(metadata.get("name") == package_name and metadata.get("version") == version,
             "Registry returned a different package or version")
     dist = metadata.get("dist")
     require(isinstance(dist, dict), "Missing registry distribution metadata")
@@ -122,11 +124,11 @@ def verify(archive, package, *, allow_missing=False, require_tag=None):
     with open_public(tarball_url) as response:
         remote = digest_stream(response, local["bytes"])
     require(remote == local, "Published tarball bytes differ from the qualified archive")
-    result = {"state": "verified", "name": PACKAGE, "version": version,
+    result = {"state": "verified", "name": package_name, "version": version,
               "archive": local, "tarball": tarball_url}
     if require_tag:
         packument = read_metadata(package_url)
-        require(packument.get("name") == PACKAGE, "Registry tag document has a different package name")
+        require(packument.get("name") == package_name, "Registry tag document has a different package name")
         tags = packument.get("dist-tags")
         require(isinstance(tags, dict) and tags.get(require_tag) == version,
                 f"Registry {require_tag} tag does not point to {version}")
@@ -134,17 +136,55 @@ def verify(archive, package, *, allow_missing=False, require_tag=None):
     return result
 
 
+def verify_distribution(directory, manifest, *, allow_missing=False, require_tag=None, package_name=None):
+    """The caller first admits this manifest against the committed descriptor."""
+    allowed = {entry["name"] for entry in manifest["packages"]}
+    require(package_name is None or package_name in allowed, "Package is not in the reviewed distribution")
+    results = []
+    for entry in manifest["packages"]:
+        if package_name is not None and entry["name"] != package_name:
+            continue
+        archive = directory / entry["filename"]
+        require(archive_identity(archive) == {key: entry[key] for key in ("bytes", "sha256", "shasum", "integrity")},
+                "Local distribution archive changed before registry verification")
+        results.append(verify(archive, entry, allow_missing=allow_missing, require_tag=require_tag,
+                              allowed_packages=allowed))
+    states = {entry["state"] for entry in results}
+    return {"state": "complete" if states == {"verified"} else "absent" if states == {"absent"} else "partial",
+            "packages": results}
+
+
+def admitted_distribution(directory, expected_manifest_sha256=None):
+    spec = importlib.util.spec_from_file_location("assemble_npm_release", ROOT / "scripts/assemble-npm-release.py")
+    assemble = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(assemble)
+    package = json.loads((ROOT / "package.json").read_text())
+    admitted = assemble.inputs(package["version"])
+    return assemble.verify_directory(directory, admitted, expected_manifest_sha256)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--archive", type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--archive", type=Path, help="Single SDK archive (historical compatibility)")
+    source.add_argument("--directory", type=Path, help="Verified split distribution directory")
+    parser.add_argument("--package", help="Check one exact package from the committed distribution")
+    parser.add_argument("--expected-manifest-sha256", help="Prepared distribution manifest identity")
     parser.add_argument("--allow-missing", action="store_true",
                         help="Preflight only: report absent when this exact version returns HTTP 404")
     parser.add_argument("--require-tag", choices=("next",),
                         help="Also require the public distribution tag to point to this version")
     args = parser.parse_args()
-    package = json.loads((ROOT / "package.json").read_text())
-    print(json.dumps(verify(args.archive, package, allow_missing=args.allow_missing,
-                            require_tag=args.require_tag), indent=2, sort_keys=True))
+    if args.directory:
+        manifest = admitted_distribution(args.directory, args.expected_manifest_sha256)
+        result = verify_distribution(args.directory, manifest, allow_missing=args.allow_missing,
+                                     require_tag=args.require_tag, package_name=args.package)
+    else:
+        require(args.package is None and args.expected_manifest_sha256 is None,
+                "Package selection and manifest identity require a split distribution")
+        package = json.loads((ROOT / "package.json").read_text())
+        result = verify(args.archive, package, allow_missing=args.allow_missing, require_tag=args.require_tag)
+    print(json.dumps(result, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

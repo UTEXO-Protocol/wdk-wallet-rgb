@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "owner": "@utexo/wdk-wallet-rgb",
+  "version": "3.0.0-rc.4",
+  "packages": [
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-darwin-arm64",
+      "runtime": "node",
+      "target": "darwin-arm64",
+      "directory": "packages/native/node-darwin-arm64",
+      "binary": "native/utexo-rgb-native.node"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-darwin-x64",
+      "runtime": "node",
+      "target": "darwin-x64",
+      "directory": "packages/native/node-darwin-x64",
+      "binary": "native/utexo-rgb-native.node"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-linux-arm64-gnu",
+      "runtime": "node",
+      "target": "linux-arm64-gnu",
+      "directory": "packages/native/node-linux-arm64-gnu",
+      "binary": "native/utexo-rgb-native.node"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-linux-x64-gnu",
+      "runtime": "node",
+      "target": "linux-x64-gnu",
+      "directory": "packages/native/node-linux-x64-gnu",
+      "binary": "native/utexo-rgb-native.node"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-node-linux-x64-musl",
+      "runtime": "node",
+      "target": "linux-x64-musl",
+      "directory": "packages/native/node-linux-x64-musl",
+      "binary": "native/utexo-rgb-native.node"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-arm",
+      "runtime": "bare",
+      "target": "android-arm",
+      "directory": "packages/native/bare-android-arm",
+      "binary": "native/prebuilds/android-arm/utexo__wdk-wallet-rgb.bare"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-arm64",
+      "runtime": "bare",
+      "target": "android-arm64",
+      "directory": "packages/native/bare-android-arm64",
+      "binary": "native/prebuilds/android-arm64/utexo__wdk-wallet-rgb.bare"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-ia32",
+      "runtime": "bare",
+      "target": "android-ia32",
+      "directory": "packages/native/bare-android-ia32",
+      "binary": "native/prebuilds/android-ia32/utexo__wdk-wallet-rgb.bare"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-android-x64",
+      "runtime": "bare",
+      "target": "android-x64",
+      "directory": "packages/native/bare-android-x64",
+      "binary": "native/prebuilds/android-x64/utexo__wdk-wallet-rgb.bare"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-darwin-arm64",
+      "runtime": "bare",
+      "target": "darwin-arm64",
+      "directory": "packages/native/bare-darwin-arm64",
+      "binary": "native/prebuilds/darwin-arm64/utexo__wdk-wallet-rgb.bare"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-darwin-x64",
+      "runtime": "bare",
+      "target": "darwin-x64",
+      "directory": "packages/native/bare-darwin-x64",
+      "binary": "native/prebuilds/darwin-x64/utexo__wdk-wallet-rgb.bare"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-ios-arm64",
+      "runtime": "bare",
+      "target": "ios-arm64",
+      "directory": "packages/native/bare-ios-arm64",
+      "binary": "native/prebuilds/ios-arm64/utexo__wdk-wallet-rgb.bare"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-ios-arm64-simulator",
+      "runtime": "bare",
+      "target": "ios-arm64-simulator",
+      "directory": "packages/native/bare-ios-arm64-simulator",
+      "binary": "native/prebuilds/ios-arm64-simulator/utexo__wdk-wallet-rgb.bare"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-ios-x64-simulator",
+      "runtime": "bare",
+      "target": "ios-x64-simulator",
+      "directory": "packages/native/bare-ios-x64-simulator",
+      "binary": "native/prebuilds/ios-x64-simulator/utexo__wdk-wallet-rgb.bare"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-linux-arm64",
+      "runtime": "bare",
+      "target": "linux-arm64",
+      "directory": "packages/native/bare-linux-arm64",
+      "binary": "native/prebuilds/linux-arm64/utexo__wdk-wallet-rgb.bare"
+    },
+    {
+      "name": "@utexo/wdk-wallet-rgb-bare-linux-x64",
+      "runtime": "bare",
+      "target": "linux-x64",
+      "directory": "packages/native/bare-linux-x64",
+      "binary": "native/prebuilds/linux-x64/utexo__wdk-wallet-rgb.bare"
+    }
+  ]
+}
