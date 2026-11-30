@@ -1,6 +1,7 @@
 """Publication order and recovery are financial distribution invariants."""
 
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -15,8 +16,23 @@ release = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(release)
 
 
+def http_error(url, code, reason):
+    error = urllib.error.HTTPError(url, code, reason, {}, None)
+    error.close()  # The real public registry reader closes failed responses too.
+    return error
+
+
 class PublicationTests(unittest.TestCase):
     def setUp(self):
+        self.elapsed = 0
+        def advance(seconds):
+            self.elapsed += seconds
+        clock = patch.object(release.time, "monotonic", side_effect=lambda: self.elapsed)
+        sleeper = patch.object(release.time, "sleep", side_effect=advance)
+        clock.start()
+        self.sleep = sleeper.start()
+        self.addCleanup(clock.stop)
+        self.addCleanup(sleeper.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
@@ -94,13 +110,56 @@ class PublicationTests(unittest.TestCase):
                 raise urllib.error.URLError("temporary registry outage")
             return self.response(kwargs.get("package", "all"))
         with patch.object(release, "registry", side_effect=registry) as reads, patch.object(
-                release, "run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run, patch.object(
-                release.time, "sleep") as sleep:
-            with self.assertRaises(urllib.error.URLError):
+                release, "run", return_value=subprocess.CompletedProcess([], 0, "", "")) as run:
+            with self.assertRaisesRegex(TimeoutError, self.names[0]):
                 release.publish(self.directory, perform=True)
         self.assertEqual(run.call_count, 1)
-        self.assertEqual(sleep.call_count, 5)
-        self.assertEqual(sum(bool(call.kwargs.get("require_tag")) for call in reads.call_args_list), 6)
+        self.assertEqual(self.elapsed, release.REGISTRY_WAIT_SECONDS)
+        self.assertEqual(sum(bool(call.kwargs.get("require_tag")) for call in reads.call_args_list),
+                         self.sleep.call_count + 1)
+
+
+    def test_slow_registry_metadata_and_tarball_propagation(self):
+        name = self.names[0]
+        for url in ("https://registry.npmjs.org/@utexo%2Fpayload/3.0.0-rc.4",
+                    "https://registry.npmjs.org/@utexo/payload/-/payload-3.0.0-rc.4.tgz"):
+            with self.subTest(url=url):
+                started = self.elapsed
+                def registry(directory, **kwargs):
+                    if self.elapsed - started < 180:
+                        raise http_error(url, 404, "Not Found")
+                    return {"state": "complete"}
+                with patch.object(release, "registry", side_effect=registry) as reads, \
+                        patch.object(release, "run") as run, patch("sys.stdout", new_callable=io.StringIO) as output:
+                    result = release.verified_after_upload(self.directory, self.manifest, name)
+                self.assertEqual(result, {"state": "complete"})
+                self.assertGreater(reads.call_count, 6)
+                self.assertIn(url, output.getvalue())
+                self.assertIn(name, output.getvalue())
+                self.assertIn("attempt 7", output.getvalue())
+                run.assert_not_called()
+
+    def test_http_authorization_errors_are_not_retried(self):
+        for code in (401, 403):
+            with self.subTest(code=code):
+                self.sleep.reset_mock()
+                error = http_error("https://registry.npmjs.org/package", code, "Denied")
+                with patch.object(release, "registry", side_effect=error) as reads:
+                    with self.assertRaises(urllib.error.HTTPError):
+                        release.verified_after_upload(self.directory, self.manifest, self.names[0])
+                reads.assert_called_once()
+                self.sleep.assert_not_called()
+
+    def test_deadline_includes_time_spent_in_requests(self):
+        url = "https://registry.npmjs.org/package"
+        def registry(directory, **kwargs):
+            self.elapsed += 100
+            raise http_error(url, 503, "Unavailable")
+        with patch.object(release, "registry", side_effect=registry) as reads:
+            with self.assertRaisesRegex(TimeoutError, "3 attempts.*HTTP 503"):
+                release.verified_after_upload(self.directory, self.manifest, self.names[0])
+        self.assertEqual(reads.call_count, 3)
+        self.assertEqual(self.sleep.call_count, 2)
 
     def test_admission_runs_once_and_checks_expected_manifest(self):
         with patch.object(release, "registry", return_value={}), patch.object(
