@@ -51,6 +51,16 @@ Git history.
 Publication remains held until the rebuilt package passes qualification and the
 final release source and artifacts are reviewed. The intended npm tag is `next`.
 
+## [Unreleased]
+
+### Fixed
+
+- Clamp and default `feeRate` in `sendBtcBegin`, `quoteSendTransaction`,
+  `createUtxos`/`createUtxosBegin`, `inflate` and `drainTo` (shared
+  `toSafeFeeRate` helper): fractional or negative rates previously reached
+  rgb-lib's uint FFI conversion and broke it, and a missing rate reached it
+  as NULL. `transfer`/`sendTransaction` already clamped; now all flows do.
+
 ## [2.0.3] — 2026-01-28
 
 ### Changed
