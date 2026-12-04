@@ -13,191 +13,503 @@
 // limitations under the License.
 'use strict'
 
-import { WalletAccountReadOnly } from '@tetherto/wdk-wallet'
-import { verifyMessage } from '@utexo/rgb-sdk-core'
-import { BareRgbLibBinding } from './bare-binding.js'
+import { WalletAccountReadOnly, DisposalError, NoSuchElementError, ValueError } from '@tetherto/wdk-wallet'
 
+import rgblib from '@utexo/rgb-lib-bare'
+import { HDKey } from '@scure/bip32'
+import { p2tr } from '@scure/btc-signer'
+
+import RgbWallet, { bitcoinNetworkOf, normalizeNetwork } from './rgb-wallet.js'
+import { bip322Network, verifyMessageBip322 } from './message.js'
+import { psbtFee, witnessScript } from './psbt.js'
+
+/** @typedef {import('@tetherto/wdk-wallet').IWalletAccountReadOnly} IWalletAccountReadOnly */
+
+/** @typedef {import('@tetherto/wdk-wallet').TransactionReceipt} TransactionReceipt */
 /** @typedef {import('@tetherto/wdk-wallet').TransactionResult} TransactionResult */
 /** @typedef {import('@tetherto/wdk-wallet').TransferResult} TransferResult */
 
+/** @typedef {import('./rgb-wallet.js').RgbNetwork} RgbNetwork */
+/** @typedef {import('./rgb-wallet.js').RgbIdentity} RgbIdentity */
+
 /**
- * @typedef {Object} WitnessData
- * @property {number | bigint} [amountSat] - The amount in satoshis.
- * @property {number} [blinding] - The blinding factor.
+ * @typedef {Object} RgbTransaction
+ * @property {string} to - The recipient's bitcoin address.
+ * @property {number | bigint} value - The amount to send (in satoshis).
+ * @property {number} [feeRate] - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
  */
 
 /**
  * @typedef {Object} TransferOptions
- * @property {string} token - The RGB asset ID to transfer.
- * @property {string} recipient - The recipient's invoice (from blindReceive).
- * @property {number | bigint} amount - The amount to transfer.
- * @property {number} [feeRate] - The fee rate in sat/vbyte (default: 1).
- * @property {number} [minConfirmations] - Minimum confirmations (default: 1).
- * @property {WitnessData} [witnessData] - The witness data.
- */
-
-/**
- * @typedef {Object} RgbTransaction
- * @property {string} to - The transaction's recipient.
- * @property {number | bigint} value - The amount of bitcoins to send to the recipient (in satoshis).
- * @property {number} [feeRate] - Fee rate in sat/vbyte (default: 1).
+ * @property {string} token - The id of the RGB asset to transfer.
+ * @property {string} recipient - The recipient's RGB invoice.
+ * @property {number | bigint} amount - The amount to transfer (in the asset's base unit).
+ * @property {number} [feeRate] - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
+ * @property {number} [minConfirmations] - The confirmations required before the transfer settles (default: 1).
+ * @property {number | bigint} [witnessAmountSat] - The bitcoin paid to a witness invoice's output (in satoshis, default: 1000).
  */
 
 /**
  * @typedef {Object} RgbWalletConfig
- * @property {'mainnet' | 'testnet' | 'regtest'} network - The network (required).
- * @property {string} dataDir - Persistent app-private path for rgb-lib's
- *   SQLite state (required). Losing this directory loses all RGB asset
- *   allocations. Pick a path that survives app upgrades and is excluded
- *   from OS-level temp cleanup (iOS `Library/Application Support/...`,
- *   Android `filesDir/...`, any stable path in a Node context).
- * @property {Object} [keys] - The wallet keys (accountXpubVanilla, accountXpubColored, masterFingerprint, mnemonic).
- * @property {string} [indexerUrl] - Electrs indexer URL.
- * @property {string} [transportEndpoint] - Transport endpoint.
- * @property {number | bigint} [transferMaxFee] - The maximum fee amount for transfer operations.
+ * @property {RgbNetwork} network - The network.
+ * @property {string} dataDir - A persistent, app-private directory for the wallet state. Losing it loses every RGB
+ *   allocation, so pick a path that survives app upgrades and OS cleanup (iOS `Library/Application Support/...`,
+ *   Android `filesDir/...`).
+ * @property {string} [indexerUrl] - The electrum (tcp://, ssl://) or esplora (http://, https://) url.
+ * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://).
+ * @property {boolean} [reuseAddress] - If true, always returns the same receive address (default: false).
+ * @property {number | bigint} [transactionMaxFee] - The maximum fee amount for send transaction operations (in satoshis).
+ * @property {number | bigint} [transferMaxFee] - The maximum fee amount for transfer operations (in satoshis).
+ * @property {number | bigint} [maxFeeSats] - The maximum fee of any transaction the account signs (in satoshis, default: 1,000,000).
  */
 
+/**
+ * @typedef {RgbWalletConfig & { keys: RgbIdentity }} RgbReadOnlyConfig
+ */
+
+export const DEFAULT_FEE_BLOCKS = 6
+
+const DEFAULT_WITNESS_AMOUNT_SAT = 1_000
+
+// rgb-lib requires a transfer to expire at least 5 minutes from now and at least 10 minutes before the invoice does;
+// both bounds keep a minute of margin.
+const TRANSFER_LIFETIME_SECS = 30 * 60
+const MIN_TRANSFER_LIFETIME_SECS = 6 * 60
+const INVOICE_EXPIRY_MARGIN_SECS = 11 * 60
+
+const SHARED_WALLET = Symbol('rgb-wallet')
+
+const XPUB_VERSIONS = Object.freeze({
+  mainnet: { private: 0x0488ade4, public: 0x0488b21e },
+  test: { private: 0x04358394, public: 0x043587cf }
+})
+
+/**
+ * Returns the address an account signs messages with (BIP-86, m/86'/coin'/0'/0/0).
+ *
+ * @param {string} accountXpubVanilla - The account xpub of the vanilla keychain.
+ * @param {string} network - The bitcoin network.
+ * @returns {string} The message address.
+ */
+export function messageAddress (accountXpubVanilla, network) {
+  const versions = network === 'mainnet' ? XPUB_VERSIONS.mainnet : XPUB_VERSIONS.test
+  const key = HDKey.fromExtendedKey(accountXpubVanilla, versions).deriveChild(0).deriveChild(0)
+  return p2tr(key.publicKey.subarray(1), undefined, bip322Network(network)).address
+}
+
+/**
+ * Wraps a wallet so a read-only account can use it without owning it.
+ *
+ * @package
+ * @param {RgbWallet} wallet - The wallet.
+ * @returns {Object} The configuration entry carrying the wallet.
+ */
+export function sharedWallet (wallet) {
+  return { [SHARED_WALLET]: wallet }
+}
+
+function toBigInt (value) {
+  return typeof value === 'bigint' ? value : BigInt(value ?? 0)
+}
+
+/**
+ * Builds the rgb-lib recipient for an invoice.
+ *
+ * @package
+ * @param {Object} invoice - The decoded invoice (rgb-lib's invoice data).
+ * @param {TransferOptions} options - The transfer's options.
+ * @returns {{ recipient: Object, witness: boolean, witnessScriptHex: string | null }} The recipient and, for a
+ *   witness invoice, the output script it must be paid to.
+ * @throws {ValueError} If the invoice's witness recipient id is invalid.
+ */
+export function recipientFor (invoice, options) {
+  const witness = typeof invoice.recipientId === 'string' && invoice.recipientId.includes('wvout:')
+
+  const recipient = {
+    recipientId: invoice.recipientId,
+    witnessData: witness
+      ? { amountSat: toBigInt(options.witnessAmountSat ?? DEFAULT_WITNESS_AMOUNT_SAT), blinding: null }
+      : null,
+    assignment: { Fungible: toBigInt(options.amount) },
+    transportEndpoints: invoice.transportEndpoints,
+    publicKey: invoice.publicKey ?? null,
+    encryption: invoice.encryption,
+    expirationTimestamp: invoice.expirationTimestamp ?? null
+  }
+
+  // The witness output's script is decoded from the invoice itself, so the psbt cannot redirect it.
+  const witnessScriptHex = witness ? witnessScript(invoice.recipientId) : null
+
+  return { recipient, witness, witnessScriptHex }
+}
+
+/** @implements {IWalletAccountReadOnly} */
 export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   /**
    * Creates a new RGB read-only wallet account.
    *
-   * @param {string} address - The account's address.
-   * @param {RgbWalletConfig} config - The configuration object (network and rgbNodeEndpoint are required).
+   * @param {string | undefined} address - The account's address. If not set, it's read from the wallet.
+   * @param {RgbReadOnlyConfig} config - The configuration object.
+   * @throws {ValueError} If the network is not supported, or the data directory or the wallet keys are missing.
    */
   constructor (address, config = {}) {
-    super(address)
+    super(address, config)
+
+    if (!config.keys) {
+      throw new ValueError('The wallet keys (accountXpubVanilla, accountXpubColored, masterFingerprint) are required.')
+    }
 
     /**
-     * The read-only wallet account configuration.
+     * The wallet's network.
      *
      * @protected
-     * @type {RgbWalletConfig}
+     * @type {RgbNetwork}
      */
-    this._config = config
+    this._network = normalizeNetwork(config.network)
 
-    if (!this._config.keys) {
-      throw new Error('Wallet keys are required for read-only account')
-    }
+    /**
+     * The bitcoin network of the wallet's keys and addresses.
+     *
+     * @protected
+     * @type {string}
+     */
+    this._bitcoinNetwork = bitcoinNetworkOf(this._network)
 
-    if (!this._config.network) {
-      throw new Error('Network configuration is required.')
-    }
-
-    if (!this._config.dataDir) {
-      throw new Error('dataDir is required — pass a persistent, app-private path.')
-    }
-
-    const { keys, indexerUrl, transportEndpoint, dataDir, network } = this._config
+    /**
+     * The rgb-lib wallet.
+     *
+     * @protected
+     * @type {RgbWallet | null}
+     */
+    this._rgb = config[SHARED_WALLET] ?? new RgbWallet({
+      network: this._network,
+      dataDir: config.dataDir,
+      keys: config.keys,
+      indexerUrl: config.indexerUrl,
+      transportEndpoint: config.transportEndpoint,
+      reuseAddress: config.reuseAddress
+    })
 
     /** @private */
-    this._wallet = new BareRgbLibBinding({
-      xpubVan: keys.accountXpubVanilla,
-      xpubCol: keys.accountXpubColored,
-      masterFingerprint: keys.masterFingerprint,
-      mnemonic: keys.mnemonic || null,
-      network,
-      dataDir,
-      indexerUrl,
-      transportEndpoint
-    })
+    this._ownsWallet = !config[SHARED_WALLET]
+
+    /** @private */
+    this._receiveAddress = address
   }
 
   /**
-   * Verifies a message's signature.
+   * The rgb-lib-bare wallet.
    *
-   * Required by `@tetherto/wdk-wallet@1.0.0-beta.10`'s `IWalletAccountReadOnly`
-   * interface. Message verification is public (no private key needed) — we
-   * delegate to rgb-sdk-core's `verifyMessage`, which expects the vanilla
-   * BIP-86 xpub that was derived from the owner's seed.
+   * @protected
+   * @type {any}
+   * @throws {DisposalError} If the account has been disposed.
+   */
+  get _wallet () {
+    if (!this._rgb?.wallet) {
+      throw new DisposalError('The wallet account has been disposed.')
+    }
+
+    return this._rgb.wallet
+  }
+
+  /**
+   * Returns the wallet's online session, connecting to the indexer on first use.
+   *
+   * @protected
+   * @returns {Object} The online session.
+   * @throws {DisposalError} If the account has been disposed.
+   */
+  _online () {
+    this._wallet // eslint-disable-line no-unused-expressions
+
+    return this._rgb.online()
+  }
+
+  /**
+   * Returns the account's receive address. The wallet reveals it on the first call; later calls return the same
+   * address.
+   *
+   * @returns {Promise<string>} The account's address.
+   */
+  async getAddress () {
+    if (!this._receiveAddress) {
+      this._receiveAddress = this._wallet.getAddress()
+    }
+
+    return this._receiveAddress
+  }
+
+  /**
+   * The address the account signs messages with (BIP-322).
+   *
+   * @type {string}
+   */
+  get messageAddress () {
+    return messageAddress(this._config.keys.accountXpubVanilla, this._bitcoinNetwork)
+  }
+
+  /**
+   * Verifies a message's signature (BIP-322) against the account's message address.
    *
    * @param {string} message - The original message.
    * @param {string} signature - The signature to verify.
    * @returns {Promise<boolean>} True if the signature is valid.
    */
   async verify (message, signature) {
-    const { keys, network } = this._config
-    if (!keys || !keys.accountXpubVanilla) {
-      throw new Error('accountXpubVanilla is required on the read-only account to verify a signature')
-    }
-    return verifyMessage({
-      message,
-      signature,
-      accountXpub: keys.accountXpubVanilla,
-      network
-    })
+    return verifyMessageBip322(message, this.messageAddress, signature, this._bitcoinNetwork)
   }
 
   /**
-   * Returns the account's bitcoin balance.
+   * Returns the account's settled bitcoin balance. Utxos that can hold RGB allocations are not counted.
    *
    * @returns {Promise<bigint>} The bitcoin balance (in satoshis).
    */
   async getBalance () {
-    try {
-      const balance = await this._wallet.getBtcBalance()
-      if (balance && balance.vanilla && typeof balance.vanilla.settled !== 'undefined') {
-        return BigInt(balance.vanilla.settled)
-      }
-      // Fallback: getBtcBalance() returned unexpected structure
-      return BigInt(0)
-    } catch (error) {
-      // Wallet may not be online yet — return 0 instead of crashing
-      return BigInt(0)
+    const balance = this._wallet.getBtcBalance(this._online(), false)
+
+    return toBigInt(balance.vanilla.settled)
+  }
+
+  /**
+   * Returns the account's settled balance of an RGB asset.
+   *
+   * @param {string} tokenAddress - The asset's id.
+   * @returns {Promise<bigint>} The asset balance (in the asset's base unit).
+   */
+  async getTokenBalance (tokenAddress) {
+    return toBigInt(this._wallet.getAssetBalance(tokenAddress).settled)
+  }
+
+  /**
+   * Returns the indexer's fee rate estimate for a confirmation within the given number of blocks.
+   *
+   * @param {number} [blocks] - The confirmation target (default: 6).
+   * @returns {Promise<number>} The fee rate (in sat/vB, at least 1).
+   */
+  async getFeeRate (blocks = DEFAULT_FEE_BLOCKS) {
+    const rate = Number(this._wallet.getFeeEstimation(this._online(), blocks))
+
+    return Math.max(1, Math.ceil(Number.isFinite(rate) ? rate : 1))
+  }
+
+  /**
+   * Returns the given fee rate, or the indexer's estimate if not set.
+   *
+   * @protected
+   * @param {number} [feeRate] - The fee rate (in sat/vB).
+   * @returns {Promise<number>} The fee rate (in sat/vB).
+   * @throws {ValueError} If the fee rate is lower than 1 sat/vB.
+   */
+  async _feeRate (feeRate) {
+    if (feeRate === undefined || feeRate === null) {
+      return this.getFeeRate()
+    }
+
+    const rate = Number(feeRate)
+
+    if (!Number.isFinite(rate) || rate < 1) {
+      throw new ValueError('The fee rate must be at least 1 sat/vB.')
+    }
+
+    return Math.ceil(rate)
+  }
+
+  /**
+   * Quotes the costs of a send transaction operation. No utxo is reserved.
+   *
+   * @param {RgbTransaction} tx - The transaction.
+   * @returns {Promise<Omit<TransactionResult, 'hash'>>} The transaction's quotes.
+   */
+  async quoteSendTransaction (tx) {
+    const feeRate = await this._feeRate(tx.feeRate)
+
+    const psbt = this._wallet.sendBtcBegin(this._online(), tx.to, tx.value, feeRate, false, true)
+
+    return { fee: psbtFee(psbt) }
+  }
+
+  /**
+   * Quotes the costs of a transfer operation. No allocation is reserved.
+   *
+   * @param {TransferOptions} options - The transfer's options.
+   * @returns {Promise<Omit<TransferResult, 'hash'>>} The transfer's quotes.
+   * @throws {ValueError} If the options or the invoice are not valid for this wallet.
+   */
+  async quoteTransfer (options) {
+    const { recipientMap, feeRate, minConfirmations, expirationTimestamp } = await this._transferPlan(options)
+
+    const begin = this._wallet.sendBegin(this._online(), recipientMap, false, feeRate, minConfirmations,
+      expirationTimestamp, this._rgb.transportEndpoint, true)
+
+    return { fee: psbtFee(begin.psbt) }
+  }
+
+  /**
+   * Checks a transfer's options and invoice, and returns the parameters of rgb-lib's send.
+   *
+   * @protected
+   * @param {TransferOptions} options - The transfer's options.
+   * @returns {Promise<Object>} The send's parameters.
+   * @throws {ValueError} If the options or the invoice are not valid for this wallet.
+   */
+  async _transferPlan (options) {
+    if (!options?.token || !options?.recipient) {
+      throw new ValueError('The token (asset id) and the recipient (RGB invoice) are required.')
+    }
+
+    if (toBigInt(options.amount) <= 0n) {
+      throw new ValueError('The amount must be positive.')
+    }
+
+    const invoice = rgblib.invoiceData(options.recipient)
+
+    if (String(invoice.network).toLowerCase() !== this._bitcoinNetwork) {
+      throw new ValueError(`The invoice is for ${invoice.network}, but the wallet is on ${this._bitcoinNetwork}.`)
+    }
+
+    if (invoice.assetId && invoice.assetId !== options.token) {
+      throw new ValueError('The invoice requests a different asset.')
+    }
+
+    const { recipient, witness, witnessScriptHex } = recipientFor(invoice, options)
+
+    const now = Math.floor(Date.now() / 1000)
+
+    let expirationTimestamp = now + TRANSFER_LIFETIME_SECS
+
+    if (invoice.expirationTimestamp) {
+      expirationTimestamp = Math.min(expirationTimestamp, Number(invoice.expirationTimestamp) - INVOICE_EXPIRY_MARGIN_SECS)
+    }
+
+    if (expirationTimestamp < now + MIN_TRANSFER_LIFETIME_SECS) {
+      throw new ValueError('The invoice expires too soon to send to it safely.')
+    }
+
+    return {
+      invoice,
+      recipient,
+      witness,
+      witnessScriptHex,
+      recipientMap: { [options.token]: [recipient] },
+      feeRate: await this._feeRate(options.feeRate),
+      minConfirmations: options.minConfirmations ?? 1,
+      expirationTimestamp
     }
   }
 
   /**
-   * Returns the account balance for a specific token.
-   *
-   * @param {string} tokenAddress - The asset ID of the token.
-   * @returns {Promise<bigint>} The token balance (in base unit).
-   */
-  async getTokenBalance (tokenAddress) {
-    const balance = await this._wallet.getAssetBalance(tokenAddress)
-    return BigInt(balance.settled || 0)
-  }
-
-  /**
-   * Quotes the costs of a send transaction operation.
-   *
-   * @param {Omit<RgbTransaction, 'feeRate'>} tx - The transaction.
-   * @returns {Promise<Omit<TransactionResult, 'hash'>>} The transaction's quotes.
-   */
-  async quoteSendTransaction (tx) {
-    throw new Error('quoteSendTransaction is not implemented for read-only accounts. Use WalletAccountRgb instead.')
-  }
-
-  /**
-   * Quotes the costs of a transfer operation.
-   *
-   * @param {TransferOptions} options - The transfer's options.
-   * @returns {Promise<Omit<TransferResult, 'hash'>>} The transfer's quotes.
-   */
-  async quoteTransfer (options) {
-    throw new Error('quoteTransfer is not implemented for read-only accounts. Use WalletAccountRgb instead.')
-  }
-
-  /**
-   * Returns a transaction's receipt.
+   * Returns rgb-lib's record of a bitcoin transaction of the wallet.
    *
    * @param {string} hash - The transaction's hash.
-   * @returns {Promise<RgbTransactionReceipt | null>} The receipt, or null if the transaction has not been created yet.
+   * @returns {Promise<Object | null>} The transaction's record, or null if the wallet has no such transaction.
    */
   async getTransactionReceipt (hash) {
-    const transactions = await this._wallet.listTransactions()
-    const tx = transactions.find(t => t.txid === hash)
-    return tx || null
+    const transactions = this._wallet.listTransactions(this._online(), false)
+
+    return transactions.find(t => t.txid === hash) ?? null
   }
 
   /**
-   * Returns a transfer's receipt.
+   * Returns the receipt of a bitcoin transaction of the wallet.
    *
-   * @param {string} hash - The transfer's hash.
-   * @returns {Promise<RgbTransferReceipt | null>} The receipt, or null if the transfer has not been created yet.
+   * @param {string} hash - The transaction's hash.
+   * @returns {Promise<TransactionReceipt>} The transaction's receipt.
+   * @throws {NoSuchElementError} If the wallet has no such transaction.
    */
-  async getTransferReceipt (hash) {
-    const transfers = await this._wallet.listTransfers()
-    const transfer = transfers.find(t => t.txid === hash)
-    return transfer || null
+  async getTransaction (hash) {
+    const tx = await this.getTransactionReceipt(hash)
+
+    if (!tx) {
+      throw new NoSuchElementError(`No transaction found with hash "${hash}".`)
+    }
+
+    const confirmed = !!tx.confirmationTime
+
+    return {
+      hash: tx.txid,
+      finality: confirmed ? 'confirmed' : 'pending',
+      ...(confirmed && { success: true, block: tx.confirmationTime.height }),
+      fee: toBigInt(tx.fee)
+    }
+  }
+
+  /**
+   * Lists the wallet's RGB assets, grouped by schema.
+   *
+   * @param {string[]} [schemas] - The schemas to list (default: all).
+   * @returns {Object} The assets.
+   */
+  listAssets (schemas = []) {
+    return this._wallet.listAssets(schemas)
+  }
+
+  /**
+   * Returns the full balance of an RGB asset.
+   *
+   * @param {string} assetId - The asset's id.
+   * @returns {{ settled: number | bigint, future: number | bigint, spendable: number | bigint }} The balance.
+   */
+  getAssetBalance (assetId) {
+    return this._wallet.getAssetBalance(assetId)
+  }
+
+  /**
+   * Returns the metadata of an RGB asset.
+   *
+   * @param {string} assetId - The asset's id.
+   * @returns {Object} The asset's metadata (name, ticker, precision, supply, ...).
+   */
+  getAssetMetadata (assetId) {
+    return this._wallet.getAssetMetadata(assetId)
+  }
+
+  /**
+   * Lists the wallet's RGB transfers.
+   *
+   * @param {string} [assetId] - If set, only lists the transfers of this asset.
+   * @returns {Object[]} The transfers.
+   */
+  listTransfers (assetId) {
+    return this._wallet.listTransfers(assetId ? { Id: assetId } : 'AnyOrNone')
+  }
+
+  /**
+   * Lists the wallet's bitcoin transactions.
+   *
+   * @returns {Object[]} The transactions.
+   */
+  listTransactions () {
+    return this._wallet.listTransactions(this._online(), false)
+  }
+
+  /**
+   * Lists the wallet's utxos with their RGB allocations.
+   *
+   * @param {boolean} [settledOnly] - If true, only lists settled allocations (default: false).
+   * @returns {Object[]} The utxos.
+   */
+  listUnspents (settledOnly = false) {
+    return this._wallet.listUnspents(this._online(), settledOnly, false)
+  }
+
+  /**
+   * Decodes an RGB invoice.
+   *
+   * @param {string} invoice - The invoice.
+   * @returns {Object} The invoice's data.
+   */
+  decodeRgbInvoice (invoice) {
+    return rgblib.invoiceData(invoice)
+  }
+
+  /**
+   * Disposes the account, freeing the native wallet unless it belongs to the account this one was created from.
+   */
+  dispose () {
+    if (this._ownsWallet && this._rgb) {
+      this._rgb.dispose()
+    }
+
+    this._rgb = null
   }
 }

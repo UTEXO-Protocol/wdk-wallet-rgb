@@ -5,6 +5,48 @@ All notable changes to `@utexo/wdk-wallet-rgb` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-beta.0] — Unreleased
+
+Rewritten on UTEXO-Protocol/rgb-lib master through `@utexo/rgb-lib-bare` 0.4.
+Not compatible with 2.x.
+
+### Changed
+- `@tetherto/wdk-wallet` 1.0.0-beta.28 and `bare-wdk-runtime` (was `bare-node-runtime`).
+- The rgb-lib wallet is watch-only; PSBTs are signed in JavaScript from the seed after
+  checking inputs, outputs and fee (signer from 3.0.0-rc).
+- Keys derive from the seed directly (BIP-86); a 64-byte seed works as well as a phrase.
+- `sign`/`verify` use BIP-322 (simple) with the address at `m/86'/coin'/0'/0/0`.
+- `getAddress()` is async and returns the same address once revealed.
+- `getBalance`/`getTokenBalance` throw on errors instead of returning 0.
+- `quoteSendTransaction`/`quoteTransfer` return the exact fee of a dry-run PSBT.
+- `createUtxos({ num, size, feeRate })` creates up to `num` UTXOs (no `upTo`).
+- `drainTo` requires `destroyAssets: true` whenever it spends UTXOs that can hold RGB assets.
+- `transfer` sets the transfer expiration rgb-lib now requires (30 minutes, within the invoice).
+- `getFeeRates()` uses the indexer instead of mempool.space.
+- `restoreAccountFromBackup({ backupFilePath, password })` restores into `dataDir`.
+- `getAccount(index)` throws `ValueError` for an index other than 0, and
+  `DisposalError` after `dispose()`; `dispose()` zeroes the manager's own copy of the seed (a caller's buffer is left intact).
+- Witness transfers check the output against the script decoded from the
+  invoice's recipient ID.
+- BTC sends and UTXO creation build dry-run PSBTs, so a refused PSBT reserves nothing.
+- A failed cleanup after a refused transfer is attached as `error.cleanupError`.
+- Errors are WDK errors: `ValueError` for invalid options and invoices, `AssertionError` for
+  transactions that don't match the request, `DisposalError` after `dispose()`.
+- `transactionMaxFee` and `transferMaxFee` are checked before signing and allow a fee equal to
+  the limit, as in the other WDK modules.
+
+### Added
+- `burn`, `getTransaction`, `getAssetMetadata`, `getFeeRate`, `deleteTransfers`,
+  `messageAddress`, `transactionMaxFee`, `reuseAddress` and `maxFeeSats` options.
+- Esplora indexers (`http://`, `https://`) besides electrum.
+
+### Removed
+- `@utexo/rgb-sdk`, `@utexo/rgb-sdk-core`, `bip39`, `@scure/bip32` 1.x dependencies.
+- Granular `*Begin`/`*End` methods and `signPsbt` (no general signing surface).
+- `registerWallet`, `getTransfers`, `getTransferReceipt`, `rotate*Address`, VSS backup,
+  `estimateFeeRate` (use `getFeeRate`).
+- Node.js runtime (planned again later).
+
 ## [2.0.3] — 2026-01-28
 
 ### Changed

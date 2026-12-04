@@ -1,5 +1,8 @@
 # Migration Guide: @utexo/wdk-wallet-rgb v1 to v2
 
+> **Note:** This guide covers the migration from v1 to v2 and uses the v2 API. v3 is a rewrite with a different API
+> (see the [CHANGELOG](CHANGELOG.md)); a guide for moving v2 wallet state to v3 is not available yet.
+
 This guide explains how to migrate your RGB wallet state from `@utexo/wdk-wallet-rgb` v1 to v2.
 
 ## Overview

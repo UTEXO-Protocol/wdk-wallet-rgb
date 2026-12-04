@@ -1,260 +1,94 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals'
-
-const SEED_PHRASE = 'poem twice question inch happy capital grain quality laptop dry chaos what';
-const mockKeys = {
-  mnemonic: SEED_PHRASE,
-  xpub: 'tpubD6NzVbkrYhZ4XCaTDersU6277zvyyV6uCCeEgx1jfv7bUYMrbTt8Vem1MBt5Gmp7eMwjv4rB54s2kjqNNtTLYpwFsVX7H2H93pJ8SpZFRRi',
-  accountXpubVanilla: 'tpubDDMTD6EJKKLP6Gx9JUnMpjf9NYyePJszmqBnNqULNmcgEuU1yQ3JsHhWZdRFecszWETnNsmhEe9vnaNibfzZkDDHycbR2rGFbXdHWRgBfu7',
-  accountXpubColored: 'tpubDDPLJfdVbDoGtnn6hSto3oCnm6hpfHe9uk2MxcANanxk87EuquhSVfSLQv7e5UykgzaFn41DUXaikjjVGcUSUTGNaJ9LcozfRwatKp1vTfC',
-  masterFingerprint: 'a66bffef',
-};
-// Mock modules before importing anything that uses them
-const mockWalletManagerInstance = {
-  registerWallet: jest.fn().mockResolvedValue(undefined),
-  getAddress: jest.fn().mockResolvedValue('bc1p...'),
-  getBtcBalance: jest.fn().mockResolvedValue(1000000),
-  getAssetBalance: jest.fn().mockResolvedValue(500000),
-  listAssets: jest.fn().mockResolvedValue([]),
-  listTransfers: jest.fn().mockResolvedValue([]),
-  sendBegin: jest.fn().mockResolvedValue('cHNidP8BA...'),
-  signPsbt: jest.fn().mockReturnValue('cHNidP8BA...'),
-  sendEnd: jest.fn().mockResolvedValue({ txid: 'abc123' }),
-  send: jest.fn().mockResolvedValue({ txid: 'abc123' }),
-  blindReceive: jest.fn().mockResolvedValue({ invoice: 'rgb1...' }),
-  issueAssetNia: jest.fn().mockResolvedValue({
-    asset: {
-      asset_id: 'rgb:2dkSTbr-jFhznbPmo-TQafzswCN-av4gTsJjX-ttx6CNou5-M98k8Zd',
-      assetIface: 'RGB20',
-      ticker: 'TEST',
-      name: 'Test Asset',
-      precision: 0,
-      issued_supply: 500,
-      timestamp: 1691160565,
-      added_at: 1691161979
-    }
-  }),
-  createUtxosBegin: jest.fn().mockResolvedValue('cHNidP8BA...'),
-  createUtxosEnd: jest.fn().mockResolvedValue(5),
-  inflateBegin: jest.fn().mockResolvedValue({ psbt: 'inflate-psbt', batchTransferIdx: 1 }),
-  inflateEnd: jest.fn().mockResolvedValue({ txid: 'inflate-tx' }),
-  drainToBegin: jest.fn().mockResolvedValue('drain-psbt'),
-  drainToEnd: jest.fn().mockResolvedValue('drain-tx'),
-  listUnspents: jest.fn().mockResolvedValue([]),
-  listTransactions: jest.fn().mockResolvedValue([]),
-  refreshWallet: jest.fn().mockResolvedValue(undefined),
-  getOnline: jest.fn(),
-  sendBtc: jest.fn().mockResolvedValue('txid-123'),
-  sendBtcBegin: jest.fn().mockResolvedValue('cHNidF9kYXRh'),
-  sendBtcEnd: jest.fn().mockResolvedValue({ txid: 'txid-456' }),
-  estimateFeeRate: jest.fn().mockResolvedValue(1),
-  estimateFee: jest.fn().mockResolvedValue({ fee: 210 })
-}
-
-jest.unstable_mockModule('@utexo/rgb-sdk-core', () => ({
-  deriveKeysFromMnemonic: jest.fn().mockResolvedValue(mockKeys),
-  deriveKeysFromSeed: jest.fn().mockResolvedValue(mockKeys),
-  signMessage: jest.fn().mockResolvedValue('mock-sig'),
-  verifyMessage: jest.fn().mockResolvedValue(true),
-  BIP32_VERSIONS: {
-    mainnet: { public: 76067358, private: 76066276 },
-    testnet: { public: 70617039, private: 70615956 },
-    signet: { public: 70617039, private: 70615956 },
-    regtest: { public: 70617039, private: 70615956 }
-  }
-}))
-
-jest.unstable_mockModule('@utexo/rgb-lib-bare', () => ({
-  default: {
-    Wallet: jest.fn(),
-    restoreBackup: jest.fn(),
-    dropOnline: jest.fn()
-  }
-}))
-
-jest.unstable_mockModule('../src/bare-binding.js', () => ({
-  BareRgbLibBinding: jest.fn().mockImplementation(() => mockWalletManagerInstance)
-}))
-
-jest.unstable_mockModule('../src/bare-signer.js', () => ({
-  BareSigner: jest.fn().mockImplementation(() => ({
-    signPsbtWithMnemonic: jest.fn().mockResolvedValue('signed-psbt'),
-    signMessage: jest.fn().mockResolvedValue('mock-sig'),
-    verifyMessage: jest.fn().mockResolvedValue(true),
-    estimateFee: jest.fn().mockResolvedValue({ fee: 210 })
-  }))
-}))
-
-const { default: WalletManagerRgb, WalletAccountRgb } = await import('../index.js')
-
+import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
+import { mkdtempSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
+import { fake } from './__mocks__/rgb-lib-bare.js'
+import WalletManagerRgb, { WalletAccountRgb } from '../index.js'
+import { MNEMONIC } from './helpers.js'
 
 describe('WalletManagerRgb', () => {
-  let wallet
+  let dataDir
+  let manager
 
   beforeEach(() => {
-    wallet = new WalletManagerRgb(SEED_PHRASE, {
-      network: 'regtest',
-      transportEndpoint: 'http://127.0.0.1:8000',
-      dataDir: '/tmp/rgb-test-manager'
-    })
+    fake.reset()
+    dataDir = mkdtempSync(join(tmpdir(), 'wdk-rgb-'))
+    manager = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir })
   })
 
-  afterEach(() => {
-    wallet.dispose()
+  afterEach(() => manager.dispose())
+
+  test('requires dataDir and a supported network', () => {
+    expect(() => new WalletManagerRgb(MNEMONIC, { network: 'regtest' })).toThrow(ValueError)
+    expect(() => new WalletManagerRgb(MNEMONIC, { network: 'regtest' })).toThrow(/data directory/)
+    expect(() => new WalletManagerRgb(MNEMONIC, { network: 'liquid', dataDir })).toThrow(ValueError)
   })
 
-  describe('constructor', () => {
-    test('should throw error if network is not provided', () => {
-      expect(() => {
-        new WalletManagerRgb(SEED_PHRASE)
-      }).toThrow('network configuration is required.')
-    })
-
-    test('should throw error if dataDir is not provided', () => {
-      expect(() => {
-        new WalletManagerRgb(SEED_PHRASE, { network: 'regtest' })
-      }).toThrow(/dataDir is required/)
-    })
-
-    test('should create a wallet manager with custom config', () => {
-      const customWallet = new WalletManagerRgb(SEED_PHRASE, {
-        network: 'testnet',
-        transportEndpoint: 'http://localhost:8000',
-        dataDir: '/tmp/rgb-test-manager-custom'
-      })
-      expect(customWallet).toBeInstanceOf(WalletManagerRgb)
-      customWallet.dispose()
-    })
+  test('getAccount returns the single account and caches it', async () => {
+    const account = await manager.getAccount()
+    expect(account).toBeInstanceOf(WalletAccountRgb)
+    expect(await manager.getAccount(0)).toBe(account)
+    await expect(manager.getAccount(1)).rejects.toThrow(ValueError)
+    await expect(manager.getAccountByPath("m/86'/1'/0'")).rejects.toThrow(UnsupportedOperationError)
   })
 
-  describe('getAccountByPath', () => {
-    test('should throw an unsupported operation error', async () => {
-      await expect(wallet.getAccountByPath("0'/0/0"))
-        .rejects.toThrow('Method not supported on the RGB')
-    })
+  test('concurrent getAccount calls share one account and one native wallet', async () => {
+    const [a, b] = await Promise.all([manager.getAccount(), manager.getAccount()])
+    expect(a).toBe(b)
+    expect(fake.wallets).toHaveLength(1)
   })
 
-  describe('getFeeRates', () => {
-    test('should return the correct fee rates', async () => {
-      // Mock fetch to avoid real network calls
-      global.fetch = jest.fn().mockResolvedValue({
-        json: jest.fn().mockResolvedValue({
-          fastestFee: 2,
-          hourFee: 1
-        })
-      })
-
-      const feeRates = await wallet.getFeeRates()
-
-      expect(feeRates.normal).toBe(1n)
-      expect(feeRates.fast).toBe(2n)
-
-      // Clean up
-      global.fetch.mockClear()
-    })
+  test('opens a watch-only rgb-lib wallet with the derived identity', async () => {
+    await manager.getAccount()
+    const [wallet] = fake.wallets
+    expect(wallet.walletData).toMatchObject({ dataDir, bitcoinNetwork: 'Regtest', databaseType: 'Sqlite' })
+    expect(wallet.keys).toMatchObject({ mnemonic: null, masterFingerprint: '73c5da0a', witnessVersion: 'Taproot' })
+    expect(wallet.keys.accountXpubVanilla).toMatch(/^tpub/)
+    expect(wallet.keys.accountXpubColored).toMatch(/^tpub/)
+    expect(wallet.keys.accountXpubColored).not.toBe(wallet.keys.accountXpubVanilla)
   })
 
-  describe('restoreAccountFromBackup', () => {
-    test('restores account from provided backup data', async () => {
-      const backupData = Buffer.from('backup-data')
-      const restoredAccount = { restored: true, dispose: jest.fn() }
-      const fromBackupSpy = jest.spyOn(WalletAccountRgb, 'fromBackup').mockResolvedValue(restoredAccount)
-
-      const result = await wallet.restoreAccountFromBackup({
-        backup: backupData,
-        password: 'secure-password',
-        filename: 'wallet.rgb',
-        keys: mockKeys
-      })
-
-      expect(fromBackupSpy).toHaveBeenCalledWith(wallet.seed, expect.objectContaining({
-        backup: backupData,
-        password: 'secure-password',
-        filename: 'wallet.rgb',
-        keys: mockKeys,
-        network: 'regtest',
-        transportEndpoint: 'http://127.0.0.1:8000'
-      }))
-      expect(result).toBe(restoredAccount)
-
-      wallet._accounts = []
-      fromBackupSpy.mockRestore()
-    })
-
-    test('throws error when restore fails due to network error (node down)', async () => {
-      const backupData = Buffer.from('backup-data')
-      const networkError = new Error('Network error: connect ECONNREFUSED 127.0.0.1:8000')
-      networkError.name = 'NetworkError'
-      networkError.code = 'ECONNREFUSED'
-
-      const fromBackupSpy = jest.spyOn(WalletAccountRgb, 'fromBackup').mockRejectedValue(networkError)
-
-      await expect(wallet.restoreAccountFromBackup({
-        backup: backupData,
-        password: 'secure-password',
-        filename: 'wallet.rgb',
-        keys: mockKeys
-      })).rejects.toThrow('Network error: connect ECONNREFUSED 127.0.0.1:8000')
-
-      expect(fromBackupSpy).toHaveBeenCalled()
-      fromBackupSpy.mockRestore()
-    })
-
-    test('throws error when restore fails due to invalid backup', async () => {
-      const backupData = Buffer.from('invalid-backup-data')
-      const backupError = new Error('Failed to restore wallet: WrongPassword')
-      backupError.name = '_BadRequestError'
-      backupError.code = 'BAD_REQUEST'
-      backupError.statusCode = 400
-      const axiosError = new Error('Request failed with status code 400')
-      axiosError.code = 'ERR_BAD_REQUEST'
-      axiosError.response = {
-        status: 400,
-        statusText: 'Bad Request',
-        data: { detail: 'Failed to restore wallet: WrongPassword' }
-      }
-      backupError.cause = axiosError
-
-      const fromBackupSpy = jest.spyOn(WalletAccountRgb, 'fromBackup').mockRejectedValue(backupError)
-
-      await expect(wallet.restoreAccountFromBackup({
-        backup: backupData,
-        password: 'wrong-password',
-        filename: 'wallet.rgb',
-        keys: mockKeys
-      })).rejects.toThrow('Failed to restore wallet: WrongPassword')
-
-      expect(fromBackupSpy).toHaveBeenCalled()
-      fromBackupSpy.mockRestore()
-    })
-
-    test('throws error when restore fails due to missing required fields', async () => {
-      const fromBackupSpy = jest.spyOn(WalletAccountRgb, 'fromBackup').mockRejectedValue(
-        new Error('Backup file is required')
-      )
-
-      await expect(wallet.restoreAccountFromBackup({
-        password: 'secure-password',
-        filename: 'wallet.rgb',
-        keys: mockKeys
-      })).rejects.toThrow('Backup file is required')
-
-      expect(fromBackupSpy).toHaveBeenCalled()
-      fromBackupSpy.mockRestore()
-    })
+  test('getFeeRates uses the indexer estimates', async () => {
+    await manager.getAccount()
+    fake.wallets[0].results.getFeeEstimation = (online, blocks) => (blocks === 1 ? 12.3 : 2.1)
+    expect(await manager.getFeeRates()).toEqual({ normal: 3n, fast: 13n })
   })
 
-  describe('getAccount', () => {
-    test('throws error when account creation fails due to network error (node down)', async () => {
-      const networkError = new Error('Network error: connect ECONNREFUSED 127.0.0.1:8000')
-      networkError.name = 'NetworkError'
-      networkError.code = 'ECONNREFUSED'
+  test('restoreAccountFromBackup restores into dataDir before opening', async () => {
+    const account = await manager.restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })
+    expect(fake.restored).toEqual([{ backupPath: '/b.rgb', password: 'pw', targetDir: dataDir }])
+    expect(account).toBe(await manager.getAccount())
+    await expect(manager.restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })).rejects.toThrow(/already open/)
+  })
 
-      const fromBackupSpy = jest.spyOn(WalletAccountRgb, 'at').mockRejectedValue(networkError)
+  test('dispose frees the wallet and erases the key and the seed', async () => {
+    const account = await manager.getAccount()
+    const seed = manager.seed
+    manager.dispose()
+    expect(fake.wallets[0].dropped).toBe(true)
+    expect(account.keyPair.privateKey).toBeNull()
+    expect(seed.every(byte => byte === 0)).toBe(true)
+    expect(manager.seed).toBeUndefined()
+  })
 
-      await expect(wallet.getAccount()).rejects.toThrow('Network error: connect ECONNREFUSED 127.0.0.1:8000')
+  test('dispose leaves a seed buffer owned by the caller intact', async () => {
+    const shared = Uint8Array.from(manager.seed)
+    const copy = Uint8Array.from(shared)
+    const first = new WalletManagerRgb(shared, { network: 'regtest', dataDir })
+    const second = new WalletManagerRgb(shared, { network: 'regtest', dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')) })
+    await first.getAccount()
+    first.dispose()
+    expect(shared).toEqual(copy)
+    expect(second.seed).toEqual(copy)
+    second.dispose()
+  })
 
-      expect(fromBackupSpy).toHaveBeenCalled()
-      fromBackupSpy.mockRestore()
-    })
+  test('a disposed manager refuses to open accounts', async () => {
+    manager.dispose()
+    await expect(manager.getAccount()).rejects.toThrow(DisposalError)
+    await expect(manager.restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })).rejects.toThrow(DisposalError)
+    expect(fake.wallets).toHaveLength(0)
+    expect(fake.restored).toHaveLength(0)
   })
 })
