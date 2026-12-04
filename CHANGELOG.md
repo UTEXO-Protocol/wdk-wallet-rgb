@@ -51,6 +51,18 @@ Git history.
 Publication remains held until the rebuilt package passes qualification and the
 final release source and artifacts are reviewed. The intended npm tag is `next`.
 
+## [Unreleased]
+
+### Fixed
+
+- `BareSigner.estimateFee()` no longer returns a hard-coded zero fee:
+  it delegates to `BareRgbLibBinding.estimateFee()`, so
+  `WalletAccountRgb.sendTransaction()` reports the real fee in
+  `TransactionResult.fee` instead of `0n` for every BTC send.
+- `BareRgbLibBinding.estimateFee()` now returns the full
+  `EstimateFeeResult` shape (`{ fee, vbytes, feeRate }`) instead of
+  `{ fee, vsize }`.
+
 ## [2.0.3] — 2026-01-28
 
 ### Changed
