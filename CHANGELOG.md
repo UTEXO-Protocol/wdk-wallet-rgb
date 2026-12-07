@@ -5,6 +5,74 @@ All notable changes to `@utexo/wdk-wallet-rgb` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-beta.0] — Unreleased
+
+Rewritten on UTEXO-Protocol/rgb-lib master through `@utexo/rgb-lib-bare` 0.4.
+Not compatible with 2.x.
+
+### Changed
+- `@tetherto/wdk-wallet` 1.0.0-beta.28 and `bare-wdk-runtime` (was `bare-node-runtime`).
+- The rgb-lib wallet is watch-only; PSBTs are signed in JavaScript from the seed after
+  checking inputs, outputs and fee (signer from 3.0.0-rc).
+- Keys derive from the seed directly (BIP-86); a 64-byte seed works as well as a phrase.
+- `sign`/`verify` use BIP-322 (simple) with the address at `m/86'/coin'/0'/0/0`.
+- `getAddress()` is async and returns what rgb-lib returns: by default the wallet reuses its
+  first vanilla address (`reuseAddress` defaults to `true`, rgb-lib's `addressReuseVanilla`), so
+  the account has one bitcoin address, also its message address, which receives the change too.
+  With `reuseAddress: false` every call returns a new address (what `rotateVanillaAddress` did).
+  The setting is fixed when the wallet is created.
+- `getBalance`/`getTokenBalance` throw on errors instead of returning 0.
+- `quoteSendTransaction`/`quoteTransfer` return the exact fee of a dry-run PSBT.
+- `createUtxos({ num, size, feeRate })` creates up to `num` UTXOs (no `upTo`).
+- `drainTo` requires `destroyAssets: true` whenever it spends UTXOs that can hold RGB assets.
+- `transfer` sets the transfer expiration rgb-lib now requires (30 minutes, within the invoice).
+- `getFeeRates()` uses the indexer instead of mempool.space.
+- `restoreAccountFromBackup({ backupFilePath, password })` restores into `dataDir`.
+- `getAccount(index)` throws `ValueError` for an index other than 0, and
+  `DisposalError` after `dispose()`; `dispose()` zeroes the manager's own copy of the seed (a caller's buffer is left intact).
+- Witness transfers check the output against the script decoded from the
+  invoice's recipient ID.
+- Only mainnet, signet and utexo have default endpoints, the ones `@utexo/rgb-sdk-rn` uses: mainnet `ssl://electrs-01.utexo.com:50002` and
+  `rpcs://rgb-proxy.utexo.com/json-rpc`, signet `ssl://stage.electrs-signet.mint.utexo.com:60602` and
+  `rpcs://sandbox.rgb-proxy.utexo.com/json-rpc`, utexo `https://dev.esplora-01.mint.utexo.com` and
+  `rpcs://dev.rgb-proxy.utexo.com/json-rpc`. testnet, testnet4 and regtest lost theirs: pass
+  `indexerUrl` and `transportEndpoint`, or the account throws `ValueError`.
+- `transfer` checks the invoice's network against rgb-lib's network of the wallet (`Signet`, `SignetCustom`, ...).
+- BTC sends and UTXO creation build dry-run PSBTs, so a refused PSBT reserves nothing.
+- A failed cleanup after a refused transfer is attached as `error.cleanupError`.
+- `burn` checks that `reason` is 32 bytes in hex, as rgb-lib requires.
+- Errors are WDK errors: `ValueError` for invalid options and invoices, `AssertionError` for
+  transactions that don't match the request, `DisposalError` after `dispose()`.
+- `transactionMaxFee` and `transferMaxFee` are checked before signing and allow a fee equal to
+  the limit, as in the other WDK modules.
+- Integer options (amounts, precision, sizes, numbers of utxos, confirmations, durations, a
+  vanilla sync lookback, EVM lock bounds) take a `number`, a `bigint` or a decimal string and must
+  be integers (`ValueError` otherwise); they reach rgb-lib as `BigInt`. `evmChains` must be an
+  object with u64 chain ids and lock bounds.
+- Values read from rgb-lib (`getAssetBalance`, `listAssets`, `listTransfers`, `listUnspents`,
+  `listTransactions`, `receiveAsset`, `decodeRgbInvoice`, issuance results) carry their integers
+  as `BigInt`, as `@utexo/rgb-lib-bare` 0.4 returns them. `batchTransferIdx` in operation results
+  and `block` in `getTransaction` stay numbers.
+
+### Added
+- `burn`, `getTransaction`, `getAssetMetadata`, `getFeeRate`, `deleteTransfers`,
+  `messageAddress`, `transactionMaxFee`, `reuseAddress` and `maxFeeSats` options.
+- Esplora indexers (`http://`, `https://`) besides electrum.
+- The `signet_custom` network (rgb-lib's `SignetCustom`: signet keys and addresses). It has no default
+  endpoints.
+- `supportedSchemas`, `allowRecklessSchemas` and `evmChains` options, passed to rgb-lib as is.
+  BFA is supported. By default a mainnet wallet supports NIA, CFA and UDA only, as rgb-lib
+  refuses IFA and BFA on mainnet unless `allowRecklessSchemas` is set.
+
+### Removed
+- `@utexo/rgb-sdk`, `@utexo/rgb-sdk-core`, `bip39`, `@scure/bip32` 1.x dependencies.
+- Granular `*Begin`/`*End` methods and `signPsbt` (no general signing surface).
+- `registerWallet`, `getTransfers`, `getTransferReceipt`, VSS backup, `estimateFeeRate`
+  (use `getFeeRate`).
+- `rotateVanillaAddress`/`rotateColoredAddress`, gone from rgb-lib: with `reuseAddress: false`,
+  `getAddress()` returns a new address on every call.
+- Node.js runtime: the module runs on Bare only (Android and iOS; macOS arm64 for development).
+
 ## [2.0.3] — 2026-01-28
 
 ### Changed

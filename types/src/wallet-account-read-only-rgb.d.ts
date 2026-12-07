@@ -1,139 +1,350 @@
+/**
+ * Returns the address an account signs messages with (BIP-86, m/86'/coin'/0'/0/0).
+ *
+ * @param {string} accountXpubVanilla - The account xpub of the vanilla keychain.
+ * @param {string} network - The bitcoin network.
+ * @returns {string} The message address.
+ */
+export function messageAddress(accountXpubVanilla: string, network: string): string;
+/**
+ * Wraps a wallet so a read-only account can use it without owning it.
+ *
+ * @package
+ * @param {RgbWallet} wallet - The wallet.
+ * @returns {Object} The configuration entry carrying the wallet.
+ */
+export function sharedWallet(wallet: RgbWallet): any;
+/**
+ * Builds the rgb-lib recipient for an invoice.
+ *
+ * @package
+ * @param {Object} invoice - The decoded invoice (rgb-lib's invoice data).
+ * @param {TransferOptions} options - The transfer's options.
+ * @returns {{ recipient: Object, witness: boolean, witnessScriptHex: string | null }} The recipient and, for a
+ *   witness invoice, the output script it must be paid to.
+ * @throws {ValueError} If the invoice's witness recipient id is invalid.
+ */
+export function recipientFor(invoice: any, options: TransferOptions): {
+    recipient: any;
+    witness: boolean;
+    witnessScriptHex: string | null;
+};
+/** @typedef {import('@tetherto/wdk-wallet').IWalletAccountReadOnly} IWalletAccountReadOnly */
+/** @typedef {import('@tetherto/wdk-wallet').TransactionReceipt} TransactionReceipt */
 /** @typedef {import('@tetherto/wdk-wallet').TransactionResult} TransactionResult */
 /** @typedef {import('@tetherto/wdk-wallet').TransferResult} TransferResult */
-/** @typedef {import('@utexo/rgb-sdk').Transaction} RgbTransactionReceipt */
-/** @typedef {import('@utexo/rgb-sdk').RgbTransfer} RgbTransferReceipt */
-/** @typedef {import('@utexo/rgb-sdk').GeneratedKeys} Keys */
+/** @typedef {import('./rgb-wallet.js').RgbNetwork} RgbNetwork */
+/** @typedef {import('./rgb-wallet.js').RgbIdentity} RgbIdentity */
+/** @typedef {import('./rgb-wallet.js').AssetSchema} AssetSchema */
+/** @typedef {import('./rgb-wallet.js').EvmChain} EvmChain */
 /**
- * @typedef {Object} WitnessData
- * @property {number | bigint} [amountSat] - The amount in satoshis.
- * @property {number} [blinding] - The blinding factor.
+ * @typedef {Object} RgbTransaction
+ * @property {string} to - The recipient's bitcoin address.
+ * @property {number | bigint | string} value - The amount to send (in satoshis).
+ * @property {number} [feeRate] - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
  */
 /**
  * @typedef {Object} TransferOptions
- * @property {string} token - The RGB asset ID to transfer.
- * @property {string} recipient - The recipient's invoice (from blindReceive).
- * @property {number | bigint} amount - The amount to transfer.
- * @property {number} [feeRate] - The fee rate in sat/vbyte (default: 1).
- * @property {number} [minConfirmations] - Minimum confirmations (default: 1).
- * @property {WitnessData} [witnessData] - The witness data.
- */
-/**
- * @typedef {Object} RgbTransaction
- * @property {string} to - The transaction's recipient.
- * @property {number | bigint} value - The amount of bitcoins to send to the recipient (in satoshis).
- * @property {number} [feeRate] - Fee rate in sat/vbyte (default: 1).
+ * @property {string} token - The id of the RGB asset to transfer.
+ * @property {string} recipient - The recipient's RGB invoice.
+ * @property {number | bigint | string} amount - The amount to transfer (in the asset's base unit).
+ * @property {number} [feeRate] - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
+ * @property {number | bigint | string} [minConfirmations] - The confirmations required before the transfer settles (default: 1).
+ * @property {number | bigint | string} [witnessAmountSat] - The bitcoin paid to a witness invoice's output (in satoshis, default: 1000).
  */
 /**
  * @typedef {Object} RgbWalletConfig
- * @property {'mainnet' | 'testnet' | 'regtest'} network - The network (required).
- * @property {Keys} [keys] - The wallet keys from @utexo/rgb-sdk.
- * @property {string} [indexerUrl] - Electrs indexer URL.
- * @property {string} [transportEndpoint] - Transport endpoint.
- * @property {number | bigint} [transferMaxFee] - The maximum fee amount for transfer operations.
- * @property {string} [dataDir] - RGB state data directory.
+ * @property {RgbNetwork} network - The network.
+ * @property {string} dataDir - A persistent, app-private directory for the wallet state. Losing it loses every RGB
+ *   allocation, so pick a path that survives app upgrades and OS cleanup (iOS `Library/Application Support/...`,
+ *   Android `filesDir/...`).
+ * @property {string} [indexerUrl] - The electrum (tcp://, ssl://) or esplora (http://, https://) url (default: the
+ *   network's default; required on networks other than mainnet, signet and utexo).
+ * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://) (default: the network's default;
+ *   required on networks other than mainnet, signet and utexo).
+ * @property {boolean} [reuseAddress] - If true (the default), the account has one bitcoin address, its first one
+ *   (m/86'/coin'/0'/0/0), which also receives the bitcoin change; if false, `getAddress()` returns a new address on
+ *   every call. Fixed when the wallet is created: opening it with another value fails.
+ * @property {AssetSchema[]} [supportedSchemas] - The asset schemas the wallet supports (default: all of them, except IFA
+ *   and BFA on mainnet unless `allowRecklessSchemas` is true).
+ * @property {boolean} [allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet, as rgb-lib does
+ *   (default: false).
+ * @property {Record<string, EvmChain>} [evmChains] - The EVM chains, by EIP-155 chain id, used to check BFA mints.
+ *   Receiving or minting a BFA asset needs the chain its bridge lives on.
+ * @property {number | bigint} [transactionMaxFee] - The maximum fee amount for send transaction operations (in satoshis).
+ * @property {number | bigint} [transferMaxFee] - The maximum fee amount for transfer operations (in satoshis).
+ * @property {number | bigint} [maxFeeSats] - The maximum fee of any transaction the account signs (in satoshis, default: 1,000,000).
  */
-export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
+/**
+ * @typedef {RgbWalletConfig & { keys: RgbIdentity }} RgbReadOnlyConfig
+ */
+export const DEFAULT_FEE_BLOCKS: 6;
+/** @implements {IWalletAccountReadOnly} */
+export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly implements IWalletAccountReadOnly {
     /**
      * Creates a new RGB read-only wallet account.
      *
-     * @param {string} address - The account's address.
-     * @param {RgbWalletConfig} config - The configuration object (network and rgbNodeEndpoint are required).
+     * @param {string | undefined} address - The account's address. If not set, `getAddress()` asks the wallet.
+     * @param {RgbReadOnlyConfig} config - The configuration object.
+     * @throws {ValueError} If the network is not supported, or the data directory or the wallet keys are missing.
      */
-    constructor(address: string, config?: RgbWalletConfig);
+    constructor(address: string | undefined, config?: RgbReadOnlyConfig);
     /**
-     * The read-only wallet account configuration.
+     * The wallet's network.
      *
      * @protected
-     * @type {RgbWalletConfig}
+     * @type {RgbNetwork}
      */
-    protected _config: RgbWalletConfig;
-    /** @private */
-    private _wallet;
+    protected _network: RgbNetwork;
     /**
-     * Quotes the costs of a transfer operation.
+     * The bitcoin network of the wallet's keys and addresses.
+     *
+     * @protected
+     * @type {string}
+     */
+    protected _bitcoinNetwork: string;
+    /**
+     * The rgb-lib wallet.
+     *
+     * @protected
+     * @type {RgbWallet | null}
+     */
+    protected _rgb: RgbWallet | null;
+    /** @private */
+    private _ownsWallet;
+    /** @private */
+    private _fixedAddress;
+    /**
+     * The rgb-lib-bare wallet.
+     *
+     * @protected
+     * @type {any}
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    protected get _wallet(): any;
+    /**
+     * Returns the wallet's online session, connecting to the indexer on first use.
+     *
+     * @protected
+     * @returns {Object} The online session.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    protected _online(): any;
+    /**
+     * The address the account signs messages with (BIP-322).
+     *
+     * @type {string}
+     */
+    get messageAddress(): string;
+    /**
+     * Returns the indexer's fee rate estimate for a confirmation within the given number of blocks.
+     *
+     * @param {number | bigint | string} [blocks] - The confirmation target (default: 6).
+     * @returns {Promise<number>} The fee rate (in sat/vB, at least 1).
+     */
+    getFeeRate(blocks?: number | bigint | string): Promise<number>;
+    /**
+     * Returns the given fee rate, or the indexer's estimate if not set.
+     *
+     * @protected
+     * @param {number} [feeRate] - The fee rate (in sat/vB).
+     * @returns {Promise<number>} The fee rate (in sat/vB).
+     * @throws {ValueError} If the fee rate is lower than 1 sat/vB.
+     */
+    protected _feeRate(feeRate?: number): Promise<number>;
+    /**
+     * Quotes the costs of a send transaction operation. No utxo is reserved.
+     *
+     * @param {RgbTransaction} tx - The transaction.
+     * @returns {Promise<Omit<TransactionResult, 'hash'>>} The transaction's quotes.
+     */
+    quoteSendTransaction(tx: RgbTransaction): Promise<Omit<TransactionResult, "hash">>;
+    /**
+     * Quotes the costs of a transfer operation. No allocation is reserved.
      *
      * @param {TransferOptions} options - The transfer's options.
      * @returns {Promise<Omit<TransferResult, 'hash'>>} The transfer's quotes.
+     * @throws {ValueError} If the options or the invoice are not valid for this wallet.
      */
     quoteTransfer(options: TransferOptions): Promise<Omit<TransferResult, "hash">>;
     /**
-     * Returns a transaction's receipt.
+     * Checks a transfer's options and invoice, and returns the parameters of rgb-lib's send.
+     *
+     * @protected
+     * @param {TransferOptions} options - The transfer's options.
+     * @returns {Promise<Object>} The send's parameters.
+     * @throws {ValueError} If the options or the invoice are not valid for this wallet.
+     */
+    protected _transferPlan(options: TransferOptions): Promise<any>;
+    /**
+     * Returns rgb-lib's record of a bitcoin transaction of the wallet.
      *
      * @param {string} hash - The transaction's hash.
-     * @returns {Promise<RgbTransactionReceipt | null>} The receipt, or null if the transaction has not been created yet.
+     * @returns {Promise<Object | null>} The transaction's record, or null if the wallet has no such transaction.
      */
-    getTransactionReceipt(hash: string): Promise<RgbTransactionReceipt | null>;
+    getTransactionReceipt(hash: string): Promise<any | null>;
     /**
-     * Returns a transfer's receipt.
+     * Lists the wallet's RGB assets, grouped by schema.
      *
-     * @param {string} hash - The transfer's hash.
-     * @returns {Promise<RgbTransferReceipt | null>} The receipt, or null if the transfer has not been created yet.
+     * @param {string[]} [schemas] - The schemas to list (default: all).
+     * @returns {Object} The assets.
      */
-    getTransferReceipt(hash: string): Promise<RgbTransferReceipt | null>;
+    listAssets(schemas?: string[]): any;
+    /**
+     * Returns the full balance of an RGB asset.
+     *
+     * @param {string} assetId - The asset's id.
+     * @returns {{ settled: number | bigint, future: number | bigint, spendable: number | bigint }} The balance.
+     */
+    getAssetBalance(assetId: string): {
+        settled: number | bigint;
+        future: number | bigint;
+        spendable: number | bigint;
+    };
+    /**
+     * Returns the metadata of an RGB asset.
+     *
+     * @param {string} assetId - The asset's id.
+     * @returns {Object} The asset's metadata (name, ticker, precision, supply, ...).
+     */
+    getAssetMetadata(assetId: string): any;
+    /**
+     * Lists the wallet's RGB transfers.
+     *
+     * @param {string} [assetId] - If set, only lists the transfers of this asset.
+     * @returns {Object[]} The transfers.
+     */
+    listTransfers(assetId?: string): any[];
+    /**
+     * Lists the wallet's bitcoin transactions.
+     *
+     * @returns {Object[]} The transactions.
+     */
+    listTransactions(): any[];
+    /**
+     * Lists the wallet's utxos with their RGB allocations.
+     *
+     * @param {boolean} [settledOnly] - If true, only lists settled allocations (default: false).
+     * @returns {Object[]} The utxos.
+     */
+    listUnspents(settledOnly?: boolean): any[];
+    /**
+     * Decodes an RGB invoice.
+     *
+     * @param {string} invoice - The invoice.
+     * @returns {Object} The invoice's data.
+     */
+    decodeRgbInvoice(invoice: string): any;
+    /**
+     * Disposes the account, freeing the native wallet unless it belongs to the account this one was created from.
+     */
+    dispose(): void;
 }
+export type IWalletAccountReadOnly = import("@tetherto/wdk-wallet").IWalletAccountReadOnly;
+export type TransactionReceipt = import("@tetherto/wdk-wallet").TransactionReceipt;
 export type TransactionResult = import("@tetherto/wdk-wallet").TransactionResult;
 export type TransferResult = import("@tetherto/wdk-wallet").TransferResult;
-export type RgbTransactionReceipt = import("@utexo/rgb-sdk").Transaction;
-export type RgbTransferReceipt = import("@utexo/rgb-sdk").RgbTransfer;
-export type Keys = import("@utexo/rgb-sdk").GeneratedKeys;
-export type WitnessData = {
-    /**
-     * - The amount in satoshis.
-     */
-    amountSat?: number | bigint;
-    /**
-     * - The blinding factor.
-     */
-    blinding?: number;
-};
-export type TransferOptions = {
-    /**
-     * - The RGB asset ID to transfer.
-     */
-    token: string;
-    /**
-     * - The recipient's invoice (from blindReceive).
-     */
-    recipient: string;
-    /**
-     * - The amount to transfer.
-     */
-    amount: number | bigint;
-    /**
-     * - The fee rate in sat/vbyte (default: 1).
-     */
-    feeRate?: number;
-    /**
-     * - Minimum confirmations (default: 1).
-     */
-    minConfirmations?: number;
-    /**
-     * - The witness data.
-     */
-    witnessData?: WitnessData;
-};
+export type RgbNetwork = import("./rgb-wallet.js").RgbNetwork;
+export type RgbIdentity = import("./rgb-wallet.js").RgbIdentity;
+export type AssetSchema = import("./rgb-wallet.js").AssetSchema;
+export type EvmChain = import("./rgb-wallet.js").EvmChain;
 export type RgbTransaction = {
     /**
-     * - The transaction's recipient.
+     * - The recipient's bitcoin address.
      */
     to: string;
     /**
-     * - The amount of bitcoins to send to the recipient (in satoshis).
+     * - The amount to send (in satoshis).
      */
-    value: number | bigint;
+    value: number | bigint | string;
     /**
-     * - Fee rate in sat/vbyte (default: 1).
+     * - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
      */
     feeRate?: number;
 };
+export type TransferOptions = {
+    /**
+     * - The id of the RGB asset to transfer.
+     */
+    token: string;
+    /**
+     * - The recipient's RGB invoice.
+     */
+    recipient: string;
+    /**
+     * - The amount to transfer (in the asset's base unit).
+     */
+    amount: number | bigint | string;
+    /**
+     * - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
+     */
+    feeRate?: number;
+    /**
+     * - The confirmations required before the transfer settles (default: 1).
+     */
+    minConfirmations?: number | bigint | string;
+    /**
+     * - The bitcoin paid to a witness invoice's output (in satoshis, default: 1000).
+     */
+    witnessAmountSat?: number | bigint | string;
+};
 export type RgbWalletConfig = {
     /**
-     * - The network (required).
+     * - The network.
      */
-    network: "mainnet" | "testnet" | "regtest";
+    network: RgbNetwork;
     /**
-     * - The wallet keys from
+     * - A persistent, app-private directory for the wallet state. Losing it loses every RGB
+     * allocation, so pick a path that survives app upgrades and OS cleanup (iOS `Library/Application Support/...`,
+     * Android `filesDir/...`).
      */
-    keys?: Keys;
+    dataDir: string;
+    /**
+     * - The electrum (tcp://, ssl://) or esplora (http://, https://) url (default: the
+     * network's default; required on networks other than mainnet, signet and utexo).
+     */
+    indexerUrl?: string;
+    /**
+     * - The RGB proxy endpoint (rpc:// or rpcs://) (default: the network's default;
+     * required on networks other than mainnet, signet and utexo).
+     */
+    transportEndpoint?: string;
+    /**
+     * - If true (the default), the account has one bitcoin address, its first one
+     * (m/86'/coin'/0'/0/0), which also receives the bitcoin change; if false, `getAddress()` returns a new address on
+     * every call. Fixed when the wallet is created: opening it with another value fails.
+     */
+    reuseAddress?: boolean;
+    /**
+     * - The asset schemas the wallet supports (default: all of them, except IFA
+     * and BFA on mainnet unless `allowRecklessSchemas` is true).
+     */
+    supportedSchemas?: AssetSchema[];
+    /**
+     * - If true, allows supporting IFA and BFA on mainnet, as rgb-lib does
+     * (default: false).
+     */
+    allowRecklessSchemas?: boolean;
+    /**
+     * - The EVM chains, by EIP-155 chain id, used to check BFA mints.
+     * Receiving or minting a BFA asset needs the chain its bridge lives on.
+     */
+    evmChains?: Record<string, EvmChain>;
+    /**
+     * - The maximum fee amount for send transaction operations (in satoshis).
+     */
+    transactionMaxFee?: number | bigint;
+    /**
+     * - The maximum fee amount for transfer operations (in satoshis).
+     */
+    transferMaxFee?: number | bigint;
+    /**
+     * - The maximum fee of any transaction the account signs (in satoshis, default: 1,000,000).
+     */
+    maxFeeSats?: number | bigint;
 };
+export type RgbReadOnlyConfig = RgbWalletConfig & {
+    keys: RgbIdentity;
+};
+import RgbWallet from './rgb-wallet.js';
 import { WalletAccountReadOnly } from '@tetherto/wdk-wallet';

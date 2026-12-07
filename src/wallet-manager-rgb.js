@@ -13,155 +13,153 @@
 // limitations under the License.
 'use strict'
 
-import WalletManager from '@tetherto/wdk-wallet'
-import { deriveKeysFromSeed } from '@utexo/rgb-sdk-core'
-import WalletAccountRgb from './wallet-account-rgb.js'
+import WalletManager, { DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
 
-const MEMPOOL_SPACE_URL = 'https://mempool.space'
+import rgblib from '@utexo/rgb-lib-bare'
+
+import WalletAccountRgb from './wallet-account-rgb.js'
+import { normalizeNetwork } from './rgb-wallet.js'
 
 /** @typedef {import('@tetherto/wdk-wallet').FeeRates} FeeRates */
 
 /** @typedef {import('./wallet-account-read-only-rgb.js').RgbWalletConfig} RgbWalletConfig */
-/** @typedef {import('./wallet-account-rgb.js').RgbRestoreConfig} RgbRestoreConfig */
+
+/**
+ * @typedef {Object} RgbRestoreOptions
+ * @property {string} backupFilePath - The path of the encrypted backup file.
+ * @property {string} password - The backup's password.
+ */
 
 export default class WalletManagerRgb extends WalletManager {
   /**
-   * Creates a new wallet manager for the RGB.
+   * Creates a new wallet manager for RGB from a BIP-39 seed.
    *
-   * @param {string | Uint8Array} seed - The wallet's BIP-39 seed phrase.
-   * @param {RgbWalletConfig} config - The configuration object (network is required).
+   * The manager keeps its own copy of the seed and erases it on {@link dispose}; a seed buffer passed by the caller is
+   * left intact.
+   *
+   * @param {string | Uint8Array} seed - A [BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki) mnemonic seed phrase, or a 64-byte BIP-39 seed.
+   * @param {RgbWalletConfig} config - The configuration object.
+   * @throws {ValueError} If the seed phrase is invalid, the network is not supported, or the data directory is missing.
    */
   constructor (seed, config = {}) {
-    super(seed, config)
-
-    if (!config.network) {
-      throw new Error('network configuration is required.')
-    }
-    if (!config.dataDir) {
-      throw new Error(
-        'dataDir is required — pass a persistent, app-private path for ' +
-        'rgb-lib\'s SQLite state (e.g. iOS Library/Application Support, ' +
-        'Android filesDir).'
-      )
-    }
-
-    /** @private */
-    this._network = config.network
-
-    /** @private @type {Object | null} */
-    this._keys = null
-  }
-
-  /**
-   * Initializes the wallet keys from the seed phrase
-   * @private
-   */
-  async _initializeKeys () {
-    if (this._keys) {
-      return this._keys
-    }
+    super(seed instanceof Uint8Array ? Uint8Array.from(seed) : seed, config)
 
     if (!this.seed) {
-      throw new Error('RGB wallet requires a BIP-39 mnemonic seed phrase')
+      throw new ValueError('RGB wallets require a seed phrase or a seed: signer-only managers are not supported.')
     }
-    // Derive keys from seed using rgb-sdk-core's key derivation
-    this._keys = await deriveKeysFromSeed(this._network, this.seed)
-    return this._keys
+
+    if (!config.dataDir) {
+      throw new ValueError('The data directory is required: pass a persistent, app-private path for the wallet state.')
+    }
+
+    /**
+     * The wallet's network.
+     *
+     * @private
+     * @type {import('./rgb-wallet.js').RgbNetwork}
+     */
+    this._network = normalizeNetwork(config.network)
   }
 
   /**
-   * Returns the account always at index 0 RGB does not support multiple BIP-44
+   * Returns the wallet account. RGB wallets have a single account (index 0).
    *
-   * @param {number} [index] - The account index (must be 0 for RGB).
+   * @param {number} [index] - The index of the account to get (must be 0).
    * @returns {Promise<WalletAccountRgb>} The account.
+   * @throws {ValueError} If the index is not 0.
+   * @throws {DisposalError} If the wallet manager has been disposed.
    */
   async getAccount (index = 0) {
+    this._guardDisposed()
+
     if (index !== 0) {
-      throw new Error('RGB wallets only support account index 0. Multiple accounts are not supported.')
-    }
-    if (!this._accounts[index]) {
-      await this._initializeKeys()
-      const { dataDir, indexerUrl, transportEndpoint } = this._config
-      const account = await WalletAccountRgb.at(
-        this.seed,
-        {
-          network: this._network,
-          keys: this._keys,
-          dataDir,
-          indexerUrl,
-          transportEndpoint
-        }
-      )
-
-      this._accounts[index] = account
+      throw new ValueError('RGB wallets only support the account at index 0.')
     }
 
-    return this._accounts[index]
+    // The account is created synchronously, so concurrent calls share one account and one rgb-lib wallet.
+    if (!this._accounts[0]) {
+      this._accounts[0] = new WalletAccountRgb(this.seed, { ...this._config, network: this._network })
+    }
+
+    return this._accounts[0]
   }
 
   /**
-   * Restores the account from a wallet backup.
-   *
-   * @param {Object} restoreConfig - Restore configuration containing backup details.
-   * @returns {Promise<WalletAccountRgb>} The restored account.
-   */
-  async restoreAccountFromBackup (restoreConfig = {}) {
-    const index = 0
-
-    await this._initializeKeys()
-
-    const config = {
-      ...this._config,
-      ...restoreConfig,
-      network: this._network,
-      keys: this._keys
-    }
-
-    const account = await WalletAccountRgb.fromBackup(this.seed, config)
-    this._accounts[index] = account
-
-    return account
-  }
-
-  /**
-   * Returns the wallet account at a specific BIP-44 derivation path.
+   * Returns the wallet account at a specific derivation path.
    *
    * @param {string} path - The derivation path.
    * @returns {Promise<never>}
+   * @throws {UnsupportedOperationError} Always — RGB wallets use fixed BIP-86 derivation paths.
    */
   async getAccountByPath (path) {
-    throw new Error('Method not supported on the RGB')
+    throw new UnsupportedOperationError('getAccountByPath(path)')
   }
 
   /**
-   * Returns the current fee rates.
+   * Restores the wallet's state from an encrypted backup into the data directory, then returns the wallet account.
+   * The data directory must not hold a wallet yet.
    *
-   * @returns {Promise<FeeRates>} The fee rates (in satoshis).
+   * @param {RgbRestoreOptions} options - The restore's options.
+   * @returns {Promise<WalletAccountRgb>} The account.
+   * @throws {ValueError} If the backup file's path or the password is missing.
+   * @throws {DisposalError} If the wallet manager has been disposed.
+   */
+  async restoreAccountFromBackup (options = {}) {
+    if (!options.backupFilePath || !options.password) {
+      throw new ValueError('The backup file\'s path and the password are required.')
+    }
+
+    this._guardDisposed()
+
+    if (this._accounts[0]) {
+      throw new Error('The account is already open: restore the backup before calling getAccount().')
+    }
+
+    rgblib.restoreBackup(options.backupFilePath, options.password, this._config.dataDir)
+
+    return this.getAccount(0)
+  }
+
+  /**
+   * Returns the current fee rates, as estimated by the wallet's indexer.
+   *
+   * @returns {Promise<FeeRates>} The fee rates (in sat/vB).
+   * @throws {DisposalError} If the wallet manager has been disposed.
    */
   async getFeeRates () {
-    const response = await fetch(`${MEMPOOL_SPACE_URL}/api/v1/fees/recommended`)
+    const account = await this.getAccount(0)
 
-    const { fastestFee, hourFee } = await response.json()
+    const [normal, fast] = await Promise.all([account.getFeeRate(6), account.getFeeRate(1)])
 
-    return {
-      normal: BigInt(hourFee),
-      fast: BigInt(fastestFee)
-    }
+    return { normal: BigInt(normal), fast: BigInt(fast) }
   }
 
   /**
-   * Overrides the parent dispose() to explicitly clean up sensitive data.
+   * Disposes the wallet manager and its account, erasing the seed and the private keys from the memory. The manager
+   * cannot be used afterwards.
    */
   dispose () {
-    if (this._keys) {
-      if (this._keys.xpriv) {
-        this._keys.xpriv = ''
-      }
-      if (this._keys.mnemonic) {
-        this._keys.mnemonic = ''
-      }
-      this._keys = null
+    if (this.disposed) return
+
+    for (const account of Object.values(this._accounts)) {
+      account.dispose()
     }
+
+    this._accounts = Object.create(null)
+
     super.dispose()
+
+    if (this._seed) {
+      this._seed.fill(0)
+
+      this._seed = undefined
+    }
+  }
+
+  /** @private */
+  _guardDisposed () {
+    if (this.disposed) {
+      throw new DisposalError('The wallet manager has been disposed.')
+    }
   }
 }

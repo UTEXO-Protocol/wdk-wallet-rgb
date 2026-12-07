@@ -12,19 +12,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 'use strict'
-/** @typedef {import('@utexo/rgb-sdk-core').Transaction} RgbTransactionReceipt */
-/** @typedef {import('@utexo/rgb-sdk-core').RgbTransfer} RgbTransferReceipt */
+
 /** @typedef {import('@tetherto/wdk-wallet').FeeRates} FeeRates */
 /** @typedef {import('@tetherto/wdk-wallet').KeyPair} KeyPair */
 /** @typedef {import('@tetherto/wdk-wallet').TransactionResult} TransactionResult */
-/** @typedef {import('@tetherto/wdk-wallet').TransferOptions} TransferOptions */
 /** @typedef {import('@tetherto/wdk-wallet').TransferResult} TransferResult */
 
 /** @typedef {import('./src/wallet-account-read-only-rgb.js').RgbTransaction} RgbTransaction */
+/** @typedef {import('./src/wallet-account-read-only-rgb.js').TransferOptions} TransferOptions */
 /** @typedef {import('./src/wallet-account-read-only-rgb.js').RgbWalletConfig} RgbWalletConfig */
+/** @typedef {import('./src/wallet-account-rgb.js').RgbTransferResult} RgbTransferResult */
+/** @typedef {import('./src/wallet-manager-rgb.js').RgbRestoreOptions} RgbRestoreOptions */
 
 export { default } from './src/wallet-manager-rgb.js'
 
 export { default as WalletAccountReadOnlyRgb } from './src/wallet-account-read-only-rgb.js'
 
 export { default as WalletAccountRgb } from './src/wallet-account-rgb.js'
+
+export { DEFAULT_INDEXER_URLS, DEFAULT_TRANSPORT_ENDPOINTS } from './src/rgb-wallet.js'

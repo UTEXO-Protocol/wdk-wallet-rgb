@@ -1,0 +1,205 @@
+/**
+ * @typedef {'Nia' | 'Cfa' | 'Uda' | 'Ifa' | 'Bfa'} AssetSchema
+ */
+/**
+ * @typedef {Object} EvmChain
+ * @property {string} rpcUrl - The url of the EVM JSON-RPC endpoint connected to the chain. The wallet trusts it to
+ *   report mint locks and reject lists faithfully: use an endpoint you control or trust.
+ * @property {number | bigint | string} minMintLockBlocks - The minimum number of blocks, after the chain's latest block, the block a
+ *   mint commits to has to be, when minting.
+ * @property {number | bigint | string} maxMintLockBlocks - The maximum number of blocks, after the chain's latest block, the block a
+ *   mint commits to can be.
+ */
+/**
+ * Returns the asset schemas a wallet supports by default: all of them, except IFA and BFA on mainnet, which rgb-lib
+ * only allows there when the wallet allows reckless schemas.
+ *
+ * @param {RgbNetwork} network - The network.
+ * @param {boolean} [allowRecklessSchemas] - If true, the wallet allows reckless schemas.
+ * @returns {AssetSchema[]} The asset schemas.
+ */
+export function defaultSchemas(network: RgbNetwork, allowRecklessSchemas?: boolean): AssetSchema[];
+/**
+ * Normalizes a network's name.
+ *
+ * @param {string} network - The network's name (case-insensitive).
+ * @returns {RgbNetwork} The network.
+ * @throws {ValueError} If the network is not supported.
+ */
+export function normalizeNetwork(network: string): RgbNetwork;
+/**
+ * Returns the bitcoin network of a network's keys and addresses ('utexo' and 'signet_custom' run on signet).
+ *
+ * @param {RgbNetwork} network - The network.
+ * @returns {'mainnet' | 'testnet' | 'testnet4' | 'signet' | 'regtest'} The bitcoin network.
+ */
+export function bitcoinNetworkOf(network: RgbNetwork): "mainnet" | "testnet" | "testnet4" | "signet" | "regtest";
+/**
+ * Returns rgb-lib's name of a network, as invoices carry it.
+ *
+ * @param {RgbNetwork} network - The network.
+ * @returns {string} The rgb-lib network ('Mainnet', 'Signet', 'SignetCustom', ...).
+ */
+export function rgbLibNetworkOf(network: RgbNetwork): string;
+/**
+ * Converts an integer option to the BigInt rgb-lib-bare takes.
+ *
+ * @param {number | bigint | string} value - The value.
+ * @param {string} name - The option's name, for the error's message.
+ * @returns {bigint} The value, as a BigInt.
+ * @throws {ValueError} If the value is not an integer.
+ */
+export function toInteger(value: number | bigint | string, name: string): bigint;
+/**
+ * Returns rgb-lib's EVM chains for the configured ones, with the lock bounds as BigInt.
+ *
+ * @param {Record<string, EvmChain>} [evmChains] - The EVM chains, by EIP-155 chain id.
+ * @returns {Record<string, { rpcUrl: string, minMintLockBlocks: bigint, maxMintLockBlocks: bigint }>} The chains.
+ * @throws {ValueError} If the chains are not an object, or a chain id, an RPC url or a lock bound is not valid.
+ */
+export function evmChainsConfig(evmChains?: Record<string, EvmChain>): Record<string, {
+    rpcUrl: string;
+    minMintLockBlocks: bigint;
+    maxMintLockBlocks: bigint;
+}>;
+/**
+ * Returns rgb-lib's indexer configuration for a url: electrum for tcp:// and ssl://, esplora for http:// and https://.
+ *
+ * @param {string} url - The indexer's url.
+ * @returns {{ Electrum: { url: string } } | { Esplora: { url: string } }} The indexer configuration.
+ * @throws {ValueError} If the url's scheme is not supported.
+ */
+export function indexerConfig(url: string): {
+    Electrum: {
+        url: string;
+    };
+} | {
+    Esplora: {
+        url: string;
+    };
+};
+/** The default RGB proxy used to exchange consignments, per network. */
+export const DEFAULT_TRANSPORT_ENDPOINTS: Readonly<{
+    mainnet: "rpcs://rgb-proxy.utexo.com/json-rpc";
+    signet: "rpcs://sandbox.rgb-proxy.utexo.com/json-rpc";
+    utexo: "rpcs://dev.rgb-proxy.utexo.com/json-rpc";
+}>;
+/** The default bitcoin indexer (electrum or esplora), per network. */
+export const DEFAULT_INDEXER_URLS: Readonly<{
+    mainnet: "ssl://electrs-01.utexo.com:50002";
+    signet: "ssl://stage.electrs-signet.mint.utexo.com:60602";
+    utexo: "https://dev.esplora-01.mint.utexo.com";
+}>;
+/** The asset schemas rgb-lib supports. */
+export const ASSET_SCHEMAS: readonly string[];
+/**
+ * @typedef {Object} RgbIdentity
+ * @property {string} accountXpubVanilla - The BIP-86 account xpub of the vanilla (BTC) keychain.
+ * @property {string} accountXpubColored - The BIP-86 account xpub of the colored (RGB) keychain.
+ * @property {string} masterFingerprint - The master key fingerprint (hex).
+ */
+/**
+ * A watch-only rgb-lib wallet and its online session. The wallet never holds private keys: the psbts it builds are
+ * signed by the account's signer.
+ */
+export default class RgbWallet {
+    /**
+     * Opens the rgb-lib wallet in the data directory, creating it if needed.
+     *
+     * @param {Object} options - The options.
+     * @param {RgbNetwork} options.network - The network.
+     * @param {string} options.dataDir - A persistent, app-private directory for the wallet state.
+     * @param {RgbIdentity} options.keys - The wallet's public keys.
+     * @param {string} [options.indexerUrl] - The indexer's url (default: the network's default; required on networks
+     *   other than mainnet, signet and utexo).
+     * @param {string} [options.transportEndpoint] - The RGB proxy (default: the network's default; required on networks
+     *   other than mainnet, signet and utexo).
+     * @param {number | bigint | string} [options.maxAllocationsPerUtxo] - The maximum number of allocations per utxo (default: 1).
+     * @param {AssetSchema[]} [options.supportedSchemas] - The asset schemas the wallet supports (default: all of them,
+     *   except IFA and BFA on mainnet unless `allowRecklessSchemas` is true).
+     * @param {boolean} [options.allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet (default: false).
+     * @param {Record<string, EvmChain>} [options.evmChains] - The EVM chains, by EIP-155 chain id, BFA mints are checked
+     *   on (default: none).
+     * @param {boolean} [options.reuseAddress] - If true (the default), the wallet reuses its first vanilla address for
+     *   every receive address and bitcoin change, as rgb-lib's `addressReuseVanilla` does; if false, every address is
+     *   new. Fixed when the wallet is created: opening it with another value fails.
+     * @param {boolean} [options.skipConsistencyCheck] - If true, skips rgb-lib's consistency check when going online.
+     * @throws {ValueError} If the network is not supported, the data directory or the keys are missing, or the network
+     *   has no default endpoints and they are not given.
+     */
+    constructor(options: {
+        network: RgbNetwork;
+        dataDir: string;
+        keys: RgbIdentity;
+        indexerUrl?: string;
+        transportEndpoint?: string;
+        maxAllocationsPerUtxo?: number | bigint | string;
+        supportedSchemas?: AssetSchema[];
+        allowRecklessSchemas?: boolean;
+        evmChains?: Record<string, EvmChain>;
+        reuseAddress?: boolean;
+        skipConsistencyCheck?: boolean;
+    });
+    network: RgbNetwork;
+    /** @type {string} */
+    indexerUrl: string;
+    /** @type {string} */
+    transportEndpoint: string;
+    _skipConsistencyCheck: boolean;
+    _evmChains: Record<string, {
+        rpcUrl: string;
+        minMintLockBlocks: bigint;
+        maxMintLockBlocks: bigint;
+    }>;
+    /**
+     * The rgb-lib-bare wallet, or null once disposed.
+     *
+     * @type {any}
+     */
+    wallet: any;
+    /** @private */
+    private _online;
+    /**
+     * Returns the online session, connecting to the indexer on first use.
+     *
+     * @returns {Object} The online session.
+     */
+    online(): any;
+    /**
+     * Frees the rgb-lib wallet.
+     */
+    dispose(): void;
+}
+export type AssetSchema = "Nia" | "Cfa" | "Uda" | "Ifa" | "Bfa";
+export type EvmChain = {
+    /**
+     * - The url of the EVM JSON-RPC endpoint connected to the chain. The wallet trusts it to
+     * report mint locks and reject lists faithfully: use an endpoint you control or trust.
+     */
+    rpcUrl: string;
+    /**
+     * - The minimum number of blocks, after the chain's latest block, the block a
+     * mint commits to has to be, when minting.
+     */
+    minMintLockBlocks: number | bigint | string;
+    /**
+     * - The maximum number of blocks, after the chain's latest block, the block a
+     * mint commits to can be.
+     */
+    maxMintLockBlocks: number | bigint | string;
+};
+export type RgbNetwork = "mainnet" | "testnet" | "testnet4" | "signet" | "regtest" | "utexo" | "signet_custom";
+export type RgbIdentity = {
+    /**
+     * - The BIP-86 account xpub of the vanilla (BTC) keychain.
+     */
+    accountXpubVanilla: string;
+    /**
+     * - The BIP-86 account xpub of the colored (RGB) keychain.
+     */
+    accountXpubColored: string;
+    /**
+     * - The master key fingerprint (hex).
+     */
+    masterFingerprint: string;
+};

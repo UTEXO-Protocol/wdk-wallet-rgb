@@ -1,12 +1,13 @@
 export { default } from "./src/wallet-manager-rgb.js";
 export { default as WalletAccountReadOnlyRgb } from "./src/wallet-account-read-only-rgb.js";
 export { default as WalletAccountRgb } from "./src/wallet-account-rgb.js";
-export type RgbTransactionReceipt = import("@utexo/rgb-sdk").Transaction;
-export type RgbTransferReceipt = import("@utexo/rgb-sdk").RgbTransfer;
 export type FeeRates = import("@tetherto/wdk-wallet").FeeRates;
 export type KeyPair = import("@tetherto/wdk-wallet").KeyPair;
 export type TransactionResult = import("@tetherto/wdk-wallet").TransactionResult;
-export type TransferOptions = import("@tetherto/wdk-wallet").TransferOptions;
 export type TransferResult = import("@tetherto/wdk-wallet").TransferResult;
 export type RgbTransaction = import("./src/wallet-account-read-only-rgb.js").RgbTransaction;
+export type TransferOptions = import("./src/wallet-account-read-only-rgb.js").TransferOptions;
 export type RgbWalletConfig = import("./src/wallet-account-read-only-rgb.js").RgbWalletConfig;
+export type RgbTransferResult = import("./src/wallet-account-rgb.js").RgbTransferResult;
+export type RgbRestoreOptions = import("./src/wallet-manager-rgb.js").RgbRestoreOptions;
+export { DEFAULT_INDEXER_URLS, DEFAULT_TRANSPORT_ENDPOINTS } from "./src/rgb-wallet.js";

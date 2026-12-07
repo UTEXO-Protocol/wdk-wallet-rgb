@@ -1,118 +1,16 @@
 # @utexo/wdk-wallet-rgb
 
+[![npm version](https://img.shields.io/npm/v/%40utexo%2Fwdk-wallet-rgb?style=flat-square)](https://www.npmjs.com/package/@utexo/wdk-wallet-rgb)
+[![npm downloads](https://img.shields.io/npm/dw/%40utexo%2Fwdk-wallet-rgb?style=flat-square)](https://www.npmjs.com/package/@utexo/wdk-wallet-rgb)
+[![license](https://img.shields.io/npm/l/%40utexo%2Fwdk-wallet-rgb?style=flat-square)](https://github.com/UTEXO-Protocol/wdk-wallet-rgb/blob/main/LICENSE)
+
 [![Built with WDK](./assets/built-with-wdk.png)](https://github.com/tetherto/wdk)
 
-> **Beta notice:** This package is currently in beta. Please test thoroughly in development environments before using in production.
+**Note**: This package is currently in beta. Please test thoroughly in development environments before using in production.
 
-`@utexo/wdk-wallet-rgb` bridges the Wallet Development Kit (WDK) interfaces with the RGB ecosystem by wrapping the `@utexo/rgb-lib-bare` native addon and `@utexo/rgb-sdk` Taproot signer inside the familiar WDK abstractions. It handles key derivation, account lifecycle, UTXO orchestration, asset issuance, transfers, and wallet backup flows while keeping WDK ergonomics.
+An RGB wallet module for WDK (Wallet Development Kit). It derives the RGB account (BIP-86 Taproot) of a BIP-39 seed and supports bitcoin and RGB asset balances, sending bitcoin, transferring, issuing, inflating and burning RGB assets, receive invoices, message signing, and encrypted backups.
 
----
-
-## At a Glance
-
-With this package you can:
-
-- derive RGB wallet keys from BIP-39 seed phrases and expose them through the WDK manager interface
-- create the single supported RGB account (Taproot / BIP-86) and convert it into a read-only view
-- manage RGB state and orchestrate UTXO allocation
-- issue NIA, CFA, UDA, and IFA assets; inflate IFA supply; drain wallets
-- list asset balances, create blind or witness receive invoices, and complete transfers
-- perform the `sendBegin → signPsbt → sendEnd` pipeline or fall back to the single-call `transfer`
-- send native BTC (with or without the begin/end granular flow)
-- create encrypted backups and restore accounts from backup material
-
----
-
-## Configuration
-
-### Parameters
-
-When initializing `WalletManagerRgb` or creating accounts, provide the following configuration:
-
-| Field | Required | Type | Description |
-| --- | --- | --- | --- |
-| `network` | yes | `'mainnet' \| 'testnet' \| 'testnet4' \| 'signet' \| 'utexo' \| 'regtest'` | Target network. `utexo` is a UTEXO-branded signet; rgb-lib treats it as Signet internally but the endpoints default to UTEXO-managed infrastructure (see Network selection below). |
-| `dataDir` | yes | `string` | Persistent, app-private path where rgb-lib stores its SQLite state (UTXO allocations, asset metadata, in-flight transfers). Losing this directory invalidates every RGB asset balance even though seed-derived BTC addresses still work, so the caller must pick a durable location — on iOS that is `Library/Application Support/` or `Documents/`, on Android that is the app's `filesDir`, and in Node/CLI contexts any stable path the host controls. The constructor throws if this field is missing. |
-| `indexerUrl` | no | `string` | Electrs indexer URL. Defaults to the per-network entry in `@utexo/rgb-sdk-core`'s `DEFAULT_INDEXER_URLS`. |
-| `transportEndpoint` | no | `string` | RGB transport endpoint. Defaults to the per-network entry in `@utexo/rgb-sdk-core`'s `DEFAULT_TRANSPORT_ENDPOINTS`. |
-| `transferMaxFee` | no | `number \| bigint` | Maximum fee amount for transfer operations. |
-
-### Network selection
-
-Networks map to endpoints through `@utexo/rgb-sdk-core`. When a caller specifies `network: 'utexo'`, the binding automatically resolves:
-
-- `DEFAULT_TRANSPORT_ENDPOINTS.utexo` → `rpcs://rgb-proxy-utexo.utexo.com/json-rpc`
-- `DEFAULT_INDEXER_URLS.utexo` → `https://esplora-api.utexo.com`
-- rgb-lib `BitcoinNetwork` → `Signet`
-
-Passing `network: 'signet'` instead resolves to iriswallet's public signet endpoints, still using rgb-lib's Signet backend. Any of the defaults can be overridden by passing `indexerUrl` / `transportEndpoint` explicitly. `utexo` is the recommended choice for production deployments backed by UTEXO-managed infrastructure.
-
----
-
-## API
-
-### `WalletManagerRgb`
-
-| Method | Description |
-| --- | --- |
-| `constructor(seed, config)` | Initialises the manager for `seed` with RGB network configuration. Throws if `network` or `dataDir` is missing. |
-| `getAccount()` | Returns (and caches) the RGB account at index `0`, deriving keys from the seed. |
-| `restoreAccountFromBackup(restoreConfig)` | Builds a manager-backed account directly from encrypted backup payloads. |
-| `getFeeRates()` | Returns Bitcoin fee hints sourced from mempool.space. |
-| `dispose()` | Clears cached accounts and key material from memory. |
-
-### `WalletAccountRgb`
-
-Standard WDK contract methods (inherited from `WalletAccount`):
-
-| Method | Description |
-| --- | --- |
-| `getAddress()` | Returns the Taproot deposit address (synchronous). |
-| `sign(message)` / `verify(message, signature)` | BIP-322 message sign/verify via rgb-sdk-core. |
-| `sendTransaction({ to, value })` | One-shot native BTC send. |
-| `quoteSendTransaction({ to, value })` | Pre-flight fee estimate for a BTC send. |
-| `transfer({ token, recipient, amount, feeRate?, minConfirmations?, witnessData? })` | Combined RGB send: `sendBegin → signPsbt → sendEnd`. |
-| `quoteTransfer({ token, recipient, amount })` | Pre-flight fee estimate for a transfer. |
-| `dispose()` | Wipes derived key material from memory. |
-| `toReadOnlyAccount()` | Produces a `WalletAccountReadOnlyRgb` sharing the same configuration. |
-
-RGB-specific methods:
-
-| Method | Description |
-| --- | --- |
-| `issueAssetNia({ ticker, name, precision, amounts })` | Issues a Non-Inflatable Asset. |
-| `issueAssetCfa({ name, precision, amounts, details?, filePath? })` | Issues a Collectible Fungible Asset. |
-| `issueAssetUda({ ticker, name, precision, details?, mediaFilePath?, attachmentsFilePaths? })` | Issues a Unique Digital Asset (NFT). |
-| `issueAssetIfa({ ticker, name, precision, amounts, inflationAmounts, rejectListUrlOpt? })` | Issues an Inflatable Fungible Asset. |
-| `inflate({ assetId, amounts, feeRate?, minConfirmations? })` | Mints additional supply of an IFA. |
-| `drainTo({ address, destroyAssets?, feeRate? })` | Sends all sats to `address`, optionally burning RGB allocations. |
-| `receiveAsset({ witness, assetId?, amount?, transportEndpoints? })` | Creates a blind receive (`witness: false`) or witness receive (`witness: true`) invoice. |
-| `sendBegin(options)` / `sendEnd({ signedPsbt })` | Granular RGB send flow for external signers. |
-| `sendBtcBegin(options)` / `sendBtcEnd({ signedPsbt })` | Granular BTC send flow. |
-| `createUtxos({ upTo, num, size, feeRate })` | Combined UTXO creation. |
-| `createUtxosBegin(options)` / `createUtxosEnd({ signedPsbt })` | Granular UTXO creation flow. |
-| `signPsbt(psbt)` | Signs a PSBT via the embedded `BareSigner`. |
-| `getAssetBalance(assetId)` | Returns the full `{ settled, future, spendable }` balance breakdown. |
-| `listAssets()` / `listUnspents()` / `listTransactions()` | Inventory views. |
-| `getTransfers({ assetId?, limit?, skip? })` / `listTransfers(assetId)` | RGB transfer history. |
-| `failTransfers(transferId)` | Marks an in-flight transfer as failed. |
-| `refreshWallet()` / `syncWallet()` | Pull new state from the indexer; re-sync from chain. |
-| `registerWallet()` | Reports the deposit address plus current BTC balance. |
-| `createBackup({ password, backupPath })` / `restoreFromBackup({ backupFilePath, password, dataDir })` | Encrypted backup and restore. |
-| `backupInfo()` | Metadata about the last backup. |
-| `decodeRGBInvoice({ invoice })` | Parse an RGB invoice URI into its structured fields. |
-| `estimateFeeRate(blocks)` | Target fee rate for inclusion within `blocks` confirmations. |
-
-### `WalletAccountReadOnlyRgb`
-
-| Method | Description |
-| --- | --- |
-| `getBalance()` / `getTokenBalance(assetId)` | View-only BTC and RGB balances. |
-| `verify(message, signature)` | BIP-322 signature verification (no private key required). |
-| `quoteSendTransaction(tx)` / `quoteTransfer(options)` | Fee estimates for display. |
-| `getTransactionReceipt(hash)` / `getTransferReceipt(hash)` | Placeholder implementations returning `null`; use the full account for receipts. |
-
----
+The module wraps [`@utexo/rgb-lib-bare`](https://github.com/UTEXO-Protocol/rgb-lib-bare). The rgb-lib wallet is watch-only: it holds the account xpubs and builds the transactions, and the account signs them in JavaScript after checking each PSBT against what the operation should do.
 
 ## Installation
 
@@ -120,199 +18,184 @@ RGB-specific methods:
 npm install @utexo/wdk-wallet-rgb
 ```
 
-The wallet stores its state locally under `dataDir`. You need access to:
-
-- a Bitcoin indexer (Electrs or Esplora) reachable from the runtime
-- an RGB transport endpoint (proxy) for asset transfers
-
-Both default to UTEXO-managed infrastructure when `network: 'utexo'` is selected.
-
----
-
 ## Quick Start
+
+> **Security:** The seed phrase below is public test data. Never use it to hold funds. Generate and protect a unique BIP-39 seed phrase before using a wallet in production.
 
 ```javascript
 import WalletManagerRgb from '@utexo/wdk-wallet-rgb'
 
-const seedPhrase = 'poem twice question inch happy capital grain quality laptop dry chaos what'
+const seedPhrase = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 
-// `network` and `dataDir` are required; indexer and transport endpoints
-// default to the UTEXO-managed endpoints for the chosen network.
-const manager = new WalletManagerRgb(seedPhrase, {
-  network: 'utexo',
-  dataDir: './wallet-data'
-})
-
-const account = await manager.getAccount()
-
-const address = account.getAddress()
-console.log('Deposit address:', address)
-
-// Register wallet and fetch the current BTC balance.
-const { address: regAddress, btcBalance } = account.registerWallet()
-console.log('Registered address:', regAddress)
-console.log('BTC Balance:', btcBalance)
-
-// List RGB assets.
-console.log(account.listAssets())
-
-// Clean up.
-account.dispose()
-manager.dispose()
-```
-
----
-
-## Core Workflows
-
-### Initialise from Seed
-
-```javascript
-const manager = new WalletManagerRgb(mnemonic, {
+const wallet = new WalletManagerRgb(seedPhrase, {
   network: 'regtest',
+  dataDir: '/path/to/app/data/rgb',
   indexerUrl: 'tcp://localhost:50001',
-  transportEndpoint: 'rpc://localhost:3000/json-rpc',
-  dataDir: './wallet-data'
+  transportEndpoint: 'rpc://localhost:3000/json-rpc'
 })
-const account = await manager.getAccount() // always index 0
+
+const account = await wallet.getAccount(0)
+
+const address = await account.getAddress()
+console.log('Address:', address)
+
+const balance = await account.getBalance()
+console.log('Balance:', balance)
+
+wallet.dispose()
 ```
 
-### Manage UTXOs
+Call `dispose()` to erase the manager's seed copy and private keys and free the rgb-lib wallet. The caller's seed buffer is left intact. Never log or expose the seed phrase or `account.keyPair.privateKey`.
+
+The wallet state (UTXO allocations, assets, transfers) lives in `dataDir`. Losing it loses every RGB balance, even though the bitcoin addresses still derive from the seed: use a persistent, app-private path and back it up with `createBackup`.
+
+### Create UTXOs and Issue an Asset
 
 ```javascript
-// Combined flow
-const created = await account.createUtxos({ upTo: true, num: 5, size: 2000, feeRate: 2 })
-console.log(`Created ${created} UTXOs`)
+await account.createUtxos({ num: 5, size: 1000, feeRate: 2 })
 
-// Granular flow for external signers
-const psbt = account.createUtxosBegin({ upTo: true, num: 5, feeRate: 2 })
-const signed = await account.signPsbt(psbt)
-const count = account.createUtxosEnd({ signedPsbt: signed })
-```
-
-### Issue an Asset
-
-```javascript
-// NIA
-const nia = account.issueAssetNia({
-  ticker: 'DEMO',
-  name: 'Demo Asset',
-  precision: 0,
-  amounts: [100, 50]
-})
-
-// CFA
-const cfa = account.issueAssetCfa({
-  name: 'Collectible Edition',
-  precision: 0,
-  amounts: [1000]
-})
-
-// UDA (NFT)
-const uda = account.issueAssetUda({
-  ticker: 'TNFT',
-  name: 'Test NFT',
-  precision: 0
-})
-
-// IFA (inflatable)
-const ifa = account.issueAssetIfa({
-  ticker: 'TIFA',
-  name: 'Inflatable',
-  precision: 0,
-  amounts: [1000],
-  inflationAmounts: [500]
-})
-
-// Later: mint more supply of the IFA.
-await account.inflate({ assetId: ifa.assetId, amounts: [100], feeRate: 2 })
+const asset = account.issueAssetNia({ ticker: 'DEMO', name: 'Demo Asset', precision: 0, amounts: [1000] })
 ```
 
 ### Receive and Transfer
 
 ```javascript
-const invoice = account.receiveAsset({
-  witness: false,
-  assetId: nia.assetId,
-  amount: 10
-})
+// Receiver: omit assetId if the receiver does not know the asset yet
+const { invoice } = await receiver.receiveAsset({ amount: 10 })
 
-const sendResult = await account.transfer({
-  recipient: invoice.invoice,
-  token: nia.assetId,
-  amount: 10,
-  feeRate: 2,
-  minConfirmations: 1
-})
+// Sender
+const { fee } = await sender.quoteTransfer({ token: asset.assetId, recipient: invoice, amount: 10 })
+const { hash } = await sender.transfer({ token: asset.assetId, recipient: invoice, amount: 10, feeRate: 2 })
 
-console.log('Transfer hash:', sendResult.hash)
+// Both sides, until the transfer settles
+await receiver.refresh()
+await sender.refresh()
 ```
 
-Pass `witness: true` to generate a witness-style invoice; the bundled `examples/rgb-wallet-flow.mjs` covers both flows end-to-end.
+For a witness invoice (`receiveAsset({ witness: true })`), the sender also pays `witnessAmountSat` (default: 1000 sats) to the receiver's new output.
 
 ### Backup and Restore
 
 ```javascript
-const password = 'strong-password'
-const backupPath = './backup.rgb'
+account.createBackup({ backupPath: '/path/to/backup.rgb', password })
 
-// Create backup.
-const backup = account.createBackup({ password, backupPath })
-console.log('Backup created:', backup.message)
-
-// Restore into a fresh dataDir.
-const restoredManager = new WalletManagerRgb(mnemonic, {
+const restoredWallet = new WalletManagerRgb(seedPhrase, {
   network: 'regtest',
-  dataDir: './restored-wallet'
+  dataDir: '/path/to/restored',
+  indexerUrl: 'tcp://localhost:50001',
+  transportEndpoint: 'rpc://localhost:3000/json-rpc'
 })
-const restored = await restoredManager.restoreAccountFromBackup({
-  backupFilePath: backupPath,
-  password,
-  dataDir: './restored-wallet'
-})
-console.log('Restored address:', restored.getAddress())
+const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath: '/path/to/backup.rgb', password })
 ```
 
----
+## Compatibility
 
-## Security Notes
+- **Networks**: Bitcoin mainnet, testnet, testnet4, signet, regtest, UTEXO (signet with UTEXO endpoints), and a custom signet (`signet_custom`)
+- **Address Types**: BIP-86 P2TR (Taproot)
+- **Indexers**: Electrum (`tcp://`, `ssl://`) and Esplora (`http://`, `https://`)
+- **Runtimes**: [Bare](https://github.com/holepunchto/bare) on Android and iOS, the platforms `@utexo/rgb-lib-bare` ships for (macOS arm64 too, for development and tests). Node.js is not supported: the native addon only loads in Bare.
 
-- **Mnemonic hygiene:** store mnemonics offline; do not embed them in source control.
-- **Local storage:** wallet data is stored locally in `dataDir`. Ensure app-private file permissions and a backup strategy that covers this directory.
-- **Invoice handling:** invoices are single-use; consume them exactly once to avoid race conditions.
-- **Backups:** backup files are encrypted but still sensitive. Store them alongside the password in a secure vault.
-- **Memory management:** call `dispose()` on accounts and managers when finished to zero private key material.
+> **Production endpoints:** The default indexers and RGB proxies are provided for convenience. Configure services you operate or trust for production.
 
----
+> **IFA and BFA on mainnet:** rgb-lib refuses these schemas on mainnet unless the wallet sets `allowRecklessSchemas`. By default, a mainnet wallet supports NIA, CFA and UDA only; passing `supportedSchemas` with IFA or BFA on mainnet without `allowRecklessSchemas` throws rgb-lib's `CannotUseSchemaOnMainnet` error.
+
+> **BFA:** A BFA asset is minted against a lock on an EVM bridge contract. Receiving one needs the bridge's chain in `evmChains`, and its RPC endpoint is trusted to report the locks faithfully: use an endpoint you control or trust.
+
+## Configuration
+
+| Option | Required | Type | Description |
+| --- | --- | --- | --- |
+| `network` | yes | `'mainnet' \| 'testnet' \| 'testnet4' \| 'signet' \| 'utexo' \| 'signet_custom' \| 'regtest'` | The network. `utexo` runs on signet with UTEXO endpoints. `signet_custom` is rgb-lib's `SignetCustom`: signet keys and addresses on a custom signet. |
+| `dataDir` | yes | `string` | A persistent, app-private directory for the wallet state (iOS `Library/Application Support/`, Android `filesDir`). |
+| `indexerUrl` | no | `string` | The Electrum or Esplora url. Defaults to the network's default (`DEFAULT_INDEXER_URLS`). Required on networks without one. |
+| `transportEndpoint` | no | `string` | The RGB proxy (`rpc://` or `rpcs://`). Defaults to the network's default (`DEFAULT_TRANSPORT_ENDPOINTS`). Required on networks without one. |
+| `reuseAddress` | no | `boolean` | If true, the account has one bitcoin address, its first one (`m/86'/coin'/0'/0/0`, also its message address), which receives the bitcoin change as well, like other WDK wallets. If false, `getAddress()` returns a new address on every call. rgb-lib's `addressReuseVanilla`; fixed when the wallet is created, opening it with another value fails. Default: `true`. |
+| `supportedSchemas` | no | `Array<'Nia' \| 'Cfa' \| 'Uda' \| 'Ifa' \| 'Bfa'>` | The asset schemas the wallet supports. Default: all of them, except IFA and BFA on mainnet. |
+| `allowRecklessSchemas` | no | `boolean` | If true, allows IFA and BFA on mainnet, as rgb-lib's option of the same name does. Default: `false`. |
+| `evmChains` | no | `Record<string, { rpcUrl, minMintLockBlocks, maxMintLockBlocks }>` | The EVM chains, by EIP-155 chain id, used to check BFA mints. Receiving a BFA asset needs the chain its bridge lives on. |
+| `transactionMaxFee` | no | `number \| bigint` | The maximum fee of `sendTransaction` (in satoshis). A higher fee throws `MaximumFeeExceededError` before signing. |
+| `transferMaxFee` | no | `number \| bigint` | The maximum fee of `transfer` (in satoshis). A higher fee throws `MaximumFeeExceededError` before signing. |
+| `maxFeeSats` | no | `number \| bigint` | The maximum fee of any transaction the account signs (in satoshis). Default: `1000000`. |
+
+| Network | Default indexer | Default RGB proxy |
+| --- | --- | --- |
+| `mainnet` | `ssl://electrs-01.utexo.com:50002` | `rpcs://rgb-proxy.utexo.com/json-rpc` |
+| `utexo` | `https://dev.esplora-01.mint.utexo.com` | `rpcs://dev.rgb-proxy.utexo.com/json-rpc` |
+| `signet` | `ssl://stage.electrs-signet.mint.utexo.com:60602` | `rpcs://sandbox.rgb-proxy.utexo.com/json-rpc` |
+
+Only these networks have default endpoints. On `testnet`, `testnet4`, `regtest` and `signet_custom`, pass `indexerUrl` and `transportEndpoint`: without them `getAccount()` throws `ValueError`.
+
+Wallets and backups created with the previous default (`false`) must be opened with `reuseAddress: false`; otherwise rgb-lib returns `WalletSettingMismatch`.
+
+## API Reference
+
+### `WalletManagerRgb`
+
+| Method | Description |
+| --- | --- |
+| `constructor(seed, config)` | Creates the manager from a BIP-39 seed phrase or a 64-byte seed. Throws `ValueError` if the network is not supported or `dataDir` is missing. |
+| `getAccount(index?)` | Returns the account. RGB wallets have a single account: any index other than 0 throws `ValueError`. |
+| `restoreAccountFromBackup({ backupFilePath, password })` | Restores a backup into `dataDir`, then returns the account. |
+| `getFeeRates()` | Returns `{ normal, fast }` (in sat/vB), estimated by the indexer for 6 and 1 blocks. |
+| `dispose()` | Disposes the account and erases the manager's copy of the seed. A seed buffer passed by the caller is left intact. |
+
+### `WalletAccountRgb`
+
+| Method | Description |
+| --- | --- |
+| `getAddress()` | Returns the bitcoin receive address, as rgb-lib does: always the account's first address with `reuseAddress` (the default), a new address on every call without it. |
+| `sign(message)` / `verify(message, signature)` | Signs and verifies messages (BIP-322, simple) with the address at `m/86'/coin'/0'/0/0` (`messageAddress`). |
+| `getBalance()` / `getTokenBalance(assetId)` | Returns the settled bitcoin balance (in satoshis) and asset balance, as `bigint`. |
+| `quoteSendTransaction({ to, value, feeRate? })` | Quotes the fee of a bitcoin send. No UTXO is reserved. |
+| `sendTransaction({ to, value, feeRate? })` | Sends bitcoin. |
+| `quoteTransfer(options)` | Quotes the fee of a transfer. No allocation is reserved. |
+| `transfer({ token, recipient, amount, feeRate?, minConfirmations?, witnessAmountSat? })` | Transfers an RGB asset to an invoice and returns `{ hash, fee, batchTransferIdx }`. The transfer expires after 30 minutes, or 11 minutes before the invoice does if sooner. |
+| `getTransaction(hash)` / `getTransactionReceipt(hash)` | Returns the receipt / rgb-lib's record of a wallet transaction. |
+| `toReadOnlyAccount()` | Returns a read-only account over the same wallet. |
+| `signTransaction(tx)` | Not supported: the account only signs the transactions it builds. |
+| `dispose()` | Erases the private keys and frees the rgb-lib wallet. |
+| `createUtxos({ num?, size?, feeRate? })` | Creates up to `num` (default: 5) UTXOs of `size` sats (default: 1000) that can hold RGB allocations. |
+| `receiveAsset({ assetId?, amount?, witness?, durationSeconds?, minConfirmations?, transportEndpoints? })` | Creates a blind (default) or witness invoice. |
+| `issueAssetNia` / `issueAssetCfa` / `issueAssetUda` / `issueAssetIfa` | Issues an asset. No transaction is needed. |
+| `inflate({ assetId, amounts, feeRate?, minConfirmations? })` | Inflates an IFA asset. |
+| `burn({ assetId, amount, reason?, feeRate?, minConfirmations? })` | Burns an amount of an IFA or BFA asset. `reason` is 32 bytes, in hex. |
+| `drainTo({ address, destroyAssets?, feeRate? })` | Sends all the bitcoin to an address. rgb-lib drains every UTXO: if it spends UTXOs that can hold RGB allocations, `destroyAssets: true` is required. The wallet is not usable afterwards. |
+| `refresh(assetId?)` | Advances the pending transfers. |
+| `sync(options)` | Syncs the wallet with the indexer (rgb-lib's sync options). |
+| `failTransfers({ batchTransferIdx?, noAssetOnly? })` / `deleteTransfers(...)` | Fails or deletes pending transfers. |
+| `listAssets()` / `getAssetBalance(assetId)` / `getAssetMetadata(assetId)` | Returns the assets, an asset's full balance, and its metadata. |
+| `listTransfers(assetId?)` / `listTransactions()` / `listUnspents()` | Returns the transfers, the bitcoin transactions, and the UTXOs. |
+| `decodeRgbInvoice(invoice)` | Decodes an RGB invoice. |
+| `getFeeRate(blocks?)` | Returns the indexer's fee rate estimate (in sat/vB). |
+| `createBackup({ backupPath, password })` / `backupInfo()` | Writes an encrypted backup / returns whether a new backup is needed. |
+
+Integer options (amounts, precision, sizes, confirmations, durations) take a `number`, a `bigint` or a decimal string, and must be integers. Values returned as read from rgb-lib (balances, assets, transfers, UTXOs, transactions, invoices) carry their integers as `bigint`.
+
+### `WalletAccountReadOnlyRgb`
+
+Offers the read methods of `WalletAccountRgb` (balances, quotes, transactions, assets, transfers, `verify`). It is built from the account xpubs and holds no private key.
+
+### Errors
+
+The module throws the WDK errors from `@tetherto/wdk-wallet`: `ValueError` for invalid options or invoices, `MaximumFeeExceededError` when a fee exceeds a configured limit, `AssertionError` when a transaction built by rgb-lib does not do what was requested, `DisposalError` after `dispose()`, `NoSuchElementError` and `UnsupportedOperationError`. If cleaning up a refused transfer fails as well, that error is attached to the thrown one as `cleanupError`.
+
+## Security
+
+- **Checked signing:** The account refuses to sign a PSBT whose inputs, outputs or fee differ from the operation it started. A witness invoice's output script is decoded from the invoice's recipient id (with its checksum), and the PSBT must pay exactly `witnessAmountSat` to it.
+- **No stale reservations:** Bitcoin sends, UTXO creation and drains are built as dry runs, so a refused PSBT leaves no reserved inputs.
+- **Local storage:** The wallet state is stored in `dataDir`. Ensure app-private file permissions and a backup strategy that covers this directory.
+- **Backups:** Backup files are encrypted but still sensitive. Store them and their password securely.
+- **Invoices:** Invoices are single-use; pay each one exactly once.
 
 ## Development
 
 ```bash
-# Install dependencies
 npm install
-
-# Emit type definitions
 npm run build:types
-
-# Lint
 npm run lint
-npm run lint:fix
-
-# Tests
 npm test
-npm run test:coverage
 ```
-
----
 
 ## License
 
-Apache License 2.0 — see the [LICENSE](LICENSE) file for details.
-
-## Contributing
-
-Pull requests are welcome.
-
-## Support
-
-Open an issue on the GitHub repository.
+This project is licensed under the Apache License 2.0 - see the [LICENSE](LICENSE) file for details.
