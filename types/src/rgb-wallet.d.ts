@@ -1,4 +1,25 @@
 /**
+ * @typedef {'Nia' | 'Cfa' | 'Uda' | 'Ifa' | 'Bfa'} AssetSchema
+ */
+/**
+ * @typedef {Object} EvmChain
+ * @property {string} rpcUrl - The url of the EVM JSON-RPC endpoint connected to the chain. The wallet trusts it to
+ *   report mint locks and reject lists faithfully: use an endpoint you control or trust.
+ * @property {number} minMintLockBlocks - The minimum number of blocks, after the chain's latest block, the block a
+ *   mint commits to has to be, when minting.
+ * @property {number} maxMintLockBlocks - The maximum number of blocks, after the chain's latest block, the block a
+ *   mint commits to can be.
+ */
+/**
+ * Returns the asset schemas a wallet supports by default: all of them, except IFA and BFA on mainnet, which rgb-lib
+ * only allows there when the wallet allows reckless schemas.
+ *
+ * @param {RgbNetwork} network - The network.
+ * @param {boolean} [allowRecklessSchemas] - If true, the wallet allows reckless schemas.
+ * @returns {AssetSchema[]} The asset schemas.
+ */
+export function defaultSchemas(network: RgbNetwork, allowRecklessSchemas?: boolean): AssetSchema[];
+/**
  * Normalizes a network's name.
  *
  * @param {string} network - The network's name (case-insensitive).
@@ -47,6 +68,8 @@ export const DEFAULT_INDEXER_URLS: Readonly<{
     utexo: "https://esplora-api.utexo.com";
     regtest: "http://127.0.0.1:3002";
 }>;
+/** The asset schemas rgb-lib supports. */
+export const ASSET_SCHEMAS: readonly string[];
 /**
  * @typedef {Object} RgbIdentity
  * @property {string} accountXpubVanilla - The BIP-86 account xpub of the vanilla (BTC) keychain.
@@ -68,7 +91,11 @@ export default class RgbWallet {
      * @param {string} [options.indexerUrl] - The indexer's url (default: the network's default).
      * @param {string} [options.transportEndpoint] - The RGB proxy (default: the network's default).
      * @param {number} [options.maxAllocationsPerUtxo] - The maximum number of allocations per utxo (default: 1).
-     * @param {string[]} [options.supportedSchemas] - The asset schemas the wallet accepts (default: NIA, CFA, UDA, IFA).
+     * @param {AssetSchema[]} [options.supportedSchemas] - The asset schemas the wallet supports (default: all of them,
+     *   except IFA and BFA on mainnet unless `allowRecklessSchemas` is true).
+     * @param {boolean} [options.allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet (default: false).
+     * @param {Record<string, EvmChain>} [options.evmChains] - The EVM chains, by EIP-155 chain id, BFA mints are checked
+     *   on (default: none).
      * @param {boolean} [options.reuseAddress] - If true, always returns the same vanilla receive address.
      * @param {boolean} [options.skipConsistencyCheck] - If true, skips rgb-lib's consistency check when going online.
      * @throws {ValueError} If the network is not supported, or the data directory or the keys are missing.
@@ -80,7 +107,9 @@ export default class RgbWallet {
         indexerUrl?: string;
         transportEndpoint?: string;
         maxAllocationsPerUtxo?: number;
-        supportedSchemas?: string[];
+        supportedSchemas?: AssetSchema[];
+        allowRecklessSchemas?: boolean;
+        evmChains?: Record<string, EvmChain>;
         reuseAddress?: boolean;
         skipConsistencyCheck?: boolean;
     });
@@ -88,6 +117,7 @@ export default class RgbWallet {
     indexerUrl: string;
     transportEndpoint: string;
     _skipConsistencyCheck: boolean;
+    _evmChains: Record<string, EvmChain>;
     /**
      * The rgb-lib-bare wallet, or null once disposed.
      *
@@ -107,6 +137,24 @@ export default class RgbWallet {
      */
     dispose(): void;
 }
+export type AssetSchema = "Nia" | "Cfa" | "Uda" | "Ifa" | "Bfa";
+export type EvmChain = {
+    /**
+     * - The url of the EVM JSON-RPC endpoint connected to the chain. The wallet trusts it to
+     * report mint locks and reject lists faithfully: use an endpoint you control or trust.
+     */
+    rpcUrl: string;
+    /**
+     * - The minimum number of blocks, after the chain's latest block, the block a
+     * mint commits to has to be, when minting.
+     */
+    minMintLockBlocks: number;
+    /**
+     * - The maximum number of blocks, after the chain's latest block, the block a
+     * mint commits to can be.
+     */
+    maxMintLockBlocks: number;
+};
 export type RgbNetwork = "mainnet" | "testnet" | "testnet4" | "signet" | "regtest" | "utexo";
 export type RgbIdentity = {
     /**

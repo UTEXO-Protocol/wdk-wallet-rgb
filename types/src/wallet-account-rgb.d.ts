@@ -259,8 +259,10 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * Burns an amount of an RGB asset. Only IFA and BFA assets can be burned.
      *
      * @param {{ assetId: string, amount: number | bigint, reason?: string, feeRate?: number, minConfirmations?: number }} options -
-     *   The asset's id, the amount to burn, the reason, the fee rate (in sat/vB) and the confirmations required.
+     *   The asset's id, the amount to burn, the reason (32 bytes, hex), the fee rate (in sat/vB) and the confirmations
+     *   required.
      * @returns {Promise<RgbTransferResult>} The operation's result.
+     * @throws {ValueError} If the reason is not 32 bytes in hex.
      * @throws {DisposalError} If the account has been disposed.
      */
     burn(options: {

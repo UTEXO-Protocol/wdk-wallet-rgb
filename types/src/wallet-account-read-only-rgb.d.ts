@@ -35,6 +35,8 @@ export function recipientFor(invoice: any, options: TransferOptions): {
 /** @typedef {import('@tetherto/wdk-wallet').TransferResult} TransferResult */
 /** @typedef {import('./rgb-wallet.js').RgbNetwork} RgbNetwork */
 /** @typedef {import('./rgb-wallet.js').RgbIdentity} RgbIdentity */
+/** @typedef {import('./rgb-wallet.js').AssetSchema} AssetSchema */
+/** @typedef {import('./rgb-wallet.js').EvmChain} EvmChain */
 /**
  * @typedef {Object} RgbTransaction
  * @property {string} to - The recipient's bitcoin address.
@@ -59,6 +61,12 @@ export function recipientFor(invoice: any, options: TransferOptions): {
  * @property {string} [indexerUrl] - The electrum (tcp://, ssl://) or esplora (http://, https://) url.
  * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://).
  * @property {boolean} [reuseAddress] - If true, always returns the same receive address (default: false).
+ * @property {AssetSchema[]} [supportedSchemas] - The asset schemas the wallet supports (default: all of them, except IFA
+ *   and BFA on mainnet unless `allowRecklessSchemas` is true).
+ * @property {boolean} [allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet, as rgb-lib does
+ *   (default: false).
+ * @property {Record<string, EvmChain>} [evmChains] - The EVM chains, by EIP-155 chain id, used to check BFA mints.
+ *   Receiving or minting a BFA asset needs the chain its bridge lives on.
  * @property {number | bigint} [transactionMaxFee] - The maximum fee amount for send transaction operations (in satoshis).
  * @property {number | bigint} [transferMaxFee] - The maximum fee amount for transfer operations (in satoshis).
  * @property {number | bigint} [maxFeeSats] - The maximum fee of any transaction the account signs (in satoshis, default: 1,000,000).
@@ -234,6 +242,8 @@ export type TransactionResult = import("@tetherto/wdk-wallet").TransactionResult
 export type TransferResult = import("@tetherto/wdk-wallet").TransferResult;
 export type RgbNetwork = import("./rgb-wallet.js").RgbNetwork;
 export type RgbIdentity = import("./rgb-wallet.js").RgbIdentity;
+export type AssetSchema = import("./rgb-wallet.js").AssetSchema;
+export type EvmChain = import("./rgb-wallet.js").EvmChain;
 export type RgbTransaction = {
     /**
      * - The recipient's bitcoin address.
@@ -297,6 +307,21 @@ export type RgbWalletConfig = {
      * - If true, always returns the same receive address (default: false).
      */
     reuseAddress?: boolean;
+    /**
+     * - The asset schemas the wallet supports (default: all of them, except IFA
+     * and BFA on mainnet unless `allowRecklessSchemas` is true).
+     */
+    supportedSchemas?: AssetSchema[];
+    /**
+     * - If true, allows supporting IFA and BFA on mainnet, as rgb-lib does
+     * (default: false).
+     */
+    allowRecklessSchemas?: boolean;
+    /**
+     * - The EVM chains, by EIP-155 chain id, used to check BFA mints.
+     * Receiving or minting a BFA asset needs the chain its bridge lives on.
+     */
+    evmChains?: Record<string, EvmChain>;
     /**
      * - The maximum fee amount for send transaction operations (in satoshis).
      */

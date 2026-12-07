@@ -31,6 +31,8 @@ import { psbtFee, witnessScript } from './psbt.js'
 
 /** @typedef {import('./rgb-wallet.js').RgbNetwork} RgbNetwork */
 /** @typedef {import('./rgb-wallet.js').RgbIdentity} RgbIdentity */
+/** @typedef {import('./rgb-wallet.js').AssetSchema} AssetSchema */
+/** @typedef {import('./rgb-wallet.js').EvmChain} EvmChain */
 
 /**
  * @typedef {Object} RgbTransaction
@@ -58,6 +60,12 @@ import { psbtFee, witnessScript } from './psbt.js'
  * @property {string} [indexerUrl] - The electrum (tcp://, ssl://) or esplora (http://, https://) url.
  * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://).
  * @property {boolean} [reuseAddress] - If true, always returns the same receive address (default: false).
+ * @property {AssetSchema[]} [supportedSchemas] - The asset schemas the wallet supports (default: all of them, except IFA
+ *   and BFA on mainnet unless `allowRecklessSchemas` is true).
+ * @property {boolean} [allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet, as rgb-lib does
+ *   (default: false).
+ * @property {Record<string, EvmChain>} [evmChains] - The EVM chains, by EIP-155 chain id, used to check BFA mints.
+ *   Receiving or minting a BFA asset needs the chain its bridge lives on.
  * @property {number | bigint} [transactionMaxFee] - The maximum fee amount for send transaction operations (in satoshis).
  * @property {number | bigint} [transferMaxFee] - The maximum fee amount for transfer operations (in satoshis).
  * @property {number | bigint} [maxFeeSats] - The maximum fee of any transaction the account signs (in satoshis, default: 1,000,000).
@@ -187,7 +195,10 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
       keys: config.keys,
       indexerUrl: config.indexerUrl,
       transportEndpoint: config.transportEndpoint,
-      reuseAddress: config.reuseAddress
+      reuseAddress: config.reuseAddress,
+      supportedSchemas: config.supportedSchemas,
+      allowRecklessSchemas: config.allowRecklessSchemas,
+      evmChains: config.evmChains
     })
 
     /** @private */

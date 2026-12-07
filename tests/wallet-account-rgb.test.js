@@ -231,6 +231,12 @@ describe('WalletAccountRgb', () => {
     expect(begin.slice(2)).toEqual([false, 5, 1000, 1, false, true])
   })
 
+  test('burn refuses a reason that is not 32 bytes in hex', async () => {
+    await expect(account.burn({ assetId: 'rgb:asset', amount: 1, reason: 'not hex' })).rejects.toThrow(ValueError)
+    await expect(account.burn({ assetId: 'rgb:asset', amount: 1, reason: 'ab'.repeat(31) })).rejects.toThrow(ValueError)
+    expect(wallet.calls.some(c => c[0] === 'burnBegin')).toBe(false)
+  })
+
   test('a disposed account refuses to work', async () => {
     account.dispose()
     await expect(account.sign('hello')).rejects.toThrow(DisposalError)

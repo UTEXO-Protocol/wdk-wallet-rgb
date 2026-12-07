@@ -51,7 +51,37 @@ export const DEFAULT_INDEXER_URLS = Object.freeze({
   regtest: 'http://127.0.0.1:3002'
 })
 
-const SUPPORTED_SCHEMAS = Object.freeze(['Nia', 'Cfa', 'Uda', 'Ifa'])
+/** The asset schemas rgb-lib supports. */
+export const ASSET_SCHEMAS = Object.freeze(['Nia', 'Cfa', 'Uda', 'Ifa', 'Bfa'])
+
+// rgb-lib refuses IFA and BFA on mainnet unless the wallet allows reckless schemas.
+const MAINNET_SCHEMAS = Object.freeze(['Nia', 'Cfa', 'Uda'])
+
+/**
+ * @typedef {'Nia' | 'Cfa' | 'Uda' | 'Ifa' | 'Bfa'} AssetSchema
+ */
+
+/**
+ * @typedef {Object} EvmChain
+ * @property {string} rpcUrl - The url of the EVM JSON-RPC endpoint connected to the chain. The wallet trusts it to
+ *   report mint locks and reject lists faithfully: use an endpoint you control or trust.
+ * @property {number} minMintLockBlocks - The minimum number of blocks, after the chain's latest block, the block a
+ *   mint commits to has to be, when minting.
+ * @property {number} maxMintLockBlocks - The maximum number of blocks, after the chain's latest block, the block a
+ *   mint commits to can be.
+ */
+
+/**
+ * Returns the asset schemas a wallet supports by default: all of them, except IFA and BFA on mainnet, which rgb-lib
+ * only allows there when the wallet allows reckless schemas.
+ *
+ * @param {RgbNetwork} network - The network.
+ * @param {boolean} [allowRecklessSchemas] - If true, the wallet allows reckless schemas.
+ * @returns {AssetSchema[]} The asset schemas.
+ */
+export function defaultSchemas (network, allowRecklessSchemas = false) {
+  return network === 'mainnet' && !allowRecklessSchemas ? [...MAINNET_SCHEMAS] : [...ASSET_SCHEMAS]
+}
 
 /**
  * Normalizes a network's name.
@@ -113,7 +143,11 @@ export default class RgbWallet {
    * @param {string} [options.indexerUrl] - The indexer's url (default: the network's default).
    * @param {string} [options.transportEndpoint] - The RGB proxy (default: the network's default).
    * @param {number} [options.maxAllocationsPerUtxo] - The maximum number of allocations per utxo (default: 1).
-   * @param {string[]} [options.supportedSchemas] - The asset schemas the wallet accepts (default: NIA, CFA, UDA, IFA).
+   * @param {AssetSchema[]} [options.supportedSchemas] - The asset schemas the wallet supports (default: all of them,
+   *   except IFA and BFA on mainnet unless `allowRecklessSchemas` is true).
+   * @param {boolean} [options.allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet (default: false).
+   * @param {Record<string, EvmChain>} [options.evmChains] - The EVM chains, by EIP-155 chain id, BFA mints are checked
+   *   on (default: none).
    * @param {boolean} [options.reuseAddress] - If true, always returns the same vanilla receive address.
    * @param {boolean} [options.skipConsistencyCheck] - If true, skips rgb-lib's consistency check when going online.
    * @throws {ValueError} If the network is not supported, or the data directory or the keys are missing.
@@ -132,6 +166,9 @@ export default class RgbWallet {
     this.indexerUrl = options.indexerUrl || DEFAULT_INDEXER_URLS[this.network]
     this.transportEndpoint = options.transportEndpoint || DEFAULT_TRANSPORT_ENDPOINTS[this.network]
     this._skipConsistencyCheck = !!options.skipConsistencyCheck
+    this._evmChains = options.evmChains ?? {}
+
+    const allowRecklessSchemas = !!options.allowRecklessSchemas
 
     fs.mkdirSync(dataDir, { recursive: true })
 
@@ -146,8 +183,8 @@ export default class RgbWallet {
         bitcoinNetwork: BITCOIN_NETWORKS[this.network],
         databaseType: rgblib.DatabaseType.Sqlite,
         maxAllocationsPerUtxo: options.maxAllocationsPerUtxo ?? 1,
-        supportedSchemas: options.supportedSchemas ?? SUPPORTED_SCHEMAS,
-        allowRecklessSchemas: false,
+        supportedSchemas: options.supportedSchemas ?? defaultSchemas(this.network, allowRecklessSchemas),
+        allowRecklessSchemas,
         addressReuseVanilla: !!options.reuseAddress
       },
       {
@@ -177,7 +214,7 @@ export default class RgbWallet {
         vanillaSyncLookback: 0,
         failedWitnessReceiveGraceSecs: 0,
         proxyAuthKeys: {},
-        evmChains: {}
+        evmChains: this._evmChains
       })
     }
     return this._online

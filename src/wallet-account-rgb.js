@@ -50,6 +50,8 @@ import { addressScript, psbtInputs, psbtOutputs } from './psbt.js'
 
 const DEFAULT_MAX_FEE_SATS = 1_000_000n
 
+const BURN_REASON_REGEX = /^[0-9a-fA-F]{64}$/
+
 /** @implements {IWalletAccount} */
 export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   /**
@@ -549,11 +551,17 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * Burns an amount of an RGB asset. Only IFA and BFA assets can be burned.
    *
    * @param {{ assetId: string, amount: number | bigint, reason?: string, feeRate?: number, minConfirmations?: number }} options -
-   *   The asset's id, the amount to burn, the reason, the fee rate (in sat/vB) and the confirmations required.
+   *   The asset's id, the amount to burn, the reason (32 bytes, hex), the fee rate (in sat/vB) and the confirmations
+   *   required.
    * @returns {Promise<RgbTransferResult>} The operation's result.
+   * @throws {ValueError} If the reason is not 32 bytes in hex.
    * @throws {DisposalError} If the account has been disposed.
    */
   async burn (options) {
+    if (options.reason !== undefined && options.reason !== null && !BURN_REASON_REGEX.test(options.reason)) {
+      throw new ValueError('The burn reason must be 32 bytes, in hex (64 characters).')
+    }
+
     const feeRate = await this._feeRate(options.feeRate)
 
     const online = this._online()

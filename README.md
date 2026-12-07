@@ -94,7 +94,7 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 - **BIP-39 Wallets**: Derive the RGB account (BIP-86 Taproot) from a seed phrase or a 64-byte seed
 - **Bitcoin Transactions**: Quote and send bitcoin from the account's vanilla UTXOs
 - **RGB Transfers**: Quote and send RGB assets to blind or witness invoices
-- **Asset Management**: Issue NIA, CFA, UDA and IFA assets, inflate IFA assets, and burn IFA and BFA assets
+- **Asset Management**: Issue NIA, CFA, UDA and IFA assets, inflate IFA assets, and burn IFA and BFA assets (BFA needs `evmChains`)
 - **Receive Invoices**: Create blind or witness invoices for any asset or amount
 - **Checked Signing**: Every PSBT is checked (inputs, outputs, fee) before it is signed; fee limits apply before signing
 - **Message Signing**: Sign messages and verify signatures with BIP-322
@@ -111,6 +111,10 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 
 > **Production endpoints:** The default indexers and RGB proxies are provided for convenience. Configure services you operate or trust for production.
 
+> **IFA and BFA on mainnet:** rgb-lib refuses these schemas on mainnet unless the wallet sets `allowRecklessSchemas`. By default, a mainnet wallet supports NIA, CFA and UDA only; passing `supportedSchemas` with IFA or BFA on mainnet without `allowRecklessSchemas` throws rgb-lib's `CannotUseSchemaOnMainnet` error.
+
+> **BFA:** A BFA asset is minted against a lock on an EVM bridge contract. Receiving one needs the bridge's chain in `evmChains`, and its RPC endpoint is trusted to report the locks faithfully: use an endpoint you control or trust.
+
 ## Configuration
 
 | Option | Required | Type | Description |
@@ -120,6 +124,9 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 | `indexerUrl` | no | `string` | The Electrum or Esplora url. Defaults to the network's default (`DEFAULT_INDEXER_URLS`). |
 | `transportEndpoint` | no | `string` | The RGB proxy (`rpc://` or `rpcs://`). Defaults to the network's default (`DEFAULT_TRANSPORT_ENDPOINTS`). |
 | `reuseAddress` | no | `boolean` | If true, always returns the same bitcoin receive address. Default: `false`. |
+| `supportedSchemas` | no | `Array<'Nia' \| 'Cfa' \| 'Uda' \| 'Ifa' \| 'Bfa'>` | The asset schemas the wallet supports. Default: all of them, except IFA and BFA on mainnet. |
+| `allowRecklessSchemas` | no | `boolean` | If true, allows IFA and BFA on mainnet, as rgb-lib's option of the same name does. Default: `false`. |
+| `evmChains` | no | `Record<string, { rpcUrl, minMintLockBlocks, maxMintLockBlocks }>` | The EVM chains, by EIP-155 chain id, used to check BFA mints. Receiving a BFA asset needs the chain its bridge lives on. |
 | `transactionMaxFee` | no | `number \| bigint` | The maximum fee of `sendTransaction` (in satoshis). A higher fee throws `MaximumFeeExceededError` before signing. |
 | `transferMaxFee` | no | `number \| bigint` | The maximum fee of `transfer` (in satoshis). A higher fee throws `MaximumFeeExceededError` before signing. |
 | `maxFeeSats` | no | `number \| bigint` | The maximum fee of any transaction the account signs (in satoshis). Default: `1000000`. |
@@ -164,7 +171,7 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 | `receiveAsset({ assetId?, amount?, witness?, durationSeconds?, minConfirmations?, transportEndpoints? })` | Creates a blind (default) or witness invoice. |
 | `issueAssetNia` / `issueAssetCfa` / `issueAssetUda` / `issueAssetIfa` | Issues an asset. No transaction is needed. |
 | `inflate({ assetId, amounts, feeRate?, minConfirmations? })` | Inflates an IFA asset. |
-| `burn({ assetId, amount, reason?, feeRate?, minConfirmations? })` | Burns an amount of an IFA or BFA asset. |
+| `burn({ assetId, amount, reason?, feeRate?, minConfirmations? })` | Burns an amount of an IFA or BFA asset. `reason` is 32 bytes, in hex. |
 | `drainTo({ address, destroyAssets?, feeRate? })` | Sends all the bitcoin to an address. rgb-lib drains every UTXO: if it spends UTXOs that can hold RGB allocations, `destroyAssets: true` is required. The wallet is not usable afterwards. |
 | `refresh(assetId?)` | Advances the pending transfers. |
 | `sync(options)` | Syncs the wallet with the indexer (rgb-lib's sync options). |

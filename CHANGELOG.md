@@ -30,6 +30,7 @@ Not compatible with 2.x.
   invoice's recipient ID.
 - BTC sends and UTXO creation build dry-run PSBTs, so a refused PSBT reserves nothing.
 - A failed cleanup after a refused transfer is attached as `error.cleanupError`.
+- `burn` checks that `reason` is 32 bytes in hex, as rgb-lib requires.
 - Errors are WDK errors: `ValueError` for invalid options and invoices, `AssertionError` for
   transactions that don't match the request, `DisposalError` after `dispose()`.
 - `transactionMaxFee` and `transferMaxFee` are checked before signing and allow a fee equal to
@@ -39,6 +40,9 @@ Not compatible with 2.x.
 - `burn`, `getTransaction`, `getAssetMetadata`, `getFeeRate`, `deleteTransfers`,
   `messageAddress`, `transactionMaxFee`, `reuseAddress` and `maxFeeSats` options.
 - Esplora indexers (`http://`, `https://`) besides electrum.
+- `supportedSchemas`, `allowRecklessSchemas` and `evmChains` options, passed to rgb-lib as is.
+  BFA is supported. By default a mainnet wallet supports NIA, CFA and UDA only, as rgb-lib
+  refuses IFA and BFA on mainnet unless `allowRecklessSchemas` is set.
 
 ### Removed
 - `@utexo/rgb-sdk`, `@utexo/rgb-sdk-core`, `bip39`, `@scure/bip32` 1.x dependencies.

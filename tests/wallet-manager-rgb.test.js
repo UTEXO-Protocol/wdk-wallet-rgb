@@ -49,6 +49,51 @@ describe('WalletManagerRgb', () => {
     expect(wallet.keys.accountXpubColored).not.toBe(wallet.keys.accountXpubVanilla)
   })
 
+  describe('asset schemas', () => {
+    const open = async config => {
+      const m = new WalletManagerRgb(MNEMONIC, { dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')), ...config })
+      await m.getAccount()
+      const wallet = fake.wallets.at(-1)
+      m.dispose()
+      return wallet.walletData
+    }
+
+    test('supports every schema by default outside mainnet', async () => {
+      expect(await open({ network: 'regtest' })).toMatchObject({
+        supportedSchemas: ['Nia', 'Cfa', 'Uda', 'Ifa', 'Bfa'],
+        allowRecklessSchemas: false
+      })
+    })
+
+    test('leaves IFA and BFA out on mainnet unless reckless schemas are allowed', async () => {
+      expect(await open({ network: 'mainnet' })).toMatchObject({
+        supportedSchemas: ['Nia', 'Cfa', 'Uda'],
+        allowRecklessSchemas: false
+      })
+      expect(await open({ network: 'mainnet', allowRecklessSchemas: true })).toMatchObject({
+        supportedSchemas: ['Nia', 'Cfa', 'Uda', 'Ifa', 'Bfa'],
+        allowRecklessSchemas: true
+      })
+    })
+
+    test('passes explicit schemas to rgb-lib as given', async () => {
+      expect(await open({ network: 'mainnet', supportedSchemas: ['Nia', 'Ifa'] })).toMatchObject({
+        supportedSchemas: ['Nia', 'Ifa'],
+        allowRecklessSchemas: false
+      })
+    })
+  })
+
+  test('passes the EVM chains to the online session', async () => {
+    const evmChains = { 421614: { rpcUrl: 'http://127.0.0.1:8545', minMintLockBlocks: 2, maxMintLockBlocks: 100 } }
+    const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')), evmChains })
+    const account = await m.getAccount()
+    fake.wallets.at(-1).results.getBtcBalance = { vanilla: { settled: 0 } }
+    await account.getBalance()
+    expect(fake.wallets.at(-1).online.options.evmChains).toEqual(evmChains)
+    m.dispose()
+  })
+
   test('getFeeRates uses the indexer estimates', async () => {
     await manager.getAccount()
     fake.wallets[0].results.getFeeEstimation = (online, blocks) => (blocks === 1 ? 12.3 : 2.1)
