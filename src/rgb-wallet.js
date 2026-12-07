@@ -19,36 +19,36 @@ import rgblib from '@utexo/rgb-lib-bare'
 import fs from 'fs'
 
 /**
- * @typedef {'mainnet' | 'testnet' | 'testnet4' | 'signet' | 'regtest' | 'utexo'} RgbNetwork
+ * @typedef {'mainnet' | 'testnet' | 'testnet4' | 'signet' | 'regtest' | 'utexo' | 'signet_custom'} RgbNetwork
  */
 
+// rgb-lib's network for each of ours: 'utexo' runs on signet with UTEXO endpoints, 'signet_custom' on a custom signet
+// (signet keys and addresses, its own RGB chain).
 const BITCOIN_NETWORKS = Object.freeze({
   mainnet: 'Mainnet',
   testnet: 'Testnet',
   testnet4: 'Testnet4',
   signet: 'Signet',
   utexo: 'Signet',
-  regtest: 'Regtest'
+  regtest: 'Regtest',
+  signet_custom: 'SignetCustom'
 })
 
-/** The RGB proxy used to exchange consignments, per network. */
+// Only mainnet, signet and utexo have default endpoints: on the other networks the wallet needs indexerUrl and
+// transportEndpoint.
+
+/** The default RGB proxy used to exchange consignments, per network. */
 export const DEFAULT_TRANSPORT_ENDPOINTS = Object.freeze({
-  mainnet: 'rpcs://rgb-proxy-mainnet.utexo.com/json-rpc',
-  testnet: 'rpcs://rgb-proxy-testnet3.utexo.com/json-rpc',
-  testnet4: 'rpcs://proxy.iriswallet.com/0.2/json-rpc',
-  signet: 'rpcs://proxy.iriswallet.com/0.2/json-rpc',
-  utexo: 'rpcs://rgb-proxy-utexo.utexo.com/json-rpc',
-  regtest: 'rpcs://proxy.iriswallet.com/0.2/json-rpc'
+  mainnet: 'rpcs://rgb-proxy.utexo.com/json-rpc',
+  signet: 'rpcs://sandbox.rgb-proxy.utexo.com/json-rpc',
+  utexo: 'rpcs://dev.rgb-proxy.utexo.com/json-rpc'
 })
 
-/** The bitcoin indexer (electrum or esplora), per network. */
+/** The default bitcoin indexer (electrum or esplora), per network. */
 export const DEFAULT_INDEXER_URLS = Object.freeze({
-  mainnet: 'https://esplora-mainnet.utexo.com',
-  testnet: 'https://esplora-testnet3.utexo.com',
-  testnet4: 'https://esplora-testnet4.utexo.com',
-  signet: 'ssl://electrum.iriswallet.com:50033',
-  utexo: 'https://esplora-api.utexo.com',
-  regtest: 'http://127.0.0.1:3002'
+  mainnet: 'ssl://electrs-01.utexo.com:50002',
+  signet: 'ssl://stage.electrs-signet.mint.utexo.com:60602',
+  utexo: 'https://dev.esplora-01.mint.utexo.com'
 })
 
 /** The asset schemas rgb-lib supports. */
@@ -99,13 +99,23 @@ export function normalizeNetwork (network) {
 }
 
 /**
- * Returns the bitcoin network of a network's keys and addresses ('utexo' runs on signet).
+ * Returns the bitcoin network of a network's keys and addresses ('utexo' and 'signet_custom' run on signet).
  *
  * @param {RgbNetwork} network - The network.
  * @returns {'mainnet' | 'testnet' | 'testnet4' | 'signet' | 'regtest'} The bitcoin network.
  */
 export function bitcoinNetworkOf (network) {
-  return network === 'utexo' ? 'signet' : network
+  return network === 'utexo' || network === 'signet_custom' ? 'signet' : network
+}
+
+/**
+ * Returns rgb-lib's name of a network, as invoices carry it.
+ *
+ * @param {RgbNetwork} network - The network.
+ * @returns {string} The rgb-lib network ('Mainnet', 'Signet', 'SignetCustom', ...).
+ */
+export function rgbLibNetworkOf (network) {
+  return BITCOIN_NETWORKS[network]
 }
 
 /**
@@ -197,8 +207,10 @@ export default class RgbWallet {
    * @param {RgbNetwork} options.network - The network.
    * @param {string} options.dataDir - A persistent, app-private directory for the wallet state.
    * @param {RgbIdentity} options.keys - The wallet's public keys.
-   * @param {string} [options.indexerUrl] - The indexer's url (default: the network's default).
-   * @param {string} [options.transportEndpoint] - The RGB proxy (default: the network's default).
+   * @param {string} [options.indexerUrl] - The indexer's url (default: the network's default; required on networks
+   *   other than mainnet, signet and utexo).
+   * @param {string} [options.transportEndpoint] - The RGB proxy (default: the network's default; required on networks
+   *   other than mainnet, signet and utexo).
    * @param {number | bigint | string} [options.maxAllocationsPerUtxo] - The maximum number of allocations per utxo (default: 1).
    * @param {AssetSchema[]} [options.supportedSchemas] - The asset schemas the wallet supports (default: all of them,
    *   except IFA and BFA on mainnet unless `allowRecklessSchemas` is true).
@@ -207,7 +219,8 @@ export default class RgbWallet {
    *   on (default: none).
    * @param {boolean} [options.reuseAddress] - If true, always returns the same vanilla receive address.
    * @param {boolean} [options.skipConsistencyCheck] - If true, skips rgb-lib's consistency check when going online.
-   * @throws {ValueError} If the network is not supported, or the data directory or the keys are missing.
+   * @throws {ValueError} If the network is not supported, the data directory or the keys are missing, or the network
+   *   has no default endpoints and they are not given.
    */
   constructor (options) {
     const { keys, dataDir } = options
@@ -220,8 +233,14 @@ export default class RgbWallet {
       throw new ValueError('The wallet keys (accountXpubVanilla, accountXpubColored, masterFingerprint) are required.')
     }
 
+    /** @type {string} */
     this.indexerUrl = options.indexerUrl || DEFAULT_INDEXER_URLS[this.network]
+    /** @type {string} */
     this.transportEndpoint = options.transportEndpoint || DEFAULT_TRANSPORT_ENDPOINTS[this.network]
+    if (!this.indexerUrl || !this.transportEndpoint) {
+      throw new ValueError(`The network "${this.network}" has no default endpoints: pass indexerUrl and transportEndpoint ` +
+        '(only mainnet, signet and utexo have defaults).')
+    }
     this._skipConsistencyCheck = !!options.skipConsistencyCheck
     this._evmChains = evmChainsConfig(options.evmChains)
 

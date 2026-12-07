@@ -58,8 +58,10 @@ export function recipientFor(invoice: any, options: TransferOptions): {
  * @property {string} dataDir - A persistent, app-private directory for the wallet state. Losing it loses every RGB
  *   allocation, so pick a path that survives app upgrades and OS cleanup (iOS `Library/Application Support/...`,
  *   Android `filesDir/...`).
- * @property {string} [indexerUrl] - The electrum (tcp://, ssl://) or esplora (http://, https://) url.
- * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://).
+ * @property {string} [indexerUrl] - The electrum (tcp://, ssl://) or esplora (http://, https://) url (default: the
+ *   network's default; required on networks other than mainnet, signet and utexo).
+ * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://) (default: the network's default;
+ *   required on networks other than mainnet, signet and utexo).
  * @property {boolean} [reuseAddress] - If true, always returns the same receive address (default: false).
  * @property {AssetSchema[]} [supportedSchemas] - The asset schemas the wallet supports (default: all of them, except IFA
  *   and BFA on mainnet unless `allowRecklessSchemas` is true).
@@ -296,11 +298,13 @@ export type RgbWalletConfig = {
      */
     dataDir: string;
     /**
-     * - The electrum (tcp://, ssl://) or esplora (http://, https://) url.
+     * - The electrum (tcp://, ssl://) or esplora (http://, https://) url (default: the
+     * network's default; required on networks other than mainnet, signet and utexo).
      */
     indexerUrl?: string;
     /**
-     * - The RGB proxy endpoint (rpc:// or rpcs://).
+     * - The RGB proxy endpoint (rpc:// or rpcs://) (default: the network's default;
+     * required on networks other than mainnet, signet and utexo).
      */
     transportEndpoint?: string;
     /**

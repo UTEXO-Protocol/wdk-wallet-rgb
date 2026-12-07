@@ -7,7 +7,7 @@ import { join } from 'path'
 import { AssertionError, DisposalError, MaximumFeeExceededError, NoSuchElementError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
 import { fake } from './__mocks__/rgb-lib-bare.js'
 import WalletManagerRgb, { WalletAccountReadOnlyRgb } from '../index.js'
-import { buildPsbt, isFinalized, MNEMONIC, RECIPIENT, RECIPIENT_SCRIPT, witnessRecipientId } from './helpers.js'
+import { buildPsbt, ENDPOINTS, isFinalized, MNEMONIC, RECIPIENT, RECIPIENT_SCRIPT, witnessRecipientId } from './helpers.js'
 
 const COMMITMENT = Uint8Array.from([0x6a, 0x20, ...new Array(32).fill(9)])
 
@@ -20,7 +20,7 @@ describe('WalletAccountRgb', () => {
   beforeEach(async () => {
     fake.reset()
     const dataDir = mkdtempSync(join(tmpdir(), 'wdk-rgb-'))
-    manager = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir, transferMaxFee: 5000, transactionMaxFee: 4000 })
+    manager = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir, ...ENDPOINTS, transferMaxFee: 5000, transactionMaxFee: 4000 })
     seed = manager.seed
     account = await manager.getAccount()
     wallet = fake.wallets[0]

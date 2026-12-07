@@ -8,6 +8,8 @@ import { p2tr, p2wpkh, Transaction, TEST_NETWORK } from '@scure/btc-signer'
 
 export const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'
 export const REGTEST = { ...TEST_NETWORK, bech32: 'bcrt' }
+/** Regtest has no default endpoints. */
+export const ENDPOINTS = { indexerUrl: 'tcp://127.0.0.1:50001', transportEndpoint: 'rpc://127.0.0.1:3000/json-rpc' }
 const OTHER = HDKey.fromMasterSeed(new Uint8Array(32).fill(7)).derive("m/84'/1'/0'/0/0")
 /** A regtest address that does not belong to the test wallet. */
 export const RECIPIENT = p2wpkh(OTHER.publicKey, REGTEST).address

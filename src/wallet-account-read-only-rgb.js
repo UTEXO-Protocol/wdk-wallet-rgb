@@ -19,7 +19,7 @@ import rgblib from '@utexo/rgb-lib-bare'
 import { HDKey } from '@scure/bip32'
 import { p2tr } from '@scure/btc-signer'
 
-import RgbWallet, { bitcoinNetworkOf, normalizeNetwork, toInteger } from './rgb-wallet.js'
+import RgbWallet, { bitcoinNetworkOf, normalizeNetwork, rgbLibNetworkOf, toInteger } from './rgb-wallet.js'
 import { bip322Network, verifyMessageBip322 } from './message.js'
 import { psbtFee, witnessScript } from './psbt.js'
 
@@ -57,8 +57,10 @@ import { psbtFee, witnessScript } from './psbt.js'
  * @property {string} dataDir - A persistent, app-private directory for the wallet state. Losing it loses every RGB
  *   allocation, so pick a path that survives app upgrades and OS cleanup (iOS `Library/Application Support/...`,
  *   Android `filesDir/...`).
- * @property {string} [indexerUrl] - The electrum (tcp://, ssl://) or esplora (http://, https://) url.
- * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://).
+ * @property {string} [indexerUrl] - The electrum (tcp://, ssl://) or esplora (http://, https://) url (default: the
+ *   network's default; required on networks other than mainnet, signet and utexo).
+ * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://) (default: the network's default;
+ *   required on networks other than mainnet, signet and utexo).
  * @property {boolean} [reuseAddress] - If true, always returns the same receive address (default: false).
  * @property {AssetSchema[]} [supportedSchemas] - The asset schemas the wallet supports (default: all of them, except IFA
  *   and BFA on mainnet unless `allowRecklessSchemas` is true).
@@ -371,8 +373,9 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
 
     const invoice = rgblib.invoiceData(options.recipient)
 
-    if (String(invoice.network).toLowerCase() !== this._bitcoinNetwork) {
-      throw new ValueError(`The invoice is for ${invoice.network}, but the wallet is on ${this._bitcoinNetwork}.`)
+    const network = rgbLibNetworkOf(this._network)
+    if (String(invoice.network).toLowerCase() !== network.toLowerCase()) {
+      throw new ValueError(`The invoice is for ${invoice.network}, but the wallet is on ${network}.`)
     }
 
     if (invoice.assetId && invoice.assetId !== options.token) {

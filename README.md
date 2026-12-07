@@ -79,13 +79,18 @@ For a witness invoice (`receiveAsset({ witness: true })`), the sender also pays 
 ```javascript
 account.createBackup({ backupPath: '/path/to/backup.rgb', password })
 
-const restoredWallet = new WalletManagerRgb(seedPhrase, { network: 'regtest', dataDir: '/path/to/restored' })
+const restoredWallet = new WalletManagerRgb(seedPhrase, {
+  network: 'regtest',
+  dataDir: '/path/to/restored',
+  indexerUrl: 'tcp://localhost:50001',
+  transportEndpoint: 'rpc://localhost:3000/json-rpc'
+})
 const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath: '/path/to/backup.rgb', password })
 ```
 
 ## Compatibility
 
-- **Networks**: Bitcoin mainnet, testnet, testnet4, signet, regtest, and UTEXO (signet with UTEXO endpoints)
+- **Networks**: Bitcoin mainnet, testnet, testnet4, signet, regtest, UTEXO (signet with UTEXO endpoints), and a custom signet (`signet_custom`)
 - **Address Types**: BIP-86 P2TR (Taproot)
 - **Indexers**: Electrum (`tcp://`, `ssl://`) and Esplora (`http://`, `https://`)
 - **Runtimes**: Bare (Node.js support is planned)
@@ -100,10 +105,10 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 
 | Option | Required | Type | Description |
 | --- | --- | --- | --- |
-| `network` | yes | `'mainnet' \| 'testnet' \| 'testnet4' \| 'signet' \| 'utexo' \| 'regtest'` | The network. `utexo` runs on signet with UTEXO endpoints. |
+| `network` | yes | `'mainnet' \| 'testnet' \| 'testnet4' \| 'signet' \| 'utexo' \| 'signet_custom' \| 'regtest'` | The network. `utexo` runs on signet with UTEXO endpoints. `signet_custom` is rgb-lib's `SignetCustom`: signet keys and addresses on a custom signet. |
 | `dataDir` | yes | `string` | A persistent, app-private directory for the wallet state (iOS `Library/Application Support/`, Android `filesDir`). |
-| `indexerUrl` | no | `string` | The Electrum or Esplora url. Defaults to the network's default (`DEFAULT_INDEXER_URLS`). |
-| `transportEndpoint` | no | `string` | The RGB proxy (`rpc://` or `rpcs://`). Defaults to the network's default (`DEFAULT_TRANSPORT_ENDPOINTS`). |
+| `indexerUrl` | no | `string` | The Electrum or Esplora url. Defaults to the network's default (`DEFAULT_INDEXER_URLS`). Required on networks without one. |
+| `transportEndpoint` | no | `string` | The RGB proxy (`rpc://` or `rpcs://`). Defaults to the network's default (`DEFAULT_TRANSPORT_ENDPOINTS`). Required on networks without one. |
 | `reuseAddress` | no | `boolean` | If true, always returns the same bitcoin receive address. Default: `false`. |
 | `supportedSchemas` | no | `Array<'Nia' \| 'Cfa' \| 'Uda' \| 'Ifa' \| 'Bfa'>` | The asset schemas the wallet supports. Default: all of them, except IFA and BFA on mainnet. |
 | `allowRecklessSchemas` | no | `boolean` | If true, allows IFA and BFA on mainnet, as rgb-lib's option of the same name does. Default: `false`. |
@@ -114,12 +119,11 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 
 | Network | Default indexer | Default RGB proxy |
 | --- | --- | --- |
-| `mainnet` | `https://esplora-mainnet.utexo.com` | `rpcs://rgb-proxy-mainnet.utexo.com/json-rpc` |
-| `utexo` | `https://esplora-api.utexo.com` | `rpcs://rgb-proxy-utexo.utexo.com/json-rpc` |
-| `signet` | `ssl://electrum.iriswallet.com:50033` | `rpcs://proxy.iriswallet.com/0.2/json-rpc` |
-| `testnet` | `https://esplora-testnet3.utexo.com` | `rpcs://rgb-proxy-testnet3.utexo.com/json-rpc` |
-| `testnet4` | `https://esplora-testnet4.utexo.com` | `rpcs://proxy.iriswallet.com/0.2/json-rpc` |
-| `regtest` | `http://127.0.0.1:3002` | `rpcs://proxy.iriswallet.com/0.2/json-rpc` |
+| `mainnet` | `ssl://electrs-01.utexo.com:50002` | `rpcs://rgb-proxy.utexo.com/json-rpc` |
+| `utexo` | `https://dev.esplora-01.mint.utexo.com` | `rpcs://dev.rgb-proxy.utexo.com/json-rpc` |
+| `signet` | `ssl://stage.electrs-signet.mint.utexo.com:60602` | `rpcs://sandbox.rgb-proxy.utexo.com/json-rpc` |
+
+Only these networks have default endpoints. On `testnet`, `testnet4`, `regtest` and `signet_custom`, pass `indexerUrl` and `transportEndpoint`: without them `getAccount()` throws `ValueError`.
 
 ## API Reference
 

@@ -28,6 +28,12 @@ Not compatible with 2.x.
   `DisposalError` after `dispose()`; `dispose()` zeroes the manager's own copy of the seed (a caller's buffer is left intact).
 - Witness transfers check the output against the script decoded from the
   invoice's recipient ID.
+- Only mainnet, signet and utexo have default endpoints, the ones `@utexo/rgb-sdk-rn` uses: mainnet `ssl://electrs-01.utexo.com:50002` and
+  `rpcs://rgb-proxy.utexo.com/json-rpc`, signet `ssl://stage.electrs-signet.mint.utexo.com:60602` and
+  `rpcs://sandbox.rgb-proxy.utexo.com/json-rpc`, utexo `https://dev.esplora-01.mint.utexo.com` and
+  `rpcs://dev.rgb-proxy.utexo.com/json-rpc`. testnet, testnet4 and regtest lost theirs: pass
+  `indexerUrl` and `transportEndpoint`, or the account throws `ValueError`.
+- `transfer` checks the invoice's network against rgb-lib's network of the wallet (`Signet`, `SignetCustom`, ...).
 - BTC sends and UTXO creation build dry-run PSBTs, so a refused PSBT reserves nothing.
 - A failed cleanup after a refused transfer is attached as `error.cleanupError`.
 - `burn` checks that `reason` is 32 bytes in hex, as rgb-lib requires.
@@ -48,6 +54,8 @@ Not compatible with 2.x.
 - `burn`, `getTransaction`, `getAssetMetadata`, `getFeeRate`, `deleteTransfers`,
   `messageAddress`, `transactionMaxFee`, `reuseAddress` and `maxFeeSats` options.
 - Esplora indexers (`http://`, `https://`) besides electrum.
+- The `signet_custom` network (rgb-lib's `SignetCustom`: signet keys and addresses). It has no default
+  endpoints.
 - `supportedSchemas`, `allowRecklessSchemas` and `evmChains` options, passed to rgb-lib as is.
   BFA is supported. By default a mainnet wallet supports NIA, CFA and UDA only, as rgb-lib
   refuses IFA and BFA on mainnet unless `allowRecklessSchemas` is set.

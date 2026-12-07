@@ -5,7 +5,7 @@ import { join } from 'path'
 import { DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
 import { fake } from './__mocks__/rgb-lib-bare.js'
 import WalletManagerRgb, { WalletAccountRgb } from '../index.js'
-import { MNEMONIC } from './helpers.js'
+import { ENDPOINTS, MNEMONIC } from './helpers.js'
 
 describe('WalletManagerRgb', () => {
   let dataDir
@@ -14,7 +14,7 @@ describe('WalletManagerRgb', () => {
   beforeEach(() => {
     fake.reset()
     dataDir = mkdtempSync(join(tmpdir(), 'wdk-rgb-'))
-    manager = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir })
+    manager = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir, ...ENDPOINTS })
   })
 
   afterEach(() => manager.dispose())
@@ -49,6 +49,65 @@ describe('WalletManagerRgb', () => {
     expect(wallet.keys.accountXpubColored).not.toBe(wallet.keys.accountXpubVanilla)
   })
 
+  describe('networks', () => {
+    const dir = () => mkdtempSync(join(tmpdir(), 'wdk-rgb-'))
+
+    test('uses the default endpoints of the network', async () => {
+      const m = new WalletManagerRgb(MNEMONIC, { network: 'signet', dataDir: dir() })
+      const account = await m.getAccount()
+      expect(account._rgb).toMatchObject({
+        indexerUrl: 'ssl://stage.electrs-signet.mint.utexo.com:60602',
+        transportEndpoint: 'rpcs://sandbox.rgb-proxy.utexo.com/json-rpc'
+      })
+      expect(fake.wallets.at(-1).walletData.bitcoinNetwork).toBe('Signet')
+      m.dispose()
+    })
+
+    test('runs utexo on rgb-lib signet with the UTEXO endpoints', async () => {
+      const m = new WalletManagerRgb(MNEMONIC, { network: 'utexo', dataDir: dir() })
+      const account = await m.getAccount()
+      expect(account._rgb).toMatchObject({
+        indexerUrl: 'https://dev.esplora-01.mint.utexo.com',
+        transportEndpoint: 'rpcs://dev.rgb-proxy.utexo.com/json-rpc'
+      })
+      expect(fake.wallets.at(-1).walletData.bitcoinNetwork).toBe('Signet')
+      m.dispose()
+    })
+
+    test('has default endpoints only on mainnet, signet and utexo', async () => {
+      for (const network of ['mainnet', 'signet', 'utexo']) {
+        const m = new WalletManagerRgb(MNEMONIC, { network, dataDir: dir() })
+        await expect(m.getAccount()).resolves.toBeInstanceOf(WalletAccountRgb)
+        m.dispose()
+      }
+      for (const network of ['testnet', 'testnet4', 'regtest', 'signet_custom']) {
+        for (const endpoints of [{}, { indexerUrl: 'ssl://custom:50002' }, { transportEndpoint: 'rpcs://custom/json-rpc' }]) {
+          const m = new WalletManagerRgb(MNEMONIC, { network, dataDir: dir(), ...endpoints })
+          await expect(m.getAccount()).rejects.toThrow(/no default endpoints/)
+        }
+      }
+    })
+
+    test('opens signet_custom as rgb-lib SignetCustom with signet keys and addresses', async () => {
+      const m = new WalletManagerRgb(MNEMONIC, {
+        network: 'SIGNET_CUSTOM', dataDir: dir(), indexerUrl: 'ssl://custom:50002', transportEndpoint: 'rpcs://custom/json-rpc'
+      })
+      const account = await m.getAccount()
+      const wallet = fake.wallets.at(-1)
+      expect(wallet.walletData.bitcoinNetwork).toBe('SignetCustom')
+      expect(wallet.keys.accountXpubVanilla).toMatch(/^tpub/)
+      expect(account.messageAddress).toMatch(/^tb1p/)
+
+      fake.invoices['rgb:regtest'] = { recipientId: 'x', assetId: 'rgb:other', network: 'Regtest', transportEndpoints: [] }
+      fake.invoices['rgb:custom'] = { recipientId: 'x', assetId: 'rgb:other', network: 'SignetCustom', transportEndpoints: [] }
+      await expect(account.transfer({ token: 'rgb:asset', recipient: 'rgb:regtest', amount: 1 }))
+        .rejects.toThrow('The invoice is for Regtest, but the wallet is on SignetCustom.')
+      await expect(account.transfer({ token: 'rgb:asset', recipient: 'rgb:custom', amount: 1 }))
+        .rejects.toThrow('The invoice requests a different asset.')
+      m.dispose()
+    })
+  })
+
   describe('asset schemas', () => {
     const open = async config => {
       const m = new WalletManagerRgb(MNEMONIC, { dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')), ...config })
@@ -59,7 +118,7 @@ describe('WalletManagerRgb', () => {
     }
 
     test('supports every schema by default outside mainnet', async () => {
-      expect(await open({ network: 'regtest' })).toMatchObject({
+      expect(await open({ network: 'regtest', ...ENDPOINTS })).toMatchObject({
         supportedSchemas: ['Nia', 'Cfa', 'Uda', 'Ifa', 'Bfa'],
         allowRecklessSchemas: false
       })
@@ -86,7 +145,7 @@ describe('WalletManagerRgb', () => {
 
   test('passes the EVM chains to the online session', async () => {
     const evmChains = { 421614: { rpcUrl: 'http://127.0.0.1:8545', minMintLockBlocks: 2, maxMintLockBlocks: 100 } }
-    const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')), evmChains })
+    const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')), evmChains, ...ENDPOINTS })
     const account = await m.getAccount()
     fake.wallets.at(-1).results.getBtcBalance = { vanilla: { settled: 0n } }
     await account.getBalance()
@@ -111,7 +170,7 @@ describe('WalletManagerRgb', () => {
       { 1: { rpcUrl: 'http://x', minMintLockBlocks: 2.5, maxMintLockBlocks: 100 } },
       { mainnet: { rpcUrl: 'http://x', minMintLockBlocks: 2, maxMintLockBlocks: 100 } }
     ]) {
-      const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir: dir(), evmChains })
+      const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir: dir(), evmChains, ...ENDPOINTS })
       await expect(m.getAccount()).rejects.toThrow(ValueError)
       m.dispose()
     }
@@ -143,8 +202,8 @@ describe('WalletManagerRgb', () => {
   test('dispose leaves a seed buffer owned by the caller intact', async () => {
     const shared = Uint8Array.from(manager.seed)
     const copy = Uint8Array.from(shared)
-    const first = new WalletManagerRgb(shared, { network: 'regtest', dataDir })
-    const second = new WalletManagerRgb(shared, { network: 'regtest', dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')) })
+    const first = new WalletManagerRgb(shared, { network: 'regtest', dataDir, ...ENDPOINTS })
+    const second = new WalletManagerRgb(shared, { network: 'regtest', dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')), ...ENDPOINTS })
     await first.getAccount()
     first.dispose()
     expect(shared).toEqual(copy)
