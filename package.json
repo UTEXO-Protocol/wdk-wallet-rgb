@@ -31,7 +31,7 @@
     "@scure/bip32": "2.4.0",
     "@scure/btc-signer": "2.4.1",
     "@tetherto/wdk-wallet": "1.0.0-beta.28",
-    "@utexo/rgb-lib-bare": "file:../rgb-lib-bare",
+    "@utexo/rgb-lib-bare": "0.4.0-beta.0",
     "bare-wdk-runtime": "^3.0.2",
     "sodium-universal": "5.0.1"
   },
