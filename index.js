@@ -23,6 +23,9 @@
 /** @typedef {import('./src/wallet-account-read-only-rgb.js').RgbWalletConfig} RgbWalletConfig */
 /** @typedef {import('./src/wallet-account-rgb.js').RgbKeyPair} RgbKeyPair */
 /** @typedef {import('./src/wallet-account-rgb.js').RgbTransferResult} RgbTransferResult */
+/** @typedef {import('./src/wallet-account-rgb.js').RgbOperationResult} RgbOperationResult */
+/** @typedef {import('./src/wallet-account-rgb.js').SignPsbtOptions} SignPsbtOptions */
+/** @typedef {import('./src/wallet-account-rgb.js').PsbtPlan} PsbtPlan */
 /** @typedef {import('./src/wallet-manager-rgb.js').RgbRestoreOptions} RgbRestoreOptions */
 
 export { default } from './src/wallet-manager-rgb.js'
@@ -31,4 +34,4 @@ export { default as WalletAccountReadOnlyRgb } from './src/wallet-account-read-o
 
 export { default as WalletAccountRgb } from './src/wallet-account-rgb.js'
 
-export { DEFAULT_INDEXER_URLS, DEFAULT_TRANSPORT_ENDPOINTS } from './src/rgb-wallet.js'
+export { checkIndexerUrl, DEFAULT_INDEXER_URLS, DEFAULT_TRANSPORT_ENDPOINTS } from './src/rgb-wallet.js'

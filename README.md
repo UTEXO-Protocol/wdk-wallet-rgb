@@ -113,8 +113,8 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 | `supportedSchemas` | no | `Array<'Nia' \| 'Cfa' \| 'Uda' \| 'Ifa' \| 'Bfa'>` | The asset schemas the wallet supports. Default: all of them, except IFA and BFA on mainnet. |
 | `allowRecklessSchemas` | no | `boolean` | If true, allows IFA and BFA on mainnet, as rgb-lib's option of the same name does. Default: `false`. |
 | `evmChains` | no | `Record<string, { rpcUrl, minMintLockBlocks, maxMintLockBlocks }>` | The EVM chains, by EIP-155 chain id, used to check BFA mints. Receiving a BFA asset needs the chain its bridge lives on. |
-| `transactionMaxFee` | no | `number \| bigint` | The maximum fee of `sendTransaction` (in satoshis). A higher fee throws `MaximumFeeExceededError` before signing. |
-| `transferMaxFee` | no | `number \| bigint` | The maximum fee of `transfer` (in satoshis). A higher fee throws `MaximumFeeExceededError` before signing. |
+| `transactionMaxFee` | no | `number \| bigint` | The maximum fee of bitcoin sends and drains (`sendTransaction`, `signTransaction`, `drainTo`, and `signPsbt` of such a psbt), in satoshis. A higher fee throws `MaximumFeeExceededError` before signing. |
+| `transferMaxFee` | no | `number \| bigint` | The maximum fee of RGB operations (`transfer`, `burn`, `inflate`, and `signPsbt` of such a psbt), in satoshis. A higher fee throws `MaximumFeeExceededError` before signing. |
 | `maxFeeSats` | no | `number \| bigint` | The maximum fee of any transaction the account signs (in satoshis). Default: `1000000`. |
 
 | Network | Default indexer | Default RGB proxy |
@@ -168,6 +168,16 @@ Wallets and backups created with the previous default (`false`) must be opened w
 | `decodeRgbInvoice(invoice)` | Decodes an RGB invoice. |
 | `getFeeRate(blocks?)` | Returns the indexer's fee rate estimate (in sat/vB). |
 | `createBackup({ backupPath, password })` / `backupInfo()` | Writes an encrypted backup / returns whether a new backup is needed. |
+| `signPsbt(psbt, { approvedOutputs?, maxFee? })` | Signs a psbt after checking it (see Security). A psbt from one of the account's `*Begin` methods is checked against what that call requested; any other only against what its outputs say. `approvedOutputs: [{ address, amount }]` names the only output that may pay outside the wallet (at most one); `maxFee` lowers the fee limit. |
+| `inspectPsbt(psbt, options?)` | Checks a psbt as `signPsbt` does, without signing, and returns the signer's plan: `txid`, `feeSats`, `vsize`, and the inputs and outputs with their role (`approved` for the payment outside the wallet, `rgb-commitment`, `vanilla`, `colored`). Show it before signing. |
+| `sendBegin(...)` / `sendEnd({ signedPsbt })` | See below. `sendEnd`, `burnEnd` and `inflateEnd` return `{ txid, batchTransferIdx, entropy }`. |
+| `burnBegin({ assetId, amount, reason?, feeRate?, minConfirmations? })` / `burnEnd({ signedPsbt })` | Starts a burn (reserves its allocations, returns `{ psbt, batchTransferIdx }`) / broadcasts it. |
+| `inflateBegin({ assetId, amounts, feeRate?, minConfirmations? })` / `inflateEnd({ signedPsbt })` | The same for an inflation. |
+| `drainToBegin({ address, destroyAssets?, feeRate? })` / `drainToEnd({ signedPsbt })` | Builds a drain psbt (no input reserved) / broadcasts it. Only a psbt from `drainToBegin` with `destroyAssets: true` may spend UTXOs that can hold RGB allocations. |
+| `importContract({ contractPath, mediaFilePaths? })` / `exportContract({ assetId, destinationDir })` | Imports an asset's contract / exports it to a directory. |
+| `getReceivedMint(recipientId)` | Returns the mints the transfer received for a recipient id pays, or `null`. |
+| `getConsignmentPath(assetId, txid)` / `getConsignment(assetId, txid)` | The consignment rgb-lib saved for an operation of the wallet (e.g. the proof of a burn): its path, or its bytes in base64. Throws `NoSuchElementError` if there is no single one. |
+| `inspectConsignment({ assetId, txid, bundleFilter? } \| { consignmentPath, bundleFilter? })` | rgb-lib's inspection of a consignment (the wallet's one for `assetId` and `txid`, or a file): the asset and the operations of the selected bundles (default: the bundle of `txid`, or `'Terminals'`). It does not validate the consignment. |
 | `keyPair` / `path` / `coloredPath` | The key at `path` (`m/86'/coin'/0'/0/0`), with `accountXpubVanilla`, `accountXpubColored` (base58 bytes) and `masterFingerprint` (4 bytes): encoded back to strings, they are the `keys` of a `WalletAccountReadOnlyRgb`. |
 
 #### Kept from 2.x
@@ -175,10 +185,10 @@ Wallets and backups created with the previous default (`false`) must be opened w
 | Method | Description |
 | --- | --- |
 | `WalletAccountRgb.at(seed, config)` / `WalletAccountRgb.fromBackup(seed, { ...config, backupFilePath, password })` | Open the account (seed phrase or 64-byte seed), after restoring a backup into `dataDir` for `fromBackup`. |
-| `sendBegin({ invoice, assetId?, amount, witnessData?, feeRate?, minConfirmations? })` / `sendEnd({ signedPsbt })` | Starts an RGB transfer (reserves its allocations, returns the unsigned psbt) / finishes it. Release a transfer that is not finished with `failTransfers`. |
+| `sendBegin({ invoice, assetId?, amount, witnessData?, feeRate?, minConfirmations? })` / `sendEnd({ signedPsbt })` | Starts an RGB transfer (reserves its allocations, returns `{ psbt, batchTransferIdx }`) / finishes it. Release a transfer that is not finished with `failTransfers(batchTransferIdx)`. |
 | `sendBtcBegin({ to \| address, value \| amount, feeRate? })` / `sendBtcEnd({ signedPsbt })` | Builds a bitcoin send psbt (no input reserved) / broadcasts it. |
 | `createUtxosBegin({ upTo?, num?, size?, feeRate? })` / `createUtxosEnd({ signedPsbt })` | Builds a UTXO creation psbt (no input reserved) / broadcasts it and returns the number created. |
-| `signPsbt(psbt)` | Signs a psbt of the wallet after checking it: every input is the wallet's, the fee is within `maxFeeSats`, at most one output pays outside the wallet, and colorable inputs are only spent with an RGB commitment. It cannot know where a payment should go: check that before calling it. |
+| `signPsbt(psbt)` | Kept, with options (see above). |
 | `getTransfers({ assetId?, limit?, skip? })` / `getTransferReceipt(txid)` | A page of the transfers / the transfer of a transaction. |
 | `registerWallet()` | Returns `{ address, btcBalance }`. |
 | `estimateFeeRate(blocks?)` | Same as `getFeeRate`. |
@@ -193,7 +203,13 @@ Integer options (amounts, precision, sizes, confirmations, durations) take a `nu
 
 ### `WalletAccountReadOnlyRgb`
 
-Offers the read methods of `WalletAccountRgb` (balances, quotes, transactions, assets, transfers, `verify`). It is built from the account xpubs and holds no private key.
+Offers the read methods of `WalletAccountRgb` (balances, quotes, transactions, assets, transfers, consignments, `verify`). It is built from the account xpubs and holds no private key.
+
+### Functions
+
+| Function | Description |
+| --- | --- |
+| `checkIndexerUrl(indexerUrl, { network })` | Checks that an indexer is an Electrum or Esplora server of the network with what rgb-lib needs, before configuring it. Returns `'Electrum'` or `'Esplora'`; throws `ValueError` otherwise. |
 
 ### Errors
 
@@ -201,7 +217,7 @@ The module throws the WDK errors from `@tetherto/wdk-wallet`: `ValueError` for i
 
 ## Security
 
-- **Checked signing:** The account refuses to sign a PSBT whose inputs, outputs or fee differ from the operation it started. `signPsbt` cannot know the operation, so it only checks what every wallet psbt must satisfy; prefer the methods that build and send in one call. A witness invoice's output script is decoded from the invoice's recipient id (with its checksum), and the PSBT must pay exactly `witnessAmountSat` to it.
+- **Checked signing:** The account refuses to sign a PSBT whose inputs, outputs or fee differ from the operation it started. `signPsbt` checks a psbt from the account's own `*Begin` methods against what that call requested; for any other psbt it only knows what every wallet psbt must satisfy, so pass `approvedOutputs`, or prefer the methods that build and send in one call. `inspectPsbt` shows what will be signed. What a `*Begin` call requested is only kept in memory: a psbt read back from storage (e.g. after a restart) must be signed with `approvedOutputs`, or its one outside output may go anywhere. A witness invoice's output script is decoded from the invoice's recipient id (with its checksum), and the PSBT must pay exactly `witnessAmountSat` to it.
 - **No stale reservations:** Bitcoin sends, UTXO creation and drains are built as dry runs, so a refused PSBT leaves no reserved inputs.
 - **Local storage:** The wallet state is stored in `dataDir`. Ensure app-private file permissions and a backup strategy that covers this directory.
 - **Backups:** Backup files are encrypted but still sensitive. Store them and their password securely.

@@ -10,5 +10,8 @@ export type TransferOptions = import("./src/wallet-account-read-only-rgb.js").Tr
 export type RgbWalletConfig = import("./src/wallet-account-read-only-rgb.js").RgbWalletConfig;
 export type RgbKeyPair = import("./src/wallet-account-rgb.js").RgbKeyPair;
 export type RgbTransferResult = import("./src/wallet-account-rgb.js").RgbTransferResult;
+export type RgbOperationResult = import("./src/wallet-account-rgb.js").RgbOperationResult;
+export type SignPsbtOptions = import("./src/wallet-account-rgb.js").SignPsbtOptions;
+export type PsbtPlan = import("./src/wallet-account-rgb.js").PsbtPlan;
 export type RgbRestoreOptions = import("./src/wallet-manager-rgb.js").RgbRestoreOptions;
-export { DEFAULT_INDEXER_URLS, DEFAULT_TRANSPORT_ENDPOINTS } from "./src/rgb-wallet.js";
+export { checkIndexerUrl, DEFAULT_INDEXER_URLS, DEFAULT_TRANSPORT_ENDPOINTS } from "./src/rgb-wallet.js";

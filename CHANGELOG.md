@@ -36,6 +36,13 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
   `durationSeconds` or `expirationTimestamp` set another one.
 - `*Begin` methods build dry-run psbts for bitcoin sends and utxo creation (no input is reserved);
   `sendBegin` still reserves the transfer's allocations until `sendEnd` or `failTransfers`.
+- `sendBegin` returns `{ psbt, batchTransferIdx }` (was the psbt), so a transfer that is not finished can be
+  released with `failTransfers(batchTransferIdx)`. `sendEnd` returns `{ txid, batchTransferIdx, entropy }` with
+  `batchTransferIdx` a number.
+- `signPsbt(psbt, { approvedOutputs, maxFee })` checks a psbt from the account's `*Begin` methods against what that
+  call requested (a witness invoice's output, the recipient, the utxos created, a drain's `destroyAssets`), and
+  applies `transactionMaxFee` to bitcoin sends and drains and `transferMaxFee` to RGB operations.
+- `drainTo` checks `transactionMaxFee`; `burn` and `inflate` check `transferMaxFee`.
 - `signPsbt` checks the psbt before signing: every input is the wallet's, the fee is within `maxFeeSats`,
   at most one output pays outside the wallet, colorable inputs are only spent with an RGB commitment.
   It signs in JavaScript from the seed (the rgb-lib wallet is watch-only).
@@ -74,6 +81,13 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
   and `block` in `getTransaction` stay numbers.
 
 ### Added
+- `inspectPsbt(psbt, options)`: the signer's plan of a psbt (txid, fee, vsize, inputs and outputs with their role),
+  checked as `signPsbt` checks it, without signing.
+- `burnBegin`/`burnEnd`, `inflateBegin`/`inflateEnd`, `drainToBegin`/`drainToEnd`.
+- `importContract`, `exportContract`, `getReceivedMint`.
+- `checkIndexerUrl(indexerUrl, { network })`: checks an indexer for a network before configuring it.
+- `getConsignmentPath(assetId, txid)`, `getConsignment(assetId, txid)` (base64) and `inspectConsignment(options)`,
+  also on `WalletAccountReadOnlyRgb`: the consignment of an operation of the wallet, e.g. the proof of a burn.
 - `signTransaction({ to, value, feeRate })` returns a signed psbt without sending it; `sendTransaction`
   and `quoteSendTransaction` also take that signed psbt.
 - `getRgbOnline()`.
@@ -96,7 +110,7 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
 ### Kept from 2.x
 `at` and `fromBackup` (seed phrase or seed), `coloredPath`, `getRgbWallet`, `getTransfers`,
 `getTransferReceipt`, `estimateFeeRate`, `registerWallet`, `refreshWallet`, `syncWallet`,
-`restoreFromBackup`, `decodeRGBInvoice`, `sendBegin`/`sendEnd`, `sendBtcBegin`/`sendBtcEnd`,
+`restoreFromBackup`, `decodeRGBInvoice`, `sendBegin`/`sendEnd` (`sendBegin` now returns an object), `sendBtcBegin`/`sendBtcEnd`,
 `createUtxosBegin`/`createUtxosEnd`, `signPsbt`, `failTransfers(batchTransferIdx)`, `receiveAsset`'s
 `expirationTimestamp`, `createUtxos`'s `upTo`.
 

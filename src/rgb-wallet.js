@@ -189,6 +189,31 @@ export function indexerConfig (url) {
 }
 
 /**
+ * Checks that an indexer answers for a network, before configuring it: it must be an Electrum or Esplora server of
+ * that network with what rgb-lib needs.
+ *
+ * @param {string} indexerUrl - The indexer's url (`tcp://`, `ssl://`, `http://` or `https://`).
+ * @param {{ network: RgbNetwork }} options - The network.
+ * @returns {Promise<'Electrum' | 'Esplora'>} The indexer's protocol.
+ * @throws {ValueError} If the url or the network is not valid, or the indexer is not usable for the network.
+ */
+export async function checkIndexerUrl (indexerUrl, options = {}) {
+  const network = normalizeNetwork(options.network)
+
+  if (typeof indexerUrl !== 'string') {
+    throw new ValueError('The indexer url is required.')
+  }
+
+  indexerConfig(indexerUrl)
+
+  try {
+    return rgblib.checkIndexerUrl(indexerUrl, null, BITCOIN_NETWORKS[network])
+  } catch (error) {
+    throw new ValueError(`The indexer is not usable for ${network}: ${error.message}`, { cause: error })
+  }
+}
+
+/**
  * @typedef {Object} RgbIdentity
  * @property {string} accountXpubVanilla - The BIP-86 account xpub of the vanilla (BTC) keychain.
  * @property {string} accountXpubColored - The BIP-86 account xpub of the colored (RGB) keychain.
@@ -249,6 +274,13 @@ export default class RgbWallet {
     const allowRecklessSchemas = !!options.allowRecklessSchemas
 
     fs.mkdirSync(dataDir, { recursive: true })
+
+    /**
+     * The directory of the wallet state.
+     *
+     * @type {string}
+     */
+    this.dataDir = dataDir
 
     /**
      * The rgb-lib-bare wallet, or null once disposed.

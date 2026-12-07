@@ -11,10 +11,14 @@ export const fake = {
   wallets: [],
   invoices: {},
   restored: [],
+  inspected: [],
+  checkedIndexers: [],
   reset () {
     this.wallets = []
     this.invoices = {}
     this.restored = []
+    this.inspected = []
+    this.checkedIndexers = []
   }
 }
 
@@ -62,6 +66,13 @@ function nativeCall (fn, args) {
       if (!data) throw new Error('RgbLib(InvalidInvoice { details: "invalid invoice." })')
       return toNativeResult(data)
     }
+    case 'checkIndexerUrl':
+      fake.checkedIndexers.push({ url: args[0], bitcoindAuth: args[1], network: args[2] })
+      if (args[0].includes('wrong')) throw new Error('RgbLib(InvalidIndexer { details: "not a valid electrum nor esplora server" })')
+      return '"Electrum"'
+    case 'inspectConsignment':
+      fake.inspected.push({ path: args[0], bundleFilter: JSON.parse(args[1]) })
+      return '{"assetId":"rgb:asset"}'
     case 'restoreBackup':
       fake.restored.push({ backupPath: args[0], password: args[1], targetDir: args[2] })
       return undefined

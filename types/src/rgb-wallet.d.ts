@@ -78,6 +78,18 @@ export function indexerConfig(url: string): {
         url: string;
     };
 };
+/**
+ * Checks that an indexer answers for a network, before configuring it: it must be an Electrum or Esplora server of
+ * that network with what rgb-lib needs.
+ *
+ * @param {string} indexerUrl - The indexer's url (`tcp://`, `ssl://`, `http://` or `https://`).
+ * @param {{ network: RgbNetwork }} options - The network.
+ * @returns {Promise<'Electrum' | 'Esplora'>} The indexer's protocol.
+ * @throws {ValueError} If the url or the network is not valid, or the indexer is not usable for the network.
+ */
+export function checkIndexerUrl(indexerUrl: string, options?: {
+    network: RgbNetwork;
+}): Promise<"Electrum" | "Esplora">;
 /** The default RGB proxy used to exchange consignments, per network. */
 export const DEFAULT_TRANSPORT_ENDPOINTS: Readonly<{
     mainnet: "rpcs://rgb-proxy.utexo.com/json-rpc";
@@ -151,6 +163,12 @@ export default class RgbWallet {
         minMintLockBlocks: bigint;
         maxMintLockBlocks: bigint;
     }>;
+    /**
+     * The directory of the wallet state.
+     *
+     * @type {string}
+     */
+    dataDir: string;
     /**
      * The rgb-lib-bare wallet, or null once disposed.
      *

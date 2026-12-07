@@ -15,7 +15,10 @@
 
 import { WalletAccountReadOnly, DisposalError, NoSuchElementError, ValueError } from '@tetherto/wdk-wallet'
 
+import fs from 'fs'
+
 import rgblib from '@utexo/rgb-lib-bare'
+import { base64 } from '@scure/base'
 import { HDKey } from '@scure/bip32'
 import { p2tr } from '@scure/btc-signer'
 
@@ -486,6 +489,85 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    */
   getAssetMetadata (assetId) {
     return this._wallet.getAssetMetadata(assetId)
+  }
+
+  /**
+   * Returns the path of the consignment of an RGB operation of the wallet (a transfer, a burn, an issuance's
+   * inflation...), as rgb-lib saved it in the data directory.
+   *
+   * @param {string} assetId - The asset's id.
+   * @param {string} txid - The operation's transaction id.
+   * @returns {string} The consignment file's path.
+   * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
+   * @throws {ValueError} If the consignment is not a file inside the wallet's data directory.
+   * @throws {DisposalError} If the account has been disposed.
+   */
+  getConsignmentPath (assetId, txid) {
+    if (typeof assetId !== 'string' || typeof txid !== 'string') {
+      throw new ValueError('The asset id and the transaction id are required.')
+    }
+
+    const paths = new Set(this._wallet.listTransfers({ Id: assetId }, { Txid: txid })
+      .map(transfer => transfer.consignmentPath)
+      .filter(path => typeof path === 'string' && path.length > 0))
+
+    if (paths.size !== 1) {
+      throw new NoSuchElementError('The wallet has no single consignment for this asset and transaction.')
+    }
+
+    let file
+    let root
+
+    try {
+      file = fs.realpathSync([...paths][0])
+      root = fs.realpathSync(this._rgb.dataDir)
+    } catch {
+      throw new NoSuchElementError('The consignment file is missing.')
+    }
+
+    if (!file.startsWith(root.endsWith('/') ? root : root + '/') || !fs.statSync(file).isFile()) {
+      throw new ValueError('The consignment is not a file inside the wallet\'s data directory.')
+    }
+
+    return file
+  }
+
+  /**
+   * Returns the consignment of an RGB operation of the wallet (e.g. the proof of a burn), as base64.
+   *
+   * @param {string} assetId - The asset's id.
+   * @param {string} txid - The operation's transaction id.
+   * @returns {string} The consignment file's bytes, in base64.
+   * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
+   * @throws {ValueError} If the consignment is not a file inside the wallet's data directory.
+   * @throws {DisposalError} If the account has been disposed.
+   */
+  getConsignment (assetId, txid) {
+    return base64.encode(new Uint8Array(fs.readFileSync(this.getConsignmentPath(assetId, txid))))
+  }
+
+  /**
+   * Inspects a consignment: the asset, and the operations committed by the selected bundles' witness transactions,
+   * with their inputs and outputs. It does not validate the consignment.
+   *
+   * @param {Object} options - The options.
+   * @param {string} [options.consignmentPath] - The consignment file. If not set, the wallet's consignment of
+   *   `assetId` and `txid`.
+   * @param {string} [options.assetId] - The asset's id, to find the wallet's consignment.
+   * @param {string} [options.txid] - The operation's transaction id, to find the wallet's consignment.
+   * @param {'All' | 'Terminals' | { Witness: string }} [options.bundleFilter] - The bundles to inspect (default: the
+   *   bundle of `txid` if set, otherwise `'Terminals'`, the bundles nothing in the consignment builds on).
+   * @returns {Object} rgb-lib's consignment inspection.
+   * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
+   * @throws {ValueError} If neither a consignment path nor an asset and a transaction are given.
+   * @throws {DisposalError} If the account has been disposed.
+   */
+  inspectConsignment (options = {}) {
+    const path = options.consignmentPath ?? this.getConsignmentPath(options.assetId, options.txid)
+
+    const bundleFilter = options.bundleFilter ?? (options.txid ? { Witness: options.txid } : 'Terminals')
+
+    return rgblib.inspectConsignment(path, bundleFilter)
   }
 
   /**

@@ -4,7 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
 import { fake } from './__mocks__/rgb-lib-bare.js'
-import WalletManagerRgb, { WalletAccountRgb } from '../index.js'
+import WalletManagerRgb, { checkIndexerUrl, WalletAccountRgb } from '../index.js'
 import { ENDPOINTS, MNEMONIC } from './helpers.js'
 
 describe('WalletManagerRgb', () => {
@@ -47,6 +47,15 @@ describe('WalletManagerRgb', () => {
     expect(wallet.keys.accountXpubVanilla).toMatch(/^tpub/)
     expect(wallet.keys.accountXpubColored).toMatch(/^tpub/)
     expect(wallet.keys.accountXpubColored).not.toBe(wallet.keys.accountXpubVanilla)
+  })
+
+  test('checkIndexerUrl returns the protocol for a network, ValueError otherwise', async () => {
+    expect(await checkIndexerUrl('tcp://127.0.0.1:50001', { network: 'utexo' })).toBe('Electrum')
+    expect(fake.checkedIndexers.at(-1)).toEqual({ url: 'tcp://127.0.0.1:50001', bitcoindAuth: null, network: 'Signet' })
+    await expect(checkIndexerUrl('tcp://wrong:1', { network: 'regtest' })).rejects.toThrow(/not usable for regtest.*InvalidIndexer/)
+    await expect(checkIndexerUrl('ftp://x', { network: 'regtest' })).rejects.toThrow(ValueError)
+    await expect(checkIndexerUrl('tcp://x:1', { network: 'nope' })).rejects.toThrow(ValueError)
+    expect(fake.checkedIndexers).toHaveLength(2)
   })
 
   describe('networks', () => {

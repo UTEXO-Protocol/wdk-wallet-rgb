@@ -41,6 +41,13 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     /** @private */
     private _maxFeeSats;
     /**
+     * What the psbts built by the `*Begin` methods must do, by psbt, until they are signed.
+     *
+     * @private
+     * @type {Map<string, Object>}
+     */
+    private _built;
+    /**
      * The account's index (always 0).
      *
      * @type {number}
@@ -96,18 +103,61 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      */
     signTransaction(tx: RgbTransaction): Promise<string>;
     /**
-     * Signs a psbt built by the wallet (e.g. by `sendBegin`, `sendBtcBegin` or `createUtxosBegin`). Before signing, it
-     * checks what any psbt of the wallet must satisfy: every input is the wallet's (taproot, key path), the fee is
-     * positive and within `maxFeeSats`, at most one output pays outside the wallet, an RGB commitment only comes with
-     * colorable inputs, and colorable inputs are only spent by RGB operations. It cannot know where a payment should go:
-     * check that before calling it, or use the methods that build and send in one call.
+     * Signs a psbt built by the wallet (by `sendBegin`, `sendBtcBegin`, `createUtxosBegin`, `burnBegin`,
+     * `inflateBegin` or `drainToBegin`). Before signing, it checks the psbt: every input is the wallet's (taproot, key
+     * path), the fee is positive and within the limits, at most one output pays outside the wallet, an RGB commitment
+     * only comes with colorable inputs, and colorable inputs are only spent by RGB operations or a drain that destroys
+     * assets. A psbt from one of this account's `*Begin` methods is checked against what that call requested (the
+     * operation, a witness invoice's output, the recipient, the utxos created); any other psbt only against what its
+     * own outputs say. The fee limits are `maxFeeSats`, `transactionMaxFee` for bitcoin sends, `transferMaxFee` for RGB
+     * operations and `options.maxFee`; the lowest applies.
+     *
+     * What a `*Begin` call requested is only kept in memory (the last 32 psbts, until signed). A psbt of unknown origin,
+     * e.g. one read back from storage after a restart, may pay its one outside output to any address: pass
+     * `approvedOutputs` with the payment's address and amount (an empty array if it must pay none), or start the
+     * operation again.
      *
      * @param {string} psbt - The psbt (base64).
+     * @param {SignPsbtOptions} [options] - The options.
      * @returns {Promise<string>} The signed psbt (base64).
-     * @throws {ValueError} If the psbt is not a transaction the wallet builds.
+     * @throws {ValueError} If the psbt is not a transaction the wallet builds, or an option is not valid.
+     * @throws {MaximumFeeExceededError} If the psbt's fee exceeds a fee limit.
+     * @throws {AssertionError} If the psbt doesn't match what was requested (an `OnchainSigningError`).
      * @throws {DisposalError} If the account has been disposed.
      */
-    signPsbt(psbt: string): Promise<string>;
+    signPsbt(psbt: string, options?: SignPsbtOptions): Promise<string>;
+    /**
+     * Checks a psbt as `signPsbt` does, without signing it, and returns what the signer would sign: the txid, the fee,
+     * the virtual size once signed, and the inputs and outputs with their role. Show it before calling `signPsbt`.
+     *
+     * @param {string} psbt - The psbt (base64).
+     * @param {SignPsbtOptions} [options] - The options, as for `signPsbt`.
+     * @returns {Promise<PsbtPlan>} The signer's plan.
+     * @throws {ValueError} If the psbt is not a transaction the wallet builds, or an option is not valid.
+     * @throws {MaximumFeeExceededError} If the psbt's fee exceeds a fee limit.
+     * @throws {AssertionError} If the psbt doesn't match what was requested (an `OnchainSigningError`).
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    inspectPsbt(psbt: string, options?: SignPsbtOptions): Promise<PsbtPlan>;
+    /**
+     * Returns what a psbt is checked against: what its `*Begin` call requested, or else what its outputs say, narrowed by
+     * the caller's options.
+     *
+     * @private
+     * @param {string} psbt - The psbt (base64).
+     * @param {SignPsbtOptions} options - The options.
+     * @returns {{ expectation: Object, limit: { maxFee?: bigint, operation: string } }} The expectation and fee limit.
+     */
+    private _reviewOf;
+    /**
+     * Remembers what a psbt built by a `*Begin` method must do. Only the last 32 are kept.
+     *
+     * @private
+     * @param {string} psbt - The psbt (base64).
+     * @param {Object} expectation - The signer's expectation, without the maximum fee.
+     * @returns {string} The psbt.
+     */
+    private _remember;
     /**
      * Returns what the signer checks a psbt of unknown origin against, from the psbt's own outputs.
      *
@@ -140,6 +190,18 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * @throws {DisposalError} If the account has been disposed.
      */
     private _signChecked;
+    /**
+     * Checks a psbt against what the operation should do and against a fee limit.
+     *
+     * @private
+     * @param {string} psbt - The psbt, as built by rgb-lib.
+     * @param {Object} expectation - The signer's expectation, without the maximum fee.
+     * @param {{ maxFee?: number | bigint, operation?: string }} [limit] - A fee limit from the configuration.
+     * @returns {{ signer: Object, full: Object, plan: Object }} The signer, the full expectation and the signer's plan.
+     * @throws {MaximumFeeExceededError} If the psbt's fee exceeds `limit.maxFee`.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    private _inspected;
     /**
      * Runs a function and, if it throws after an RGB operation was started, fails that operation so its allocations
      * are released. If failing it throws too, that error is attached to the original one as `cleanupError`.
@@ -182,6 +244,16 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      */
     transfer(options: TransferOptions): Promise<RgbTransferResult>;
     /**
+     * Returns what the psbt of a transfer must do: pay a witness invoice's output exactly what was requested.
+     *
+     * @private
+     * @param {string} psbt - The psbt (base64).
+     * @param {{ witness: boolean, witnessScriptHex?: string, recipient: Object }} plan - The transfer's plan.
+     * @returns {Object} The signer's expectation.
+     * @throws {AssertionError} If the psbt doesn't pay a witness invoice's output as requested.
+     */
+    private _transferExpectation;
+    /**
      * Returns a read-only copy of the account. It uses the same rgb-lib wallet.
      *
      * @returns {Promise<WalletAccountReadOnlyRgb>} The read-only account.
@@ -208,6 +280,15 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         upTo?: boolean;
     }): Promise<CreateUtxosResult>;
     /**
+     * Builds the dry-run psbt of a utxo creation and what it must do.
+     *
+     * @private
+     * @param {Object} options - The options of `createUtxos`.
+     * @returns {Promise<{ psbt: string, expectation: Object, online: Object }>} The psbt, the signer's expectation and the
+     *   online session.
+     */
+    private _createUtxosPsbt;
+    /**
      * Sends all the wallet's bitcoin to an address. rgb-lib drains every utxo, including those that can hold RGB
      * allocations; if any is spent, `destroyAssets` must be true, since the assets on it are lost. The wallet is not
      * usable afterwards.
@@ -227,6 +308,15 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         destroyAssets?: boolean;
         feeRate?: number;
     }): Promise<TransactionResult>;
+    /**
+     * Builds the dry-run psbt of a drain and what it must do.
+     *
+     * @private
+     * @param {Object} options - The options of `drainTo`.
+     * @returns {Promise<{ psbt: string, expectation: Object, online: Object }>} The psbt, the signer's expectation and the
+     *   online session.
+     */
+    private _drainPsbt;
     /**
      * Creates an invoice to receive an RGB asset.
      *
@@ -326,6 +416,15 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         minConfirmations?: number | bigint | string;
     }): Promise<RgbTransferResult>;
     /**
+     * Starts an inflation: builds its psbt and reserves its allocations.
+     *
+     * @private
+     * @param {Object} options - The options of `inflate`.
+     * @returns {Promise<{ begin: { psbt: string, batchTransferIdx: bigint }, online: Object }>} rgb-lib's result and the
+     *   online session.
+     */
+    private _inflatePsbt;
+    /**
      * Burns an amount of an RGB asset. Only IFA and BFA assets can be burned.
      *
      * @param {{ assetId: string, amount: number | bigint | string, reason?: string, feeRate?: number, minConfirmations?: number | bigint | string }} options -
@@ -342,6 +441,16 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         feeRate?: number;
         minConfirmations?: number | bigint | string;
     }): Promise<RgbTransferResult>;
+    /**
+     * Starts a burn: builds its psbt and reserves its allocations.
+     *
+     * @private
+     * @param {Object} options - The options of `burn`.
+     * @returns {Promise<{ begin: { psbt: string, batchTransferIdx: bigint }, online: Object }>} rgb-lib's result and the
+     *   online session.
+     * @throws {ValueError} If the reason is not 32 bytes in hex.
+     */
+    private _burnPsbt;
     /**
      * Refreshes the pending transfers: fetches consignments and acknowledgements, broadcasts and settles.
      *
@@ -478,7 +587,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *   witness invoice, the bitcoin paid to its output and an optional blinding.
      * @param {number} [options.feeRate] - The fee rate (in sat/vB).
      * @param {number | bigint | string} [options.minConfirmations] - The confirmations required (default: 1).
-     * @returns {Promise<string>} The unsigned psbt (base64).
+     * @returns {Promise<{ psbt: string, batchTransferIdx: number }>} The unsigned psbt (base64) and the index of the
+     *   transfer batch, for `failTransfers`.
      * @throws {ValueError} If the options or the invoice are not valid for this wallet.
      * @throws {DisposalError} If the account has been disposed.
      */
@@ -492,17 +602,29 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         };
         feeRate?: number;
         minConfirmations?: number | bigint | string;
-    }): Promise<string>;
+    }): Promise<{
+        psbt: string;
+        batchTransferIdx: number;
+    }>;
+    /**
+     * Remembers what the psbt of a started RGB operation must do. If that can't be told, fails the operation.
+     *
+     * @private
+     * @param {{ psbt: string, batchTransferIdx: bigint }} begin - rgb-lib's result.
+     * @param {() => Object} expectationOf - Returns the signer's expectation.
+     * @returns {Promise<{ psbt: string, batchTransferIdx: number }>} The psbt and the batch transfer index.
+     */
+    private _begun;
     /**
      * Finishes an RGB transfer started by `sendBegin`: posts the consignment and broadcasts the signed psbt.
      *
      * @param {{ signedPsbt: string }} options - The signed psbt (base64).
-     * @returns {Promise<Object>} rgb-lib's result (`txid`, `batchTransferIdx`).
+     * @returns {Promise<RgbOperationResult>} The transaction's id and the batch transfer index.
      * @throws {DisposalError} If the account has been disposed.
      */
     sendEnd(options: {
         signedPsbt: string;
-    }): Promise<any>;
+    }): Promise<RgbOperationResult>;
     /**
      * Builds the psbt of a bitcoin send without reserving its inputs. Sign it with `signPsbt` and send it with
      * `sendBtcEnd`.
@@ -539,6 +661,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *   fee rate.
      * @returns {Promise<string>} The unsigned psbt (base64).
      * @throws {ValueError} If the number of utxos is not between 1 and 255, or an option is not an integer.
+     * @throws {AssertionError} If the transaction doesn't create the requested utxos.
      * @throws {DisposalError} If the account has been disposed.
      */
     createUtxosBegin(options?: {
@@ -557,6 +680,119 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     createUtxosEnd(options: {
         signedPsbt: string;
     }): Promise<number>;
+    /**
+     * Starts a burn: builds its psbt and reserves its allocations. Sign it with `signPsbt` and finish it with `burnEnd`,
+     * or release it with `failTransfers(batchTransferIdx)`. Only IFA and BFA assets can be burned.
+     *
+     * @param {{ assetId: string, amount: number | bigint | string, reason?: string, feeRate?: number, minConfirmations?: number | bigint | string }} options -
+     *   The options, as for `burn`.
+     * @returns {Promise<{ psbt: string, batchTransferIdx: number }>} The unsigned psbt (base64) and the batch transfer
+     *   index.
+     * @throws {ValueError} If the reason is not 32 bytes in hex.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    burnBegin(options: {
+        assetId: string;
+        amount: number | bigint | string;
+        reason?: string;
+        feeRate?: number;
+        minConfirmations?: number | bigint | string;
+    }): Promise<{
+        psbt: string;
+        batchTransferIdx: number;
+    }>;
+    /**
+     * Finishes a burn started by `burnBegin`: broadcasts the signed psbt.
+     *
+     * @param {{ signedPsbt: string }} options - The signed psbt (base64).
+     * @returns {Promise<RgbOperationResult>} The transaction's id and the batch transfer index.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    burnEnd(options: {
+        signedPsbt: string;
+    }): Promise<RgbOperationResult>;
+    /**
+     * Starts an inflation: builds its psbt and reserves its allocations. Sign it with `signPsbt` and finish it with
+     * `inflateEnd`, or release it with `failTransfers(batchTransferIdx)`.
+     *
+     * @param {{ assetId: string, amounts: Array<number | bigint | string>, feeRate?: number, minConfirmations?: number | bigint | string }} options -
+     *   The options, as for `inflate`.
+     * @returns {Promise<{ psbt: string, batchTransferIdx: number }>} The unsigned psbt (base64) and the batch transfer
+     *   index.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    inflateBegin(options: {
+        assetId: string;
+        amounts: Array<number | bigint | string>;
+        feeRate?: number;
+        minConfirmations?: number | bigint | string;
+    }): Promise<{
+        psbt: string;
+        batchTransferIdx: number;
+    }>;
+    /**
+     * Finishes an inflation started by `inflateBegin`: broadcasts the signed psbt.
+     *
+     * @param {{ signedPsbt: string }} options - The signed psbt (base64).
+     * @returns {Promise<RgbOperationResult>} The transaction's id and the batch transfer index.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    inflateEnd(options: {
+        signedPsbt: string;
+    }): Promise<RgbOperationResult>;
+    /**
+     * Builds the psbt of a drain without reserving its inputs. Sign it with `signPsbt` and send it with `drainToEnd`.
+     *
+     * @param {{ address: string, destroyAssets?: boolean, feeRate?: number }} options - The options, as for `drainTo`.
+     * @returns {Promise<string>} The unsigned psbt (base64).
+     * @throws {ValueError} If the address is not valid, or the drain spends utxos that can hold RGB allocations and
+     *   `destroyAssets` is not true.
+     * @throws {AssertionError} If the transaction doesn't pay the requested address.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    drainToBegin(options: {
+        address: string;
+        destroyAssets?: boolean;
+        feeRate?: number;
+    }): Promise<string>;
+    /**
+     * Broadcasts a drain signed with `signPsbt`.
+     *
+     * @param {{ signedPsbt: string }} options - The signed psbt (base64).
+     * @returns {Promise<string>} The transaction's id.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    drainToEnd(options: {
+        signedPsbt: string;
+    }): Promise<string>;
+    /**
+     * Imports an asset's contract (e.g. one exported with `exportContract`), so the wallet knows the asset before
+     * receiving it.
+     *
+     * @param {{ contractPath: string, mediaFilePaths?: string[] }} options - The contract file's path and the paths of
+     *   its media files.
+     */
+    importContract(options: {
+        contractPath: string;
+        mediaFilePaths?: string[];
+    }): void;
+    /**
+     * Exports an asset's contract to a directory.
+     *
+     * @param {{ assetId: string, destinationDir: string }} options - The asset's id and the directory.
+     * @returns {string} The exported contract file's path.
+     */
+    exportContract(options: {
+        assetId: string;
+        destinationDir: string;
+    }): string;
+    /**
+     * Returns the mints that the transfer received for a recipient id pays.
+     *
+     * @param {string} recipientId - The recipient id of a `receiveAsset` invoice.
+     * @returns {Object | null} rgb-lib's mints, or null if the transfer pays none.
+     */
+    getReceivedMint(recipientId: string): any | null;
 }
 export type IWalletAccount = import("@tetherto/wdk-wallet").IWalletAccount;
 export type KeyPair = import("@tetherto/wdk-wallet").KeyPair;
@@ -607,6 +843,74 @@ export type RgbTransferResult = {
      * - The index rgb-lib gives the transfer batch.
      */
     batchTransferIdx: number;
+};
+export type RgbOperationResult = {
+    /**
+     * - The transaction's id.
+     */
+    txid: string;
+    /**
+     * - The index rgb-lib gives the transfer batch.
+     */
+    batchTransferIdx: number;
+    /**
+     * - The entropy of the operation's merkle tree.
+     */
+    entropy: bigint;
+};
+export type SignPsbtOptions = {
+    /**
+     * - The only output that may
+     * pay outside the wallet (at most one): its address and amount (in satoshis). An empty array allows none.
+     */
+    approvedOutputs?: Array<{
+        address: string;
+        amount: number | bigint | string;
+    }>;
+    /**
+     * - The maximum fee (in satoshis).
+     */
+    maxFee?: number | bigint | string;
+};
+export type PsbtPlan = {
+    /**
+     * - The operation checked.
+     */
+    kind: "btc-send" | "btc-drain" | "rgb-output" | "rgb-send" | "rgb-burn";
+    /**
+     * - The hash of the psbt checked (hex).
+     */
+    psbtSha256: string;
+    /**
+     * - The transaction's id (it doesn't change when the psbt is signed).
+     */
+    txid: string;
+    /**
+     * - The fee (in satoshis).
+     */
+    feeSats: string;
+    /**
+     * - The virtual size once signed (in vbytes).
+     */
+    vsize: number;
+    /**
+     * - The inputs.
+     */
+    inputs: ReadonlyArray<{
+        outpoint: string;
+        amountSats: string;
+        role: "vanilla" | "colored";
+    }>;
+    /**
+     * -
+     * The outputs: paying outside the wallet (`approved`), the RGB commitment, or the wallet's own.
+     */
+    outputs: ReadonlyArray<{
+        index: number;
+        scriptHex: string;
+        amountSats: string;
+        role: "approved" | "rgb-commitment" | "vanilla" | "colored";
+    }>;
 };
 export type CreateUtxosResult = {
     /**

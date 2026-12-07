@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
-import { mkdtempSync } from 'fs'
 import { tmpdir } from 'os'
 import { p2wpkh } from '@scure/btc-signer'
 import { HDKey } from '@scure/bip32'
 import { join } from 'path'
 import { AssertionError, DisposalError, MaximumFeeExceededError, NoSuchElementError, ValueError } from '@tetherto/wdk-wallet'
 import { base58, hex } from '@scure/base'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'fs'
 import { fake } from './__mocks__/rgb-lib-bare.js'
 import WalletManagerRgb, { WalletAccountReadOnlyRgb } from '../index.js'
 import { buildPsbt, ENDPOINTS, isFinalized, MNEMONIC, RECIPIENT, RECIPIENT_SCRIPT, witnessRecipientId } from './helpers.js'
@@ -17,10 +17,11 @@ describe('WalletAccountRgb', () => {
   let account
   let wallet
   let seed
+  let dataDir
 
   beforeEach(async () => {
     fake.reset()
-    const dataDir = mkdtempSync(join(tmpdir(), 'wdk-rgb-'))
+    dataDir = mkdtempSync(join(tmpdir(), 'wdk-rgb-'))
     manager = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir, ...ENDPOINTS, transferMaxFee: 5000, transactionMaxFee: 4000 })
     seed = manager.seed
     account = await manager.getAccount()
@@ -388,6 +389,108 @@ describe('WalletAccountRgb', () => {
     })
   })
 
+  describe('psbts of the *Begin methods, inspectPsbt and signPsbt options', () => {
+    const btcPsbt = (amount, fee = 1000n) => buildPsbt(seed, {
+      inputs: [{ coin: 1, index: 3, amount: 100_000n }],
+      outputs: [{ script: RECIPIENT_SCRIPT, amount }, { coin: 1, index: 4, amount: 100_000n - amount - fee }]
+    })
+    const burnPsbt = () => buildPsbt(seed, {
+      inputs: [{ coin: 827167, index: 0, amount: 1000n }, { coin: 1, index: 3, amount: 10_000n }],
+      outputs: [{ script: COMMITMENT, amount: 0n }, { coin: 827167, index: 1, amount: 1000n }, { coin: 1, index: 4, amount: 9000n }]
+    })
+
+    test('inspectPsbt returns the plan signPsbt signs', async () => {
+      const psbt = btcPsbt(30_000n)
+      const plan = await account.inspectPsbt(psbt)
+      expect(plan).toMatchObject({ kind: 'btc-send', feeSats: '1000' })
+      expect(plan.outputs.map(o => o.role)).toEqual(['approved', 'vanilla'])
+      expect(plan.inputs).toHaveLength(1)
+      expect(isFinalized(await account.signPsbt(psbt))).toBe(true)
+    })
+
+    test('a psbt from sendBtcBegin is checked against the requested payment', async () => {
+      wallet.results.sendBtcBegin = btcPsbt(31_000n)
+      const psbt = await account.sendBtcBegin({ address: RECIPIENT, amount: 30_000, feeRate: 1 })
+      await expect(account.signPsbt(psbt)).rejects.toThrow(AssertionError)
+    })
+
+    test('approvedOutputs narrows the payment; the fee limits apply', async () => {
+      const psbt = btcPsbt(30_000n)
+      expect(isFinalized(await account.signPsbt(psbt, { approvedOutputs: [{ address: RECIPIENT, amount: 30_000 }] }))).toBe(true)
+      await expect(account.signPsbt(psbt, { approvedOutputs: [{ address: RECIPIENT, amount: 29_000 }] })).rejects.toThrow(AssertionError)
+      await expect(account.signPsbt(psbt, { approvedOutputs: [] })).rejects.toThrow(AssertionError)
+      await expect(account.signPsbt(psbt, { approvedOutputs: [{ address: 'nope', amount: 1 }] })).rejects.toThrow(ValueError)
+      await expect(account.signPsbt(psbt, { maxFee: 999 })).rejects.toThrow(MaximumFeeExceededError)
+      await expect(account.signPsbt(btcPsbt(30_000n, 4001n))).rejects.toThrow(MaximumFeeExceededError)
+      await expect(account.inspectPsbt(btcPsbt(30_000n, 4001n))).rejects.toThrow(MaximumFeeExceededError)
+      await expect(account.signPsbt(burnPsbt(), { maxFee: 999 })).rejects.toThrow(MaximumFeeExceededError)
+    })
+
+    test('burnBegin, signPsbt, burnEnd', async () => {
+      const psbt = burnPsbt()
+      wallet.results.burnBegin = { psbt, batchTransferIdx: 4n }
+      expect(await account.burnBegin({ assetId: 'rgb:asset', amount: 5, feeRate: 1 })).toEqual({ psbt, batchTransferIdx: 4 })
+      expect((await account.inspectPsbt(psbt)).kind).toBe('rgb-burn')
+      const signed = await account.signPsbt(psbt)
+      wallet.results.burnEnd = { txid: 'txid-burn', batchTransferIdx: 4n, entropy: 1n }
+      expect(await account.burnEnd({ signedPsbt: signed })).toEqual({ txid: 'txid-burn', batchTransferIdx: 4, entropy: 1n })
+      expect(wallet.calls.find(c => c[0] === 'burnEnd')[2]).toBe(signed)
+    })
+
+    test('inflateBegin and inflateEnd', async () => {
+      const psbt = burnPsbt()
+      wallet.results.inflateBegin = { psbt, batchTransferIdx: 5n }
+      expect(await account.inflateBegin({ assetId: 'rgb:ifa', amounts: [10], feeRate: 1 })).toEqual({ psbt, batchTransferIdx: 5 })
+      expect(wallet.calls.find(c => c[0] === 'inflateBegin').slice(2)).toEqual(['rgb:ifa', [10n], 1n, 1n, false])
+      wallet.results.inflateEnd = { txid: 'txid-inflate', batchTransferIdx: 5n, entropy: 2n }
+      expect(await account.inflateEnd({ signedPsbt: await account.signPsbt(psbt) })).toMatchObject({ batchTransferIdx: 5 })
+    })
+
+    test('drainToBegin lets signPsbt spend colorable inputs only with destroyAssets', async () => {
+      const drain = buildPsbt(seed, {
+        inputs: [{ coin: 827167, index: 0, amount: 1000n }, { coin: 1, index: 3, amount: 10_000n }],
+        outputs: [{ script: RECIPIENT_SCRIPT, amount: 10_000n }]
+      })
+      wallet.results.drainToBegin = drain
+      await expect(account.drainToBegin({ address: RECIPIENT, feeRate: 1 })).rejects.toThrow(/destroyAssets/)
+      await expect(account.signPsbt(drain)).rejects.toThrow(/colorable/)
+      expect(await account.drainToBegin({ address: RECIPIENT, destroyAssets: true, feeRate: 1 })).toBe(drain)
+      const signed = await account.signPsbt(drain)
+      expect(isFinalized(signed)).toBe(true)
+      wallet.results.drainToEnd = 'txid-drain'
+      expect(await account.drainToEnd({ signedPsbt: signed })).toBe('txid-drain')
+    })
+
+    test('importContract, exportContract and getReceivedMint call rgb-lib', () => {
+      account.importContract({ contractPath: '/c.rgb' })
+      expect(wallet.calls.at(-1)).toEqual(['importContract', '/c.rgb', []])
+      wallet.results.exportContract = '/out/c.rgb'
+      expect(account.exportContract({ assetId: 'rgb:asset', destinationDir: '/out' })).toBe('/out/c.rgb')
+      wallet.results.getReceivedMint = null
+      expect(account.getReceivedMint('utxob:abc')).toBe(null)
+      expect(wallet.calls.at(-1)).toEqual(['getReceivedMint', 'utxob:abc'])
+    })
+
+    test('getConsignment reads the consignment of a transfer inside the data directory', () => {
+      const dir = join(dataDir, 'transfers', 'x')
+      mkdirSync(dir, { recursive: true })
+      const file = join(dir, 'consignment_out')
+      writeFileSync(file, Uint8Array.from([1, 2, 3]))
+      wallet.results.listTransfers = [{ txid: 'aa', consignmentPath: file }, { txid: 'aa', consignmentPath: file }]
+      expect(account.getConsignmentPath('rgb:asset', 'aa')).toBe(realpathSync(file))
+      expect(wallet.calls.at(-1).slice(1)).toEqual([{ Id: 'rgb:asset' }, { Txid: 'aa' }])
+      expect(account.getConsignment('rgb:asset', 'aa')).toBe('AQID')
+      expect(account.inspectConsignment({ assetId: 'rgb:asset', txid: 'aa' })).toEqual({ assetId: 'rgb:asset' })
+      expect(fake.inspected.at(-1)).toEqual({ path: realpathSync(file), bundleFilter: { Witness: 'aa' } })
+      account.inspectConsignment({ consignmentPath: '/elsewhere.rgb' })
+      expect(fake.inspected.at(-1)).toEqual({ path: '/elsewhere.rgb', bundleFilter: 'Terminals' })
+      wallet.results.listTransfers = [{ txid: 'aa', consignmentPath: tmpdir() }]
+      expect(() => account.getConsignmentPath('rgb:asset', 'aa')).toThrow(ValueError)
+      wallet.results.listTransfers = []
+      expect(() => account.getConsignment('rgb:asset', 'aa')).toThrow(NoSuchElementError)
+    })
+  })
+
   describe('2.x methods', () => {
     const invoice = 'rgb:invoice'
 
@@ -403,12 +506,13 @@ describe('WalletAccountRgb', () => {
 
     test('sendBegin builds the transfer psbt from the invoice; sendEnd finishes it', async () => {
       wallet.results.sendBegin = { psbt: 'psbt-begin', batchTransferIdx: 3n }
-      expect(await account.sendBegin({ invoice, amount: 10, feeRate: 2, minConfirmations: 2 })).toBe('psbt-begin')
+      expect(await account.sendBegin({ invoice, amount: 10, feeRate: 2, minConfirmations: 2 }))
+        .toEqual({ psbt: 'psbt-begin', batchTransferIdx: 3 })
       const [, , recipientMap, donation, feeRate, minConf] = wallet.calls.find(c => c[0] === 'sendBegin')
       expect(recipientMap['rgb:asset'][0]).toMatchObject({ recipientId: 'bcrt:utxob:abc', assignment: { Fungible: 10n } })
       expect([donation, feeRate, minConf]).toEqual([false, 2n, 2n])
       wallet.results.sendEnd = { txid: 'txid-end', batchTransferIdx: 3n }
-      expect(await account.sendEnd({ signedPsbt: 'signed' })).toEqual({ txid: 'txid-end', batchTransferIdx: 3n })
+      expect(await account.sendEnd({ signedPsbt: 'signed' })).toEqual({ txid: 'txid-end', batchTransferIdx: 3 })
       expect(wallet.calls.find(c => c[0] === 'sendEnd')[2]).toBe('signed')
     })
 
@@ -427,8 +531,12 @@ describe('WalletAccountRgb', () => {
       expect(wallet.calls.find(c => c[0] === 'sendBtcBegin').slice(2)).toEqual([RECIPIENT, 5000n, 2n, false, true])
       wallet.results.sendBtcEnd = 'txid-btc'
       expect(await account.sendBtcEnd({ signedPsbt: 'signed' })).toBe('txid-btc')
-      wallet.results.createUtxosBegin = 'psbt-utxos'
-      expect(await account.createUtxosBegin({ upTo: true, num: 3, size: 2000, feeRate: 1 })).toBe('psbt-utxos')
+      const utxos = buildPsbt(seed, {
+        inputs: [{ coin: 1, index: 3, amount: 50_000n }],
+        outputs: [{ coin: 827167, index: 0, amount: 2000n }, { coin: 1, index: 5, amount: 47_500n }]
+      })
+      wallet.results.createUtxosBegin = utxos
+      expect(await account.createUtxosBegin({ upTo: true, num: 3, size: 2000, feeRate: 1 })).toBe(utxos)
       expect(wallet.calls.find(c => c[0] === 'createUtxosBegin').slice(2)).toEqual([true, 3n, 2000n, 1n, false, true])
       wallet.results.createUtxosEnd = 3n
       expect(await account.createUtxosEnd({ signedPsbt: 'signed' })).toBe(3)

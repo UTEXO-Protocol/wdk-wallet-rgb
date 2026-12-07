@@ -216,6 +216,53 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
      */
     getAssetMetadata(assetId: string): any;
     /**
+     * Returns the path of the consignment of an RGB operation of the wallet (a transfer, a burn, an issuance's
+     * inflation...), as rgb-lib saved it in the data directory.
+     *
+     * @param {string} assetId - The asset's id.
+     * @param {string} txid - The operation's transaction id.
+     * @returns {string} The consignment file's path.
+     * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
+     * @throws {ValueError} If the consignment is not a file inside the wallet's data directory.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    getConsignmentPath(assetId: string, txid: string): string;
+    /**
+     * Returns the consignment of an RGB operation of the wallet (e.g. the proof of a burn), as base64.
+     *
+     * @param {string} assetId - The asset's id.
+     * @param {string} txid - The operation's transaction id.
+     * @returns {string} The consignment file's bytes, in base64.
+     * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
+     * @throws {ValueError} If the consignment is not a file inside the wallet's data directory.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    getConsignment(assetId: string, txid: string): string;
+    /**
+     * Inspects a consignment: the asset, and the operations committed by the selected bundles' witness transactions,
+     * with their inputs and outputs. It does not validate the consignment.
+     *
+     * @param {Object} options - The options.
+     * @param {string} [options.consignmentPath] - The consignment file. If not set, the wallet's consignment of
+     *   `assetId` and `txid`.
+     * @param {string} [options.assetId] - The asset's id, to find the wallet's consignment.
+     * @param {string} [options.txid] - The operation's transaction id, to find the wallet's consignment.
+     * @param {'All' | 'Terminals' | { Witness: string }} [options.bundleFilter] - The bundles to inspect (default: the
+     *   bundle of `txid` if set, otherwise `'Terminals'`, the bundles nothing in the consignment builds on).
+     * @returns {Object} rgb-lib's consignment inspection.
+     * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
+     * @throws {ValueError} If neither a consignment path nor an asset and a transaction are given.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    inspectConsignment(options?: {
+        consignmentPath?: string;
+        assetId?: string;
+        txid?: string;
+        bundleFilter?: "All" | "Terminals" | {
+            Witness: string;
+        };
+    }): any;
+    /**
      * Lists the wallet's RGB transfers.
      *
      * @param {string} [assetId] - If set, only lists the transfers of this asset.
