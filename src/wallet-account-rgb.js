@@ -20,7 +20,7 @@ import { HDKey } from '@scure/bip32'
 import { sodium_memzero } from 'sodium-universal'
 
 import WalletAccountReadOnlyRgb, { sharedWallet } from './wallet-account-read-only-rgb.js'
-import { bitcoinNetworkOf, normalizeNetwork } from './rgb-wallet.js'
+import { bitcoinNetworkOf, normalizeNetwork, toInteger } from './rgb-wallet.js'
 import { deriveOnchainSigner } from './signer.js'
 import { addressScript, psbtInputs, psbtOutputs } from './psbt.js'
 
@@ -51,6 +51,19 @@ import { addressScript, psbtInputs, psbtOutputs } from './psbt.js'
 const DEFAULT_MAX_FEE_SATS = 1_000_000n
 
 const BURN_REASON_REGEX = /^[0-9a-fA-F]{64}$/
+
+function amountsOf (amounts) {
+  if (!Array.isArray(amounts)) {
+    throw new ValueError('The amounts must be an array.')
+  }
+  return amounts.map(amount => toInteger(amount, 'amount'))
+}
+
+function batchIndexOf (batchTransferIdx) {
+  return batchTransferIdx === undefined || batchTransferIdx === null
+    ? null
+    : toInteger(batchTransferIdx, 'batch transfer index')
+}
 
 /** @implements {IWalletAccount} */
 export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
@@ -219,7 +232,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    *
    * @private
    * @template T
-   * @param {number} batchTransferIdx - The operation's batch transfer index.
+   * @param {bigint} batchTransferIdx - The operation's batch transfer index.
    * @param {() => Promise<T>} fn - The function.
    * @returns {Promise<T>} The function's result.
    */
@@ -227,7 +240,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     try {
       return await fn()
     } catch (error) {
-      if (Number.isInteger(batchTransferIdx)) {
+      if (typeof batchTransferIdx === 'bigint') {
         try {
           this._wallet.failTransfers(this._online(), batchTransferIdx, false, false)
         } catch (cleanupError) {
@@ -253,7 +266,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   async sendTransaction (tx) {
     const scriptHex = addressScript(tx.to, this._bitcoinNetwork)
 
-    const amountSats = BigInt(tx.value)
+    const amountSats = toInteger(tx.value, 'value')
 
     if (amountSats <= 0n) {
       throw new ValueError('The value must be positive.')
@@ -264,7 +277,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     const online = this._online()
 
     // A dry run reserves no input, so a refused psbt leaves nothing behind. Its psbt can still be completed.
-    const psbt = this._wallet.sendBtcBegin(online, tx.to, amountSats, feeRate, false, true)
+    const psbt = this._wallet.sendBtcBegin(online, tx.to, amountSats, BigInt(feeRate), false, true)
 
     const { signedPsbt, plan } = this._signChecked(psbt, {
       kind: 'btc-send',
@@ -293,8 +306,9 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
     const online = this._online()
 
-    const begin = this._wallet.sendBegin(online, recipientMap, false, feeRate, minConfirmations,
-      expirationTimestamp, this._rgb.transportEndpoint, false)
+    const begin = this._wallet.sendBegin(online, recipientMap, false, BigInt(feeRate),
+      toInteger(minConfirmations, 'number of confirmations'), BigInt(expirationTimestamp), this._rgb.transportEndpoint,
+      false)
 
     return this._orFail(begin.batchTransferIdx, async () => {
       const approvedOutputs = []
@@ -316,7 +330,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
       const result = this._wallet.sendEnd(online, signedPsbt)
 
-      return { hash: result.txid, fee: BigInt(plan.feeSats), batchTransferIdx: result.batchTransferIdx }
+      return { hash: result.txid, fee: BigInt(plan.feeSats), batchTransferIdx: Number(result.batchTransferIdx) }
     })
   }
 
@@ -358,19 +372,19 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * Creates utxos that can hold RGB allocations. If the funds are short, fewer utxos are created.
    *
    * @param {Object} [options] - The options.
-   * @param {number} [options.num] - The number of utxos to create (default: 5).
-   * @param {number} [options.size] - The size of each utxo (in satoshis, default: 1000).
+   * @param {number | bigint | string} [options.num] - The number of utxos to create (default: 5).
+   * @param {number | bigint | string} [options.size] - The size of each utxo (in satoshis, default: 1000).
    * @param {number} [options.feeRate] - The fee rate (in sat/vB).
    * @returns {Promise<CreateUtxosResult>} The operation's result.
-   * @throws {ValueError} If the number of utxos is not between 1 and 255.
+   * @throws {ValueError} If the number of utxos is not between 1 and 255, or an option is not an integer.
    * @throws {AssertionError} If the transaction doesn't create the requested utxos.
    * @throws {DisposalError} If the account has been disposed.
    */
   async createUtxos (options = {}) {
-    const num = options.num ?? 5
-    const size = options.size ?? 1_000
+    const num = toInteger(options.num ?? 5, 'number of utxos')
+    const size = toInteger(options.size ?? 1_000, 'utxo size')
 
-    if (!Number.isInteger(num) || num < 1 || num > 255) {
+    if (num < 1n || num > 255n) {
       throw new ValueError('The number of utxos must be between 1 and 255.')
     }
 
@@ -379,7 +393,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     const online = this._online()
 
     // A dry run reserves no input, so a refused psbt leaves nothing behind.
-    const psbt = this._wallet.createUtxosBegin(online, false, num, size, feeRate, false, true)
+    const psbt = this._wallet.createUtxosBegin(online, false, num, size, BigInt(feeRate), false, true)
 
     const count = psbtOutputs(psbt, this._bitcoinNetwork).filter(o => o.owner === 'colored').length
 
@@ -420,7 +434,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     const online = this._online()
 
     // A dry run reserves no input, so a refused drain leaves nothing behind. Its psbt can still be completed.
-    const psbt = this._wallet.drainToBegin(online, options.address, feeRate, true)
+    const psbt = this._wallet.drainToBegin(online, options.address, BigInt(feeRate), true)
 
     const spendsColored = psbtInputs(psbt, this._bitcoinNetwork).some(i => i.owner === 'colored')
 
@@ -449,20 +463,20 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    *
    * @param {Object} [options] - The options.
    * @param {string} [options.assetId] - The asset to receive. If not set, any asset.
-   * @param {number | bigint} [options.amount] - The amount to receive. If not set, any amount.
+   * @param {number | bigint | string} [options.amount] - The amount to receive. If not set, any amount.
    * @param {boolean} [options.witness] - If true, receives to a new output paid by the sender instead of blinding one
    *   of the wallet's utxos.
-   * @param {number} [options.durationSeconds] - The invoice's lifetime (in seconds, default: 86400).
-   * @param {number} [options.minConfirmations] - The confirmations required (default: 1).
+   * @param {number | bigint | string} [options.durationSeconds] - The invoice's lifetime (in seconds, default: 86400).
+   * @param {number | bigint | string} [options.minConfirmations] - The confirmations required (default: 1).
    * @param {string[]} [options.transportEndpoints] - The RGB proxies (default: the configured one).
    * @returns {Promise<Object>} rgb-lib's receive data (invoice, recipient id, expiration timestamp, ...).
    * @throws {DisposalError} If the account has been disposed.
    */
   async receiveAsset (options = {}) {
-    const assignment = options.amount === undefined ? 'Any' : { Fungible: BigInt(options.amount) }
+    const assignment = options.amount === undefined ? 'Any' : { Fungible: toInteger(options.amount, 'amount') }
     const policy = options.amount === undefined ? 'Whatever' : 'Exact'
 
-    const expiration = Math.floor(Date.now() / 1000) + (options.durationSeconds ?? 86_400)
+    const expiration = BigInt(Math.floor(Date.now() / 1000)) + toInteger(options.durationSeconds ?? 86_400, 'duration')
 
     const endpoints = options.transportEndpoints ?? [this._rgb.transportEndpoint]
 
@@ -470,62 +484,64 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     const online = endpoints.length ? this._online() : null
 
     const args = [online, options.assetId ?? null, assignment, policy, expiration, endpoints,
-      options.minConfirmations ?? 1]
+      toInteger(options.minConfirmations ?? 1, 'number of confirmations'), null, null]
 
-    return options.witness ? this._wallet.witnessReceive(...args) : this._wallet.blindReceive(...args)
+    return options.witness ? this._wallet.witnessReceive(...args, null) : this._wallet.blindReceive(...args)
   }
 
   /**
    * Issues a non-inflatable asset (NIA).
    *
-   * @param {{ ticker: string, name: string, precision: number, amounts: Array<number | bigint> }} options - The
+   * @param {{ ticker: string, name: string, precision: number | bigint | string, amounts: Array<number | bigint | string> }} options - The
    *   asset's ticker, name and precision, and the amounts to issue.
    * @returns {Object} The issued asset.
    */
   issueAssetNia (options) {
-    return this._wallet.issueAssetNia(options.ticker, options.name, options.precision, options.amounts)
+    return this._wallet.issueAssetNIA(options.ticker, options.name, toInteger(options.precision, 'precision'),
+      amountsOf(options.amounts))
   }
 
   /**
    * Issues a collectible fungible asset (CFA).
    *
-   * @param {{ name: string, details?: string, precision: number, amounts: Array<number | bigint>, filePath?: string }} options -
+   * @param {{ name: string, details?: string, precision: number | bigint | string, amounts: Array<number | bigint | string>, filePath?: string }} options -
    *   The asset's name, details and precision, the amounts to issue, and an optional media file.
    * @returns {Object} The issued asset.
    */
   issueAssetCfa (options) {
-    return this._wallet.issueAssetCfa(options.name, options.details ?? null, options.precision, options.amounts,
-      options.filePath ?? null)
+    return this._wallet.issueAssetCFA(options.name, options.details ?? null, toInteger(options.precision, 'precision'),
+      amountsOf(options.amounts), options.filePath ?? null)
   }
 
   /**
    * Issues a unique digital asset (UDA).
    *
-   * @param {{ ticker: string, name: string, details?: string, precision: number, mediaFilePath?: string, attachmentsFilePaths?: string[] }} options -
+   * @param {{ ticker: string, name: string, details?: string, precision: number | bigint | string, mediaFilePath?: string, attachmentsFilePaths?: string[] }} options -
    *   The asset's ticker, name, details and precision, and its media and attachment files.
    * @returns {Object} The issued asset.
    */
   issueAssetUda (options) {
-    return this._wallet.issueAssetUda(options.ticker, options.name, options.details ?? null, options.precision,
-      options.mediaFilePath ?? null, options.attachmentsFilePaths ?? [])
+    return this._wallet.issueAssetUDA(options.ticker, options.name, options.details ?? null,
+      toInteger(options.precision, 'precision'), options.mediaFilePath ?? null, options.attachmentsFilePaths ?? [])
   }
 
   /**
    * Issues an inflatable fungible asset (IFA).
    *
-   * @param {{ ticker: string, name: string, precision: number, amounts: Array<number | bigint>, inflationAmounts?: Array<number | bigint>, rejectListUrl?: string }} options -
+   * @param {{ ticker: string, name: string, precision: number | bigint | string, amounts: Array<number | bigint | string>, inflationAmounts?: Array<number | bigint | string>, rejectListUrl?: string }} options -
    *   The asset's ticker, name and precision, the amounts to issue, the inflation rights, and an optional reject list.
    * @returns {Object} The issued asset.
    */
   issueAssetIfa (options) {
-    return this._wallet.issueAssetIfa(options.ticker, options.name, options.precision, options.amounts,
-      options.inflationAmounts ?? [], options.rejectListUrl ?? null)
+    return this._wallet.issueAssetIFA(options.ticker, options.name, toInteger(options.precision, 'precision'),
+      amountsOf(options.amounts), amountsOf(options.inflationAmounts ?? []), options.rejectListUrl ?? null, false, null,
+      false)
   }
 
   /**
    * Inflates an inflatable fungible asset (IFA).
    *
-   * @param {{ assetId: string, amounts: Array<number | bigint>, feeRate?: number, minConfirmations?: number }} options -
+   * @param {{ assetId: string, amounts: Array<number | bigint | string>, feeRate?: number, minConfirmations?: number | bigint | string }} options -
    *   The asset's id, the amounts to issue, the fee rate (in sat/vB) and the confirmations required.
    * @returns {Promise<RgbTransferResult>} The operation's result.
    * @throws {DisposalError} If the account has been disposed.
@@ -535,22 +551,22 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
     const online = this._online()
 
-    const begin = this._wallet.inflateBegin(online, options.assetId, options.amounts, feeRate,
-      options.minConfirmations ?? 1, false)
+    const begin = this._wallet.inflateBegin(online, options.assetId, amountsOf(options.amounts), BigInt(feeRate),
+      toInteger(options.minConfirmations ?? 1, 'number of confirmations'), false)
 
     return this._orFail(begin.batchTransferIdx, async () => {
       const { signedPsbt, plan } = this._signChecked(begin.psbt, { kind: 'rgb-send' })
 
       const result = this._wallet.inflateEnd(online, signedPsbt)
 
-      return { hash: result.txid, fee: BigInt(plan.feeSats), batchTransferIdx: result.batchTransferIdx }
+      return { hash: result.txid, fee: BigInt(plan.feeSats), batchTransferIdx: Number(result.batchTransferIdx) }
     })
   }
 
   /**
    * Burns an amount of an RGB asset. Only IFA and BFA assets can be burned.
    *
-   * @param {{ assetId: string, amount: number | bigint, reason?: string, feeRate?: number, minConfirmations?: number }} options -
+   * @param {{ assetId: string, amount: number | bigint | string, reason?: string, feeRate?: number, minConfirmations?: number | bigint | string }} options -
    *   The asset's id, the amount to burn, the reason (32 bytes, hex), the fee rate (in sat/vB) and the confirmations
    *   required.
    * @returns {Promise<RgbTransferResult>} The operation's result.
@@ -566,15 +582,15 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
     const online = this._online()
 
-    const begin = this._wallet.burnBegin(online, options.assetId, options.amount, options.reason ?? null,
-      feeRate, options.minConfirmations ?? 1, false)
+    const begin = this._wallet.burnBegin(online, options.assetId, toInteger(options.amount, 'amount'),
+      options.reason ?? null, BigInt(feeRate), toInteger(options.minConfirmations ?? 1, 'number of confirmations'), false)
 
     return this._orFail(begin.batchTransferIdx, async () => {
       const { signedPsbt, plan } = this._signChecked(begin.psbt, { kind: 'rgb-burn' })
 
       const result = this._wallet.burnEnd(online, signedPsbt)
 
-      return { hash: result.txid, fee: BigInt(plan.feeSats), batchTransferIdx: result.batchTransferIdx }
+      return { hash: result.txid, fee: BigInt(plan.feeSats), batchTransferIdx: Number(result.batchTransferIdx) }
     })
   }
 
@@ -591,33 +607,42 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   /**
    * Syncs the wallet with the indexer.
    *
-   * @param {Object} options - rgb-lib's sync options (e.g. `{ keychain: 'Colored', strategy: 'FullSync' }`).
+   * @param {Object} options - rgb-lib's sync options (e.g. `{ keychain: 'Colored', strategy: 'FullSync' }`, or
+   *   `{ keychain: { Vanilla: { lookback: 20 } }, strategy: 'FullSync' }`).
    * @returns {Object} The sync's result.
+   * @throws {ValueError} If the vanilla keychain's lookback is not an integer.
    */
   sync (options) {
-    return this._wallet.sync(this._online(), options)
+    const vanilla = options?.keychain?.Vanilla
+
+    // rgb-lib-bare takes the lookback as BigInt; the caller's object is left as is
+    const syncOptions = vanilla
+      ? { ...options, keychain: { Vanilla: { ...vanilla, lookback: toInteger(vanilla.lookback, 'lookback') } } }
+      : options
+
+    return this._wallet.sync(this._online(), syncOptions)
   }
 
   /**
    * Fails pending transfers, releasing their allocations.
    *
-   * @param {{ batchTransferIdx?: number, noAssetOnly?: boolean }} [options] - The transfer to fail. If not set, all
+   * @param {{ batchTransferIdx?: number | bigint | string, noAssetOnly?: boolean }} [options] - The transfer to fail. If not set, all
    *   eligible transfers.
    * @returns {boolean} True if any transfer was failed.
    */
   failTransfers (options = {}) {
-    return this._wallet.failTransfers(this._online(), options.batchTransferIdx ?? null, !!options.noAssetOnly, false)
+    return this._wallet.failTransfers(this._online(), batchIndexOf(options.batchTransferIdx), !!options.noAssetOnly, false)
   }
 
   /**
    * Deletes failed transfers.
    *
-   * @param {{ batchTransferIdx?: number, noAssetOnly?: boolean }} [options] - The transfer to delete. If not set, all
+   * @param {{ batchTransferIdx?: number | bigint | string, noAssetOnly?: boolean }} [options] - The transfer to delete. If not set, all
    *   failed transfers.
    * @returns {boolean} True if any transfer was deleted.
    */
   deleteTransfers (options = {}) {
-    return this._wallet.deleteTransfers(options.batchTransferIdx ?? null, !!options.noAssetOnly)
+    return this._wallet.deleteTransfers(batchIndexOf(options.batchTransferIdx), !!options.noAssetOnly)
   }
 
   /**

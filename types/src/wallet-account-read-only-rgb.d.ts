@@ -40,17 +40,17 @@ export function recipientFor(invoice: any, options: TransferOptions): {
 /**
  * @typedef {Object} RgbTransaction
  * @property {string} to - The recipient's bitcoin address.
- * @property {number | bigint} value - The amount to send (in satoshis).
+ * @property {number | bigint | string} value - The amount to send (in satoshis).
  * @property {number} [feeRate] - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
  */
 /**
  * @typedef {Object} TransferOptions
  * @property {string} token - The id of the RGB asset to transfer.
  * @property {string} recipient - The recipient's RGB invoice.
- * @property {number | bigint} amount - The amount to transfer (in the asset's base unit).
+ * @property {number | bigint | string} amount - The amount to transfer (in the asset's base unit).
  * @property {number} [feeRate] - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
- * @property {number} [minConfirmations] - The confirmations required before the transfer settles (default: 1).
- * @property {number | bigint} [witnessAmountSat] - The bitcoin paid to a witness invoice's output (in satoshis, default: 1000).
+ * @property {number | bigint | string} [minConfirmations] - The confirmations required before the transfer settles (default: 1).
+ * @property {number | bigint | string} [witnessAmountSat] - The bitcoin paid to a witness invoice's output (in satoshis, default: 1000).
  */
 /**
  * @typedef {Object} RgbWalletConfig
@@ -135,10 +135,10 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
     /**
      * Returns the indexer's fee rate estimate for a confirmation within the given number of blocks.
      *
-     * @param {number} [blocks] - The confirmation target (default: 6).
+     * @param {number | bigint | string} [blocks] - The confirmation target (default: 6).
      * @returns {Promise<number>} The fee rate (in sat/vB, at least 1).
      */
-    getFeeRate(blocks?: number): Promise<number>;
+    getFeeRate(blocks?: number | bigint | string): Promise<number>;
     /**
      * Returns the given fee rate, or the indexer's estimate if not set.
      *
@@ -252,7 +252,7 @@ export type RgbTransaction = {
     /**
      * - The amount to send (in satoshis).
      */
-    value: number | bigint;
+    value: number | bigint | string;
     /**
      * - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
      */
@@ -270,7 +270,7 @@ export type TransferOptions = {
     /**
      * - The amount to transfer (in the asset's base unit).
      */
-    amount: number | bigint;
+    amount: number | bigint | string;
     /**
      * - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
      */
@@ -278,11 +278,11 @@ export type TransferOptions = {
     /**
      * - The confirmations required before the transfer settles (default: 1).
      */
-    minConfirmations?: number;
+    minConfirmations?: number | bigint | string;
     /**
      * - The bitcoin paid to a witness invoice's output (in satoshis, default: 1000).
      */
-    witnessAmountSat?: number | bigint;
+    witnessAmountSat?: number | bigint | string;
 };
 export type RgbWalletConfig = {
     /**

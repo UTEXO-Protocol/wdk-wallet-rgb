@@ -88,15 +88,38 @@ describe('WalletManagerRgb', () => {
     const evmChains = { 421614: { rpcUrl: 'http://127.0.0.1:8545', minMintLockBlocks: 2, maxMintLockBlocks: 100 } }
     const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')), evmChains })
     const account = await m.getAccount()
-    fake.wallets.at(-1).results.getBtcBalance = { vanilla: { settled: 0 } }
+    fake.wallets.at(-1).results.getBtcBalance = { vanilla: { settled: 0n } }
     await account.getBalance()
-    expect(fake.wallets.at(-1).online.options.evmChains).toEqual(evmChains)
+    // rgb-lib-bare takes the lock bounds as BigInt
+    expect(fake.wallets.at(-1).online.options.evmChains).toEqual({
+      421614: { rpcUrl: 'http://127.0.0.1:8545', minMintLockBlocks: 2n, maxMintLockBlocks: 100n }
+    })
     m.dispose()
+  })
+
+  test('refuses EVM chains that are not a map, or have an invalid chain id, RPC url or lock bound', async () => {
+    const dir = () => mkdtempSync(join(tmpdir(), 'wdk-rgb-'))
+    for (const evmChains of [
+      false,
+      42,
+      [],
+      'chains',
+      { 18446744073709551616: { rpcUrl: 'http://x', minMintLockBlocks: 2, maxMintLockBlocks: 100 } },
+      { 1: { rpcUrl: 'http://x', minMintLockBlocks: -1, maxMintLockBlocks: 100 } },
+      { 1: { rpcUrl: 'http://x', minMintLockBlocks: 2, maxMintLockBlocks: 2n ** 64n } },
+      { 1: { minMintLockBlocks: 2, maxMintLockBlocks: 100 } },
+      { 1: { rpcUrl: 'http://x', minMintLockBlocks: 2.5, maxMintLockBlocks: 100 } },
+      { mainnet: { rpcUrl: 'http://x', minMintLockBlocks: 2, maxMintLockBlocks: 100 } }
+    ]) {
+      const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir: dir(), evmChains })
+      await expect(m.getAccount()).rejects.toThrow(ValueError)
+      m.dispose()
+    }
   })
 
   test('getFeeRates uses the indexer estimates', async () => {
     await manager.getAccount()
-    fake.wallets[0].results.getFeeEstimation = (online, blocks) => (blocks === 1 ? 12.3 : 2.1)
+    fake.wallets[0].results.getFeeEstimation = (online, blocks) => (blocks === 1n ? 12.3 : 2.1)
     expect(await manager.getFeeRates()).toEqual({ normal: 3n, fast: 13n })
   })
 

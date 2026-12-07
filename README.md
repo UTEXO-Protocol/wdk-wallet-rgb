@@ -12,12 +12,6 @@ An RGB wallet module for WDK (Wallet Development Kit). It derives the RGB accoun
 
 The module wraps [`@utexo/rgb-lib-bare`](https://github.com/UTEXO-Protocol/rgb-lib-bare). The rgb-lib wallet is watch-only: it holds the account xpubs and builds the transactions, and the account signs them in JavaScript after checking each PSBT against what the operation should do.
 
-## About WDK
-
-This module is part of the [**WDK (Wallet Development Kit)**](https://docs.wdk.tether.io/) project, which empowers developers to build secure, non-custodial wallets with unified blockchain access, stateless architecture, and complete user control.
-
-For detailed documentation about the complete WDK ecosystem, visit [docs.wdk.tether.io](https://docs.wdk.tether.io).
-
 ## Installation
 
 ```bash
@@ -51,7 +45,7 @@ console.log('Balance:', balance)
 wallet.dispose()
 ```
 
-Call `dispose()` when finished to erase the seed and the private keys and to free the rgb-lib wallet. Never log or expose the seed phrase or `account.keyPair.privateKey`.
+Call `dispose()` to erase the manager's seed copy and private keys and free the rgb-lib wallet. The caller's seed buffer is left intact. Never log or expose the seed phrase or `account.keyPair.privateKey`.
 
 The wallet state (UTXO allocations, assets, transfers) lives in `dataDir`. Losing it loses every RGB balance, even though the bitcoin addresses still derive from the seed: use a persistent, app-private path and back it up with `createBackup`.
 
@@ -88,19 +82,6 @@ account.createBackup({ backupPath: '/path/to/backup.rgb', password })
 const restoredWallet = new WalletManagerRgb(seedPhrase, { network: 'regtest', dataDir: '/path/to/restored' })
 const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath: '/path/to/backup.rgb', password })
 ```
-
-## Key Capabilities
-
-- **BIP-39 Wallets**: Derive the RGB account (BIP-86 Taproot) from a seed phrase or a 64-byte seed
-- **Bitcoin Transactions**: Quote and send bitcoin from the account's vanilla UTXOs
-- **RGB Transfers**: Quote and send RGB assets to blind or witness invoices
-- **Asset Management**: Issue NIA, CFA, UDA and IFA assets, inflate IFA assets, and burn IFA and BFA assets (BFA needs `evmChains`)
-- **Receive Invoices**: Create blind or witness invoices for any asset or amount
-- **Checked Signing**: Every PSBT is checked (inputs, outputs, fee) before it is signed; fee limits apply before signing
-- **Message Signing**: Sign messages and verify signatures with BIP-322
-- **Read-Only Accounts**: Read balances, assets and transfers, and verify signatures without a private key
-- **Backups**: Create encrypted backups of the wallet state and restore them
-- **Secure Memory Disposal**: Erase the seed and the private keys when done
 
 ## Compatibility
 
@@ -182,6 +163,8 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 | `getFeeRate(blocks?)` | Returns the indexer's fee rate estimate (in sat/vB). |
 | `createBackup({ backupPath, password })` / `backupInfo()` | Writes an encrypted backup / returns whether a new backup is needed. |
 
+Integer options (amounts, precision, sizes, confirmations, durations) take a `number`, a `bigint` or a decimal string, and must be integers. Values returned as read from rgb-lib (balances, assets, transfers, UTXOs, transactions, invoices) carry their integers as `bigint`.
+
 ### `WalletAccountReadOnlyRgb`
 
 Offers the read methods of `WalletAccountRgb` (balances, quotes, transactions, assets, transfers, `verify`). It is built from the account xpubs and holds no private key.
@@ -206,14 +189,6 @@ npm run build:types
 npm run lint
 npm test
 ```
-
-## Support
-
-For support, please [open an issue](https://github.com/UTEXO-Protocol/wdk-wallet-rgb/issues) on GitHub.
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## License
 

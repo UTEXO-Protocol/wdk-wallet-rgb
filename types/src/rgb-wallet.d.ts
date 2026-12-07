@@ -5,9 +5,9 @@
  * @typedef {Object} EvmChain
  * @property {string} rpcUrl - The url of the EVM JSON-RPC endpoint connected to the chain. The wallet trusts it to
  *   report mint locks and reject lists faithfully: use an endpoint you control or trust.
- * @property {number} minMintLockBlocks - The minimum number of blocks, after the chain's latest block, the block a
+ * @property {number | bigint | string} minMintLockBlocks - The minimum number of blocks, after the chain's latest block, the block a
  *   mint commits to has to be, when minting.
- * @property {number} maxMintLockBlocks - The maximum number of blocks, after the chain's latest block, the block a
+ * @property {number | bigint | string} maxMintLockBlocks - The maximum number of blocks, after the chain's latest block, the block a
  *   mint commits to can be.
  */
 /**
@@ -34,6 +34,27 @@ export function normalizeNetwork(network: string): RgbNetwork;
  * @returns {'mainnet' | 'testnet' | 'testnet4' | 'signet' | 'regtest'} The bitcoin network.
  */
 export function bitcoinNetworkOf(network: RgbNetwork): "mainnet" | "testnet" | "testnet4" | "signet" | "regtest";
+/**
+ * Converts an integer option to the BigInt rgb-lib-bare takes.
+ *
+ * @param {number | bigint | string} value - The value.
+ * @param {string} name - The option's name, for the error's message.
+ * @returns {bigint} The value, as a BigInt.
+ * @throws {ValueError} If the value is not an integer.
+ */
+export function toInteger(value: number | bigint | string, name: string): bigint;
+/**
+ * Returns rgb-lib's EVM chains for the configured ones, with the lock bounds as BigInt.
+ *
+ * @param {Record<string, EvmChain>} [evmChains] - The EVM chains, by EIP-155 chain id.
+ * @returns {Record<string, { rpcUrl: string, minMintLockBlocks: bigint, maxMintLockBlocks: bigint }>} The chains.
+ * @throws {ValueError} If the chains are not an object, or a chain id, an RPC url or a lock bound is not valid.
+ */
+export function evmChainsConfig(evmChains?: Record<string, EvmChain>): Record<string, {
+    rpcUrl: string;
+    minMintLockBlocks: bigint;
+    maxMintLockBlocks: bigint;
+}>;
 /**
  * Returns rgb-lib's indexer configuration for a url: electrum for tcp:// and ssl://, esplora for http:// and https://.
  *
@@ -90,7 +111,7 @@ export default class RgbWallet {
      * @param {RgbIdentity} options.keys - The wallet's public keys.
      * @param {string} [options.indexerUrl] - The indexer's url (default: the network's default).
      * @param {string} [options.transportEndpoint] - The RGB proxy (default: the network's default).
-     * @param {number} [options.maxAllocationsPerUtxo] - The maximum number of allocations per utxo (default: 1).
+     * @param {number | bigint | string} [options.maxAllocationsPerUtxo] - The maximum number of allocations per utxo (default: 1).
      * @param {AssetSchema[]} [options.supportedSchemas] - The asset schemas the wallet supports (default: all of them,
      *   except IFA and BFA on mainnet unless `allowRecklessSchemas` is true).
      * @param {boolean} [options.allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet (default: false).
@@ -106,7 +127,7 @@ export default class RgbWallet {
         keys: RgbIdentity;
         indexerUrl?: string;
         transportEndpoint?: string;
-        maxAllocationsPerUtxo?: number;
+        maxAllocationsPerUtxo?: number | bigint | string;
         supportedSchemas?: AssetSchema[];
         allowRecklessSchemas?: boolean;
         evmChains?: Record<string, EvmChain>;
@@ -117,7 +138,11 @@ export default class RgbWallet {
     indexerUrl: string;
     transportEndpoint: string;
     _skipConsistencyCheck: boolean;
-    _evmChains: Record<string, EvmChain>;
+    _evmChains: Record<string, {
+        rpcUrl: string;
+        minMintLockBlocks: bigint;
+        maxMintLockBlocks: bigint;
+    }>;
     /**
      * The rgb-lib-bare wallet, or null once disposed.
      *
@@ -148,12 +173,12 @@ export type EvmChain = {
      * - The minimum number of blocks, after the chain's latest block, the block a
      * mint commits to has to be, when minting.
      */
-    minMintLockBlocks: number;
+    minMintLockBlocks: number | bigint | string;
     /**
      * - The maximum number of blocks, after the chain's latest block, the block a
      * mint commits to can be.
      */
-    maxMintLockBlocks: number;
+    maxMintLockBlocks: number | bigint | string;
 };
 export type RgbNetwork = "mainnet" | "testnet" | "testnet4" | "signet" | "regtest" | "utexo";
 export type RgbIdentity = {

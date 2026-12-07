@@ -35,6 +35,14 @@ Not compatible with 2.x.
   transactions that don't match the request, `DisposalError` after `dispose()`.
 - `transactionMaxFee` and `transferMaxFee` are checked before signing and allow a fee equal to
   the limit, as in the other WDK modules.
+- Integer options (amounts, precision, sizes, numbers of utxos, confirmations, durations, a
+  vanilla sync lookback, EVM lock bounds) take a `number`, a `bigint` or a decimal string and must
+  be integers (`ValueError` otherwise); they reach rgb-lib as `BigInt`. `evmChains` must be an
+  object with u64 chain ids and lock bounds.
+- Values read from rgb-lib (`getAssetBalance`, `listAssets`, `listTransfers`, `listUnspents`,
+  `listTransactions`, `receiveAsset`, `decodeRgbInvoice`, issuance results) carry their integers
+  as `BigInt`, as `@utexo/rgb-lib-bare` 0.4 returns them. `batchTransferIdx` in operation results
+  and `block` in `getTransaction` stay numbers.
 
 ### Added
 - `burn`, `getTransaction`, `getAssetMetadata`, `getFeeRate`, `deleteTransfers`,

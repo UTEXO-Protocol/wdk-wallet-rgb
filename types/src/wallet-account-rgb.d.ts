@@ -92,7 +92,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @private
      * @template T
-     * @param {number} batchTransferIdx - The operation's batch transfer index.
+     * @param {bigint} batchTransferIdx - The operation's batch transfer index.
      * @param {() => Promise<T>} fn - The function.
      * @returns {Promise<T>} The function's result.
      */
@@ -129,17 +129,17 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * Creates utxos that can hold RGB allocations. If the funds are short, fewer utxos are created.
      *
      * @param {Object} [options] - The options.
-     * @param {number} [options.num] - The number of utxos to create (default: 5).
-     * @param {number} [options.size] - The size of each utxo (in satoshis, default: 1000).
+     * @param {number | bigint | string} [options.num] - The number of utxos to create (default: 5).
+     * @param {number | bigint | string} [options.size] - The size of each utxo (in satoshis, default: 1000).
      * @param {number} [options.feeRate] - The fee rate (in sat/vB).
      * @returns {Promise<CreateUtxosResult>} The operation's result.
-     * @throws {ValueError} If the number of utxos is not between 1 and 255.
+     * @throws {ValueError} If the number of utxos is not between 1 and 255, or an option is not an integer.
      * @throws {AssertionError} If the transaction doesn't create the requested utxos.
      * @throws {DisposalError} If the account has been disposed.
      */
     createUtxos(options?: {
-        num?: number;
-        size?: number;
+        num?: number | bigint | string;
+        size?: number | bigint | string;
         feeRate?: number;
     }): Promise<CreateUtxosResult>;
     /**
@@ -167,54 +167,54 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @param {Object} [options] - The options.
      * @param {string} [options.assetId] - The asset to receive. If not set, any asset.
-     * @param {number | bigint} [options.amount] - The amount to receive. If not set, any amount.
+     * @param {number | bigint | string} [options.amount] - The amount to receive. If not set, any amount.
      * @param {boolean} [options.witness] - If true, receives to a new output paid by the sender instead of blinding one
      *   of the wallet's utxos.
-     * @param {number} [options.durationSeconds] - The invoice's lifetime (in seconds, default: 86400).
-     * @param {number} [options.minConfirmations] - The confirmations required (default: 1).
+     * @param {number | bigint | string} [options.durationSeconds] - The invoice's lifetime (in seconds, default: 86400).
+     * @param {number | bigint | string} [options.minConfirmations] - The confirmations required (default: 1).
      * @param {string[]} [options.transportEndpoints] - The RGB proxies (default: the configured one).
      * @returns {Promise<Object>} rgb-lib's receive data (invoice, recipient id, expiration timestamp, ...).
      * @throws {DisposalError} If the account has been disposed.
      */
     receiveAsset(options?: {
         assetId?: string;
-        amount?: number | bigint;
+        amount?: number | bigint | string;
         witness?: boolean;
-        durationSeconds?: number;
-        minConfirmations?: number;
+        durationSeconds?: number | bigint | string;
+        minConfirmations?: number | bigint | string;
         transportEndpoints?: string[];
     }): Promise<any>;
     /**
      * Issues a non-inflatable asset (NIA).
      *
-     * @param {{ ticker: string, name: string, precision: number, amounts: Array<number | bigint> }} options - The
+     * @param {{ ticker: string, name: string, precision: number | bigint | string, amounts: Array<number | bigint | string> }} options - The
      *   asset's ticker, name and precision, and the amounts to issue.
      * @returns {Object} The issued asset.
      */
     issueAssetNia(options: {
         ticker: string;
         name: string;
-        precision: number;
-        amounts: Array<number | bigint>;
+        precision: number | bigint | string;
+        amounts: Array<number | bigint | string>;
     }): any;
     /**
      * Issues a collectible fungible asset (CFA).
      *
-     * @param {{ name: string, details?: string, precision: number, amounts: Array<number | bigint>, filePath?: string }} options -
+     * @param {{ name: string, details?: string, precision: number | bigint | string, amounts: Array<number | bigint | string>, filePath?: string }} options -
      *   The asset's name, details and precision, the amounts to issue, and an optional media file.
      * @returns {Object} The issued asset.
      */
     issueAssetCfa(options: {
         name: string;
         details?: string;
-        precision: number;
-        amounts: Array<number | bigint>;
+        precision: number | bigint | string;
+        amounts: Array<number | bigint | string>;
         filePath?: string;
     }): any;
     /**
      * Issues a unique digital asset (UDA).
      *
-     * @param {{ ticker: string, name: string, details?: string, precision: number, mediaFilePath?: string, attachmentsFilePaths?: string[] }} options -
+     * @param {{ ticker: string, name: string, details?: string, precision: number | bigint | string, mediaFilePath?: string, attachmentsFilePaths?: string[] }} options -
      *   The asset's ticker, name, details and precision, and its media and attachment files.
      * @returns {Object} The issued asset.
      */
@@ -222,43 +222,43 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         ticker: string;
         name: string;
         details?: string;
-        precision: number;
+        precision: number | bigint | string;
         mediaFilePath?: string;
         attachmentsFilePaths?: string[];
     }): any;
     /**
      * Issues an inflatable fungible asset (IFA).
      *
-     * @param {{ ticker: string, name: string, precision: number, amounts: Array<number | bigint>, inflationAmounts?: Array<number | bigint>, rejectListUrl?: string }} options -
+     * @param {{ ticker: string, name: string, precision: number | bigint | string, amounts: Array<number | bigint | string>, inflationAmounts?: Array<number | bigint | string>, rejectListUrl?: string }} options -
      *   The asset's ticker, name and precision, the amounts to issue, the inflation rights, and an optional reject list.
      * @returns {Object} The issued asset.
      */
     issueAssetIfa(options: {
         ticker: string;
         name: string;
-        precision: number;
-        amounts: Array<number | bigint>;
-        inflationAmounts?: Array<number | bigint>;
+        precision: number | bigint | string;
+        amounts: Array<number | bigint | string>;
+        inflationAmounts?: Array<number | bigint | string>;
         rejectListUrl?: string;
     }): any;
     /**
      * Inflates an inflatable fungible asset (IFA).
      *
-     * @param {{ assetId: string, amounts: Array<number | bigint>, feeRate?: number, minConfirmations?: number }} options -
+     * @param {{ assetId: string, amounts: Array<number | bigint | string>, feeRate?: number, minConfirmations?: number | bigint | string }} options -
      *   The asset's id, the amounts to issue, the fee rate (in sat/vB) and the confirmations required.
      * @returns {Promise<RgbTransferResult>} The operation's result.
      * @throws {DisposalError} If the account has been disposed.
      */
     inflate(options: {
         assetId: string;
-        amounts: Array<number | bigint>;
+        amounts: Array<number | bigint | string>;
         feeRate?: number;
-        minConfirmations?: number;
+        minConfirmations?: number | bigint | string;
     }): Promise<RgbTransferResult>;
     /**
      * Burns an amount of an RGB asset. Only IFA and BFA assets can be burned.
      *
-     * @param {{ assetId: string, amount: number | bigint, reason?: string, feeRate?: number, minConfirmations?: number }} options -
+     * @param {{ assetId: string, amount: number | bigint | string, reason?: string, feeRate?: number, minConfirmations?: number | bigint | string }} options -
      *   The asset's id, the amount to burn, the reason (32 bytes, hex), the fee rate (in sat/vB) and the confirmations
      *   required.
      * @returns {Promise<RgbTransferResult>} The operation's result.
@@ -267,10 +267,10 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      */
     burn(options: {
         assetId: string;
-        amount: number | bigint;
+        amount: number | bigint | string;
         reason?: string;
         feeRate?: number;
-        minConfirmations?: number;
+        minConfirmations?: number | bigint | string;
     }): Promise<RgbTransferResult>;
     /**
      * Refreshes the pending transfers: fetches consignments and acknowledgements, broadcasts and settles.
@@ -282,30 +282,32 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     /**
      * Syncs the wallet with the indexer.
      *
-     * @param {Object} options - rgb-lib's sync options (e.g. `{ keychain: 'Colored', strategy: 'FullSync' }`).
+     * @param {Object} options - rgb-lib's sync options (e.g. `{ keychain: 'Colored', strategy: 'FullSync' }`, or
+     *   `{ keychain: { Vanilla: { lookback: 20 } }, strategy: 'FullSync' }`).
      * @returns {Object} The sync's result.
+     * @throws {ValueError} If the vanilla keychain's lookback is not an integer.
      */
     sync(options: any): any;
     /**
      * Fails pending transfers, releasing their allocations.
      *
-     * @param {{ batchTransferIdx?: number, noAssetOnly?: boolean }} [options] - The transfer to fail. If not set, all
+     * @param {{ batchTransferIdx?: number | bigint | string, noAssetOnly?: boolean }} [options] - The transfer to fail. If not set, all
      *   eligible transfers.
      * @returns {boolean} True if any transfer was failed.
      */
     failTransfers(options?: {
-        batchTransferIdx?: number;
+        batchTransferIdx?: number | bigint | string;
         noAssetOnly?: boolean;
     }): boolean;
     /**
      * Deletes failed transfers.
      *
-     * @param {{ batchTransferIdx?: number, noAssetOnly?: boolean }} [options] - The transfer to delete. If not set, all
+     * @param {{ batchTransferIdx?: number | bigint | string, noAssetOnly?: boolean }} [options] - The transfer to delete. If not set, all
      *   failed transfers.
      * @returns {boolean} True if any transfer was deleted.
      */
     deleteTransfers(options?: {
-        batchTransferIdx?: number;
+        batchTransferIdx?: number | bigint | string;
         noAssetOnly?: boolean;
     }): boolean;
     /**

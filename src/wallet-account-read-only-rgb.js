@@ -19,7 +19,7 @@ import rgblib from '@utexo/rgb-lib-bare'
 import { HDKey } from '@scure/bip32'
 import { p2tr } from '@scure/btc-signer'
 
-import RgbWallet, { bitcoinNetworkOf, normalizeNetwork } from './rgb-wallet.js'
+import RgbWallet, { bitcoinNetworkOf, normalizeNetwork, toInteger } from './rgb-wallet.js'
 import { bip322Network, verifyMessageBip322 } from './message.js'
 import { psbtFee, witnessScript } from './psbt.js'
 
@@ -37,7 +37,7 @@ import { psbtFee, witnessScript } from './psbt.js'
 /**
  * @typedef {Object} RgbTransaction
  * @property {string} to - The recipient's bitcoin address.
- * @property {number | bigint} value - The amount to send (in satoshis).
+ * @property {number | bigint | string} value - The amount to send (in satoshis).
  * @property {number} [feeRate] - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
  */
 
@@ -45,10 +45,10 @@ import { psbtFee, witnessScript } from './psbt.js'
  * @typedef {Object} TransferOptions
  * @property {string} token - The id of the RGB asset to transfer.
  * @property {string} recipient - The recipient's RGB invoice.
- * @property {number | bigint} amount - The amount to transfer (in the asset's base unit).
+ * @property {number | bigint | string} amount - The amount to transfer (in the asset's base unit).
  * @property {number} [feeRate] - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
- * @property {number} [minConfirmations] - The confirmations required before the transfer settles (default: 1).
- * @property {number | bigint} [witnessAmountSat] - The bitcoin paid to a witness invoice's output (in satoshis, default: 1000).
+ * @property {number | bigint | string} [minConfirmations] - The confirmations required before the transfer settles (default: 1).
+ * @property {number | bigint | string} [witnessAmountSat] - The bitcoin paid to a witness invoice's output (in satoshis, default: 1000).
  */
 
 /**
@@ -116,10 +116,6 @@ export function sharedWallet (wallet) {
   return { [SHARED_WALLET]: wallet }
 }
 
-function toBigInt (value) {
-  return typeof value === 'bigint' ? value : BigInt(value ?? 0)
-}
-
 /**
  * Builds the rgb-lib recipient for an invoice.
  *
@@ -136,9 +132,9 @@ export function recipientFor (invoice, options) {
   const recipient = {
     recipientId: invoice.recipientId,
     witnessData: witness
-      ? { amountSat: toBigInt(options.witnessAmountSat ?? DEFAULT_WITNESS_AMOUNT_SAT), blinding: null }
+      ? { amountSat: toInteger(options.witnessAmountSat ?? DEFAULT_WITNESS_AMOUNT_SAT, 'witness amount'), blinding: null }
       : null,
-    assignment: { Fungible: toBigInt(options.amount) },
+    assignment: { Fungible: toInteger(options.amount, 'amount') },
     transportEndpoints: invoice.transportEndpoints,
     publicKey: invoice.publicKey ?? null,
     encryption: invoice.encryption,
@@ -278,7 +274,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   async getBalance () {
     const balance = this._wallet.getBtcBalance(this._online(), false)
 
-    return toBigInt(balance.vanilla.settled)
+    return balance.vanilla.settled
   }
 
   /**
@@ -288,17 +284,17 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * @returns {Promise<bigint>} The asset balance (in the asset's base unit).
    */
   async getTokenBalance (tokenAddress) {
-    return toBigInt(this._wallet.getAssetBalance(tokenAddress).settled)
+    return this._wallet.getAssetBalance(tokenAddress).settled
   }
 
   /**
    * Returns the indexer's fee rate estimate for a confirmation within the given number of blocks.
    *
-   * @param {number} [blocks] - The confirmation target (default: 6).
+   * @param {number | bigint | string} [blocks] - The confirmation target (default: 6).
    * @returns {Promise<number>} The fee rate (in sat/vB, at least 1).
    */
   async getFeeRate (blocks = DEFAULT_FEE_BLOCKS) {
-    const rate = Number(this._wallet.getFeeEstimation(this._online(), blocks))
+    const rate = Number(this._wallet.getFeeEstimation(this._online(), toInteger(blocks, 'number of blocks')))
 
     return Math.max(1, Math.ceil(Number.isFinite(rate) ? rate : 1))
   }
@@ -334,7 +330,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   async quoteSendTransaction (tx) {
     const feeRate = await this._feeRate(tx.feeRate)
 
-    const psbt = this._wallet.sendBtcBegin(this._online(), tx.to, tx.value, feeRate, false, true)
+    const psbt = this._wallet.sendBtcBegin(this._online(), tx.to, toInteger(tx.value, 'value'), BigInt(feeRate), false, true)
 
     return { fee: psbtFee(psbt) }
   }
@@ -349,8 +345,9 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   async quoteTransfer (options) {
     const { recipientMap, feeRate, minConfirmations, expirationTimestamp } = await this._transferPlan(options)
 
-    const begin = this._wallet.sendBegin(this._online(), recipientMap, false, feeRate, minConfirmations,
-      expirationTimestamp, this._rgb.transportEndpoint, true)
+    const begin = this._wallet.sendBegin(this._online(), recipientMap, false, BigInt(feeRate),
+      toInteger(minConfirmations, 'number of confirmations'), BigInt(expirationTimestamp), this._rgb.transportEndpoint,
+      true)
 
     return { fee: psbtFee(begin.psbt) }
   }
@@ -368,7 +365,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
       throw new ValueError('The token (asset id) and the recipient (RGB invoice) are required.')
     }
 
-    if (toBigInt(options.amount) <= 0n) {
+    if (toInteger(options.amount ?? 0, 'amount') <= 0n) {
       throw new ValueError('The amount must be positive.')
     }
 
@@ -439,8 +436,8 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
     return {
       hash: tx.txid,
       finality: confirmed ? 'confirmed' : 'pending',
-      ...(confirmed && { success: true, block: tx.confirmationTime.height }),
-      fee: toBigInt(tx.fee)
+      ...(confirmed && { success: true, block: Number(tx.confirmationTime.height) }),
+      fee: tx.fee
     }
   }
 
@@ -481,7 +478,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * @returns {Object[]} The transfers.
    */
   listTransfers (assetId) {
-    return this._wallet.listTransfers(assetId ? { Id: assetId } : 'AnyOrNone')
+    return this._wallet.listTransfers(assetId ? { Id: assetId } : 'AnyOrNone', null)
   }
 
   /**

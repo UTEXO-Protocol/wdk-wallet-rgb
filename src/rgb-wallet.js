@@ -65,9 +65,9 @@ const MAINNET_SCHEMAS = Object.freeze(['Nia', 'Cfa', 'Uda'])
  * @typedef {Object} EvmChain
  * @property {string} rpcUrl - The url of the EVM JSON-RPC endpoint connected to the chain. The wallet trusts it to
  *   report mint locks and reject lists faithfully: use an endpoint you control or trust.
- * @property {number} minMintLockBlocks - The minimum number of blocks, after the chain's latest block, the block a
+ * @property {number | bigint | string} minMintLockBlocks - The minimum number of blocks, after the chain's latest block, the block a
  *   mint commits to has to be, when minting.
- * @property {number} maxMintLockBlocks - The maximum number of blocks, after the chain's latest block, the block a
+ * @property {number | bigint | string} maxMintLockBlocks - The maximum number of blocks, after the chain's latest block, the block a
  *   mint commits to can be.
  */
 
@@ -109,6 +109,63 @@ export function bitcoinNetworkOf (network) {
 }
 
 /**
+ * Converts an integer option to the BigInt rgb-lib-bare takes.
+ *
+ * @param {number | bigint | string} value - The value.
+ * @param {string} name - The option's name, for the error's message.
+ * @returns {bigint} The value, as a BigInt.
+ * @throws {ValueError} If the value is not an integer.
+ */
+export function toInteger (value, name) {
+  if (typeof value === 'bigint') return value
+  if ((typeof value === 'number' && Number.isSafeInteger(value)) || (typeof value === 'string' && /^-?\d+$/.test(value))) {
+    return BigInt(value)
+  }
+  throw new ValueError(`The ${name} must be an integer.`)
+}
+
+const U64_MAX = 2n ** 64n - 1n
+
+function lockBlocks (value, name) {
+  const blocks = toInteger(value, name)
+  if (blocks < 0n || blocks > U64_MAX) {
+    throw new ValueError(`The ${name} must be an unsigned 64-bit integer.`)
+  }
+  return blocks
+}
+
+/**
+ * Returns rgb-lib's EVM chains for the configured ones, with the lock bounds as BigInt.
+ *
+ * @param {Record<string, EvmChain>} [evmChains] - The EVM chains, by EIP-155 chain id.
+ * @returns {Record<string, { rpcUrl: string, minMintLockBlocks: bigint, maxMintLockBlocks: bigint }>} The chains.
+ * @throws {ValueError} If the chains are not an object, or a chain id, an RPC url or a lock bound is not valid.
+ */
+export function evmChainsConfig (evmChains) {
+  if (evmChains === undefined || evmChains === null) return {}
+
+  if (typeof evmChains !== 'object' || Array.isArray(evmChains)) {
+    throw new ValueError('The EVM chains must be an object mapping chain ids to their configuration.')
+  }
+
+  const chains = {}
+  for (const [chainId, chain] of Object.entries(evmChains)) {
+    if (!/^\d+$/.test(chainId) || BigInt(chainId) > U64_MAX) {
+      throw new ValueError(`The EVM chain id "${chainId}" must be an unsigned 64-bit integer.`)
+    }
+    if (!chain || typeof chain.rpcUrl !== 'string' || !chain.rpcUrl) {
+      throw new ValueError(`The EVM chain ${chainId} needs an RPC url.`)
+    }
+    chains[chainId] = {
+      rpcUrl: chain.rpcUrl,
+      minMintLockBlocks: lockBlocks(chain.minMintLockBlocks, `minimum mint lock blocks of chain ${chainId}`),
+      maxMintLockBlocks: lockBlocks(chain.maxMintLockBlocks, `maximum mint lock blocks of chain ${chainId}`)
+    }
+  }
+  return chains
+}
+
+/**
  * Returns rgb-lib's indexer configuration for a url: electrum for tcp:// and ssl://, esplora for http:// and https://.
  *
  * @param {string} url - The indexer's url.
@@ -142,7 +199,7 @@ export default class RgbWallet {
    * @param {RgbIdentity} options.keys - The wallet's public keys.
    * @param {string} [options.indexerUrl] - The indexer's url (default: the network's default).
    * @param {string} [options.transportEndpoint] - The RGB proxy (default: the network's default).
-   * @param {number} [options.maxAllocationsPerUtxo] - The maximum number of allocations per utxo (default: 1).
+   * @param {number | bigint | string} [options.maxAllocationsPerUtxo] - The maximum number of allocations per utxo (default: 1).
    * @param {AssetSchema[]} [options.supportedSchemas] - The asset schemas the wallet supports (default: all of them,
    *   except IFA and BFA on mainnet unless `allowRecklessSchemas` is true).
    * @param {boolean} [options.allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet (default: false).
@@ -166,7 +223,7 @@ export default class RgbWallet {
     this.indexerUrl = options.indexerUrl || DEFAULT_INDEXER_URLS[this.network]
     this.transportEndpoint = options.transportEndpoint || DEFAULT_TRANSPORT_ENDPOINTS[this.network]
     this._skipConsistencyCheck = !!options.skipConsistencyCheck
-    this._evmChains = options.evmChains ?? {}
+    this._evmChains = evmChainsConfig(options.evmChains)
 
     const allowRecklessSchemas = !!options.allowRecklessSchemas
 
@@ -182,7 +239,7 @@ export default class RgbWallet {
         dataDir,
         bitcoinNetwork: BITCOIN_NETWORKS[this.network],
         databaseType: rgblib.DatabaseType.Sqlite,
-        maxAllocationsPerUtxo: options.maxAllocationsPerUtxo ?? 1,
+        maxAllocationsPerUtxo: toInteger(options.maxAllocationsPerUtxo ?? 1, 'maximum allocations per utxo'),
         supportedSchemas: options.supportedSchemas ?? defaultSchemas(this.network, allowRecklessSchemas),
         allowRecklessSchemas,
         addressReuseVanilla: !!options.reuseAddress
@@ -211,8 +268,8 @@ export default class RgbWallet {
       this._online = this.wallet.goOnline({
         indexerConfig: indexerConfig(this.indexerUrl),
         skipConsistencyCheck: this._skipConsistencyCheck,
-        vanillaSyncLookback: 0,
-        failedWitnessReceiveGraceSecs: 0,
+        vanillaSyncLookback: 0n,
+        failedWitnessReceiveGraceSecs: 0n,
         proxyAuthKeys: {},
         evmChains: this._evmChains
       })
