@@ -65,7 +65,7 @@ Not compatible with 2.x.
 - Granular `*Begin`/`*End` methods and `signPsbt` (no general signing surface).
 - `registerWallet`, `getTransfers`, `getTransferReceipt`, `rotate*Address`, VSS backup,
   `estimateFeeRate` (use `getFeeRate`).
-- Node.js runtime (planned again later).
+- Node.js runtime: the module runs on Bare only (Android and iOS; macOS arm64 for development).
 
 ## [2.0.3] — 2026-01-28
 

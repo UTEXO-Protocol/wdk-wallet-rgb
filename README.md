@@ -93,7 +93,7 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 - **Networks**: Bitcoin mainnet, testnet, testnet4, signet, regtest, UTEXO (signet with UTEXO endpoints), and a custom signet (`signet_custom`)
 - **Address Types**: BIP-86 P2TR (Taproot)
 - **Indexers**: Electrum (`tcp://`, `ssl://`) and Esplora (`http://`, `https://`)
-- **Runtimes**: Bare (Node.js support is planned)
+- **Runtimes**: [Bare](https://github.com/holepunchto/bare) on Android and iOS, the platforms `@utexo/rgb-lib-bare` ships for (macOS arm64 too, for development and tests). Node.js is not supported: the native addon only loads in Bare.
 
 > **Production endpoints:** The default indexers and RGB proxies are provided for convenience. Configure services you operate or trust for production.
 
