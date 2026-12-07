@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { AssertionError } from '@tetherto/wdk-wallet'
+
 import { base64, hex } from '@scure/base'
 import { HDKey } from '@scure/bip32'
 import { p2tr, Transaction } from '@scure/btc-signer'
@@ -34,7 +36,10 @@ const KINDS = ['btc-send', 'btc-drain', 'rgb-output', 'rgb-send', 'rgb-burn']
 const SIGHASH_DEFAULT = 0
 const TX_OPTIONS = Object.freeze({ allowUnknownOutputs: true, unknown: 'strict', proprietary: 'ignore' })
 
-export class OnchainSigningError extends Error {
+/**
+ * Thrown when the signer refuses a psbt or a message. A WDK `AssertionError`, with the refusal's `code`.
+ */
+export class OnchainSigningError extends AssertionError {
   constructor (code, message) {
     super(message)
     this.name = 'OnchainSigningError'

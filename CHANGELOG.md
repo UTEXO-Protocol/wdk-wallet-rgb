@@ -5,10 +5,10 @@ All notable changes to `@utexo/wdk-wallet-rgb` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.0.0-beta.0] — Unreleased
+## [3.0.0-rc.5] — Unreleased
 
-Rewritten on UTEXO-Protocol/rgb-lib master through `@utexo/rgb-lib-bare` 0.4.
-Not compatible with 2.x.
+Rewritten on UTEXO-Protocol/rgb-lib master through `@utexo/rgb-lib-bare` 0.4. The 2.x API is kept
+wherever rgb-lib still offers it; what changed or is gone is listed below.
 
 ### Changed
 - `@tetherto/wdk-wallet` 1.0.0-beta.28 and `bare-wdk-runtime` (was `bare-node-runtime`).
@@ -16,6 +16,10 @@ Not compatible with 2.x.
   checking inputs, outputs and fee (signer from 3.0.0-rc).
 - Keys derive from the seed directly (BIP-86); a 64-byte seed works as well as a phrase.
 - `sign`/`verify` use BIP-322 (simple) with the address at `m/86'/coin'/0'/0/0`.
+- `path` is `m/86'/coin'/0'/0/0` (was the account path `m/86'/coin'/0'`) and `keyPair.publicKey`/`privateKey`
+  are the key there. `keyPair` still carries `accountXpubVanilla`, `accountXpubColored` (base58 bytes) and
+  `masterFingerprint` (4 bytes), as in 2.x; encoded back to strings they are the `keys` of a
+  `WalletAccountReadOnlyRgb`.
 - `getAddress()` is async and returns what rgb-lib returns: by default the wallet reuses its
   first vanilla address (`reuseAddress` defaults to `true`, rgb-lib's `addressReuseVanilla`), so
   the account has one bitcoin address, also its message address, which receives the change too.
@@ -23,11 +27,26 @@ Not compatible with 2.x.
   The setting is fixed when the wallet is created.
 - `getBalance`/`getTokenBalance` throw on errors instead of returning 0.
 - `quoteSendTransaction`/`quoteTransfer` return the exact fee of a dry-run PSBT.
-- `createUtxos({ num, size, feeRate })` creates up to `num` UTXOs (no `upTo`).
+- `createUtxos({ num, size, feeRate, upTo })` returns `{ hash, count, fee }` (was the number created).
 - `drainTo` requires `destroyAssets: true` whenever it spends UTXOs that can hold RGB assets.
 - `transfer` sets the transfer expiration rgb-lib now requires (30 minutes, within the invoice).
 - `getFeeRates()` uses the indexer instead of mempool.space.
 - `restoreAccountFromBackup({ backupFilePath, password })` restores into `dataDir`.
+- `receiveAsset` defaults: `minConfirmations` 1 (was 3) and an expiration 24 hours ahead (was none);
+  `durationSeconds` or `expirationTimestamp` set another one.
+- `*Begin` methods build dry-run psbts for bitcoin sends and utxo creation (no input is reserved);
+  `sendBegin` still reserves the transfer's allocations until `sendEnd` or `failTransfers`.
+- `signPsbt` checks the psbt before signing: every input is the wallet's, the fee is within `maxFeeSats`,
+  at most one output pays outside the wallet, colorable inputs are only spent with an RGB commitment.
+  It signs in JavaScript from the seed (the rgb-lib wallet is watch-only).
+- `refresh(assetId)` and `sync(options)` are the rgb-lib calls; `refreshWallet()` and `syncWallet()` (both
+  keychains) are kept.
+- `decodeRgbInvoice(invoice)` takes the invoice string; `decodeRGBInvoice({ invoice })` is kept.
+- `issueAssetIfa` takes `rejectListUrl`; `rejectListUrlOpt` is kept.
+- `transfer` takes `witnessAmountSat`; the 2.x `witnessData: { amountSat, blinding }` is kept.
+- `getRgbWallet()` returns the `@utexo/rgb-lib-bare` wallet (was the 2.x binding wrapper); its methods
+  take the online session from `getRgbOnline()`.
+- When the signer refuses a psbt it throws `OnchainSigningError`, an `AssertionError` with a `code`.
 - `getAccount(index)` throws `ValueError` for an index other than 0, and
   `DisposalError` after `dispose()`; `dispose()` zeroes the manager's own copy of the seed (a caller's buffer is left intact).
 - Witness transfers check the output against the script decoded from the
@@ -55,6 +74,9 @@ Not compatible with 2.x.
   and `block` in `getTransaction` stay numbers.
 
 ### Added
+- `signTransaction({ to, value, feeRate })` returns a signed psbt without sending it; `sendTransaction`
+  and `quoteSendTransaction` also take that signed psbt.
+- `getRgbOnline()`.
 - `burn`, `getTransaction`, `getAssetMetadata`, `getFeeRate`, `deleteTransfers`,
   `messageAddress`, `transactionMaxFee`, `reuseAddress` and `maxFeeSats` options.
 - Esplora indexers (`http://`, `https://`) besides electrum.
@@ -66,12 +88,17 @@ Not compatible with 2.x.
 
 ### Removed
 - `@utexo/rgb-sdk`, `@utexo/rgb-sdk-core`, `bip39`, `@scure/bip32` 1.x dependencies.
-- Granular `*Begin`/`*End` methods and `signPsbt` (no general signing surface).
-- `registerWallet`, `getTransfers`, `getTransferReceipt`, VSS backup, `estimateFeeRate`
-  (use `getFeeRate`).
+- VSS backup, gone from rgb-lib master.
 - `rotateVanillaAddress`/`rotateColoredAddress`, gone from rgb-lib: with `reuseAddress: false`,
   `getAddress()` returns a new address on every call.
 - Node.js runtime: the module runs on Bare only (Android and iOS; macOS arm64 for development).
+
+### Kept from 2.x
+`at` and `fromBackup` (seed phrase or seed), `coloredPath`, `getRgbWallet`, `getTransfers`,
+`getTransferReceipt`, `estimateFeeRate`, `registerWallet`, `refreshWallet`, `syncWallet`,
+`restoreFromBackup`, `decodeRGBInvoice`, `sendBegin`/`sendEnd`, `sendBtcBegin`/`sendBtcEnd`,
+`createUtxosBegin`/`createUtxosEnd`, `signPsbt`, `failTransfers(batchTransferIdx)`, `receiveAsset`'s
+`expirationTimestamp`, `createUtxos`'s `upTo`.
 
 ## [2.0.3] — 2026-01-28
 

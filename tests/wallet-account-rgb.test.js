@@ -4,7 +4,8 @@ import { tmpdir } from 'os'
 import { p2wpkh } from '@scure/btc-signer'
 import { HDKey } from '@scure/bip32'
 import { join } from 'path'
-import { AssertionError, DisposalError, MaximumFeeExceededError, NoSuchElementError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
+import { AssertionError, DisposalError, MaximumFeeExceededError, NoSuchElementError, ValueError } from '@tetherto/wdk-wallet'
+import { base58, hex } from '@scure/base'
 import { fake } from './__mocks__/rgb-lib-bare.js'
 import WalletManagerRgb, { WalletAccountReadOnlyRgb } from '../index.js'
 import { buildPsbt, ENDPOINTS, isFinalized, MNEMONIC, RECIPIENT, RECIPIENT_SCRIPT, witnessRecipientId } from './helpers.js'
@@ -37,6 +38,19 @@ describe('WalletAccountRgb', () => {
     expect(account.keyPair.privateKey).toHaveLength(32)
   })
 
+  test('key pair carries the identity as bytes, as in 2.x', () => {
+    const { accountXpubVanilla, accountXpubColored, masterFingerprint } = account.keyPair
+    expect(accountXpubVanilla).toBeInstanceOf(Uint8Array)
+    expect(masterFingerprint).toHaveLength(4)
+    expect(fake.wallets[0].keys).toMatchObject({
+      accountXpubVanilla: base58.encode(accountXpubVanilla),
+      accountXpubColored: base58.encode(accountXpubColored),
+      masterFingerprint: hex.encode(masterFingerprint)
+    })
+    expect(base58.encode(accountXpubVanilla)).toMatch(/^tpub/)
+    expect(account.coloredPath).toBe("m/86'/827167'/0'")
+  })
+
   test('getAddress returns what rgb-lib returns, on every call', async () => {
     let next = 0
     wallet.results.getAddress = () => `bcrt1paddress${next++}`
@@ -58,9 +72,6 @@ describe('WalletAccountRgb', () => {
     expect(await readOnly.verify('hello', signature)).toBe(true)
   })
 
-  test('signTransaction is not offered', async () => {
-    await expect(account.signTransaction({})).rejects.toThrow(UnsupportedOperationError)
-  })
 
   test('balances are bigints', async () => {
     wallet.results.getBtcBalance = { vanilla: { settled: 1500n, future: 0n, spendable: 1500n }, colored: { settled: 0n } }
@@ -317,5 +328,161 @@ describe('WalletAccountRgb', () => {
     expect(await readOnly.getAddress()).toBe('bcrt1paddress')
     readOnly.dispose()
     expect(wallet.dropped).toBe(false)
+  })
+
+  describe('signTransaction and signPsbt', () => {
+    const btcPsbt = (amount, fee = 1000n) => buildPsbt(seed, {
+      inputs: [{ coin: 1, index: 3, amount: 100_000n }],
+      outputs: [{ script: RECIPIENT_SCRIPT, amount }, { coin: 1, index: 4, amount: 100_000n - amount - fee }]
+    })
+
+    test('signTransaction signs without sending; sendTransaction and quoteSendTransaction take the result', async () => {
+      wallet.results.sendBtcBegin = btcPsbt(30_000n)
+      const signed = await account.signTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 })
+      expect(isFinalized(signed)).toBe(true)
+      expect(wallet.calls.some(c => c[0] === 'sendBtcEnd')).toBe(false)
+      expect(await account.quoteSendTransaction(signed)).toEqual({ fee: 1000n })
+      wallet.results.sendBtcEnd = (online, psbt) => {
+        expect(psbt).toBe(signed)
+        return 'txid-signed'
+      }
+      expect(await account.sendTransaction(signed)).toEqual({ hash: 'txid-signed', fee: 1000n })
+    })
+
+    test('signTransaction checks transactionMaxFee', async () => {
+      wallet.results.sendBtcBegin = btcPsbt(30_000n, 5000n)
+      await expect(account.signTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 })).rejects.toThrow(MaximumFeeExceededError)
+    })
+
+    test('signPsbt signs the psbts the wallet builds', async () => {
+      expect(isFinalized(await account.signPsbt(btcPsbt(30_000n)))).toBe(true)
+      const utxos = buildPsbt(seed, {
+        inputs: [{ coin: 1, index: 3, amount: 50_000n }],
+        outputs: [{ coin: 827167, index: 0, amount: 1000n }, { coin: 827167, index: 1, amount: 1000n }, { coin: 1, index: 5, amount: 47_500n }]
+      })
+      expect(isFinalized(await account.signPsbt(utxos))).toBe(true)
+      const rgb = buildPsbt(seed, {
+        inputs: [{ coin: 827167, index: 0, amount: 1000n }, { coin: 1, index: 3, amount: 10_000n }],
+        outputs: [{ script: COMMITMENT, amount: 0n }, { coin: 827167, index: 1, amount: 1000n }, { coin: 1, index: 4, amount: 9000n }]
+      })
+      expect(isFinalized(await account.signPsbt(rgb))).toBe(true)
+    })
+
+    test('signPsbt refuses what the wallet would not build', async () => {
+      const twoPayments = buildPsbt(seed, {
+        inputs: [{ coin: 1, index: 3, amount: 100_000n }],
+        outputs: [{ script: RECIPIENT_SCRIPT, amount: 10_000n }, { script: RECIPIENT_SCRIPT, amount: 20_000n }]
+      })
+      await expect(account.signPsbt(twoPayments)).rejects.toThrow(ValueError)
+      const spendsColored = buildPsbt(seed, {
+        inputs: [{ coin: 827167, index: 0, amount: 50_000n }],
+        outputs: [{ script: RECIPIENT_SCRIPT, amount: 49_000n }]
+      })
+      await expect(account.signPsbt(spendsColored)).rejects.toThrow(/colorable/)
+      const overMaxFee = buildPsbt(seed, {
+        inputs: [{ coin: 1, index: 3, amount: 3_000_000n }],
+        outputs: [{ script: RECIPIENT_SCRIPT, amount: 1000n }]
+      })
+      await expect(account.signPsbt(overMaxFee)).rejects.toThrow(/fee/)
+      await expect(account.signPsbt('not a psbt')).rejects.toThrow(ValueError)
+    })
+  })
+
+  describe('2.x methods', () => {
+    const invoice = 'rgb:invoice'
+
+    beforeEach(() => {
+      fake.invoices[invoice] = {
+        recipientId: 'bcrt:utxob:abc',
+        assetId: 'rgb:asset',
+        network: 'Regtest',
+        transportEndpoints: ['rpc://127.0.0.1:3000/json-rpc'],
+        expirationTimestamp: 2_000_000_000n
+      }
+    })
+
+    test('sendBegin builds the transfer psbt from the invoice; sendEnd finishes it', async () => {
+      wallet.results.sendBegin = { psbt: 'psbt-begin', batchTransferIdx: 3n }
+      expect(await account.sendBegin({ invoice, amount: 10, feeRate: 2, minConfirmations: 2 })).toBe('psbt-begin')
+      const [, , recipientMap, donation, feeRate, minConf] = wallet.calls.find(c => c[0] === 'sendBegin')
+      expect(recipientMap['rgb:asset'][0]).toMatchObject({ recipientId: 'bcrt:utxob:abc', assignment: { Fungible: 10n } })
+      expect([donation, feeRate, minConf]).toEqual([false, 2n, 2n])
+      wallet.results.sendEnd = { txid: 'txid-end', batchTransferIdx: 3n }
+      expect(await account.sendEnd({ signedPsbt: 'signed' })).toEqual({ txid: 'txid-end', batchTransferIdx: 3n })
+      expect(wallet.calls.find(c => c[0] === 'sendEnd')[2]).toBe('signed')
+    })
+
+    test('transfer takes the 2.x witnessData with a blinding', async () => {
+      fake.invoices[invoice].recipientId = witnessRecipientId(RECIPIENT_SCRIPT)
+      wallet.results.sendBegin = new Error('stop')
+      await expect(account.transfer({ token: 'rgb:asset', recipient: invoice, amount: 1, feeRate: 1, witnessData: { amountSat: 1500, blinding: 77 } }))
+        .rejects.toThrow('stop')
+      const [, , recipientMap] = wallet.calls.find(c => c[0] === 'sendBegin')
+      expect(recipientMap['rgb:asset'][0].witnessData).toEqual({ amountSat: 1500n, blinding: 77n })
+    })
+
+    test('sendBtcBegin, createUtxosBegin and their ends', async () => {
+      wallet.results.sendBtcBegin = 'psbt-btc'
+      expect(await account.sendBtcBegin({ address: RECIPIENT, amount: 5000, feeRate: 2 })).toBe('psbt-btc')
+      expect(wallet.calls.find(c => c[0] === 'sendBtcBegin').slice(2)).toEqual([RECIPIENT, 5000n, 2n, false, true])
+      wallet.results.sendBtcEnd = 'txid-btc'
+      expect(await account.sendBtcEnd({ signedPsbt: 'signed' })).toBe('txid-btc')
+      wallet.results.createUtxosBegin = 'psbt-utxos'
+      expect(await account.createUtxosBegin({ upTo: true, num: 3, size: 2000, feeRate: 1 })).toBe('psbt-utxos')
+      expect(wallet.calls.find(c => c[0] === 'createUtxosBegin').slice(2)).toEqual([true, 3n, 2000n, 1n, false, true])
+      wallet.results.createUtxosEnd = 3n
+      expect(await account.createUtxosEnd({ signedPsbt: 'signed' })).toBe(3)
+    })
+
+    test('reads: getTransfers pages, getTransferReceipt, decodeRGBInvoice, estimateFeeRate, registerWallet', async () => {
+      wallet.results.listTransfers = [{ txid: 'a' }, { txid: 'b' }, { txid: 'c' }]
+      expect(account.getTransfers({ limit: 1, skip: 1 })).toEqual([{ txid: 'b' }])
+      expect(await account.getTransferReceipt('c')).toEqual({ txid: 'c' })
+      expect(await account.getTransferReceipt('z')).toBe(null)
+      expect(account.decodeRGBInvoice({ invoice }).recipientId).toBe('bcrt:utxob:abc')
+      expect(await account.estimateFeeRate(1)).toBe(2)
+      wallet.results.getBtcBalance = { vanilla: { settled: 5n } }
+      expect(await account.registerWallet()).toEqual({ address: 'bcrt1paddress', btcBalance: { vanilla: { settled: 5n } } })
+      expect(account.getRgbWallet()).toBe(account._wallet)
+    })
+
+    test('refreshWallet, syncWallet, failTransfers by index, receive expiration, IFA reject list, createUtxos upTo', async () => {
+      account.refreshWallet()
+      expect(wallet.calls.at(-1)[0]).toBe('refresh')
+      account.syncWallet()
+      expect(wallet.calls.slice(-2).map(c => c[2])).toEqual([
+        { keychain: 'Colored', strategy: 'FullSync' },
+        { keychain: { Vanilla: { lookback: 0n } }, strategy: 'FullSync' }
+      ])
+      account.failTransfers('7')
+      expect(wallet.calls.at(-1).slice(2)).toEqual([7n, false, false])
+      wallet.results.blindReceive = { invoice: 'rgb:blind' }
+      await account.receiveAsset({ expirationTimestamp: 1_900_000_000 })
+      expect(wallet.calls.at(-1)[5]).toBe(1_900_000_000n)
+      wallet.results.issueAssetIFA = { assetId: 'rgb:ifa' }
+      account.issueAssetIfa({ ticker: 'I', name: 'Ifa', precision: 0, amounts: [1], rejectListUrlOpt: 'https://rl' })
+      expect(wallet.calls.at(-1)[6]).toBe('https://rl')
+      wallet.results.createUtxosBegin = new Error('stop')
+      await expect(account.createUtxos({ upTo: true, feeRate: 1 })).rejects.toThrow('stop')
+      expect(wallet.calls.at(-1)[2]).toBe(true)
+    })
+
+    test('restoreFromBackup restores into a directory', () => {
+      account.restoreFromBackup({ backupFilePath: '/b.rgb', password: 'pw', dataDir: '/restore' })
+      expect(fake.restored).toEqual([{ backupPath: '/b.rgb', password: 'pw', targetDir: '/restore' }])
+      expect(() => account.restoreFromBackup({ backupFilePath: '/b.rgb' })).toThrow(ValueError)
+    })
+  })
+
+  test('WalletAccountRgb.at and fromBackup take a seed phrase, as in 2.x', async () => {
+    const { default: WalletAccountRgb } = await import('../src/wallet-account-rgb.js')
+    const dataDir = mkdtempSync(join(tmpdir(), 'wdk-rgb-'))
+    const other = await WalletAccountRgb.at(MNEMONIC, { network: 'regtest', dataDir, ...ENDPOINTS })
+    expect(other.keyPair.publicKey).toEqual(account.keyPair.publicKey)
+    other.dispose()
+    const restored = await WalletAccountRgb.fromBackup(MNEMONIC, { network: 'regtest', dataDir, ...ENDPOINTS, backupFilePath: '/b.rgb', password: 'pw' })
+    expect(fake.restored.at(-1)).toEqual({ backupPath: '/b.rgb', password: 'pw', targetDir: dataDir })
+    restored.dispose()
+    await expect(WalletAccountRgb.at('not a phrase', { network: 'regtest', dataDir, ...ENDPOINTS })).rejects.toThrow(ValueError)
   })
 })

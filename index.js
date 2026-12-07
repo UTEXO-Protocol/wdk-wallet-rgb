@@ -21,6 +21,7 @@
 /** @typedef {import('./src/wallet-account-read-only-rgb.js').RgbTransaction} RgbTransaction */
 /** @typedef {import('./src/wallet-account-read-only-rgb.js').TransferOptions} TransferOptions */
 /** @typedef {import('./src/wallet-account-read-only-rgb.js').RgbWalletConfig} RgbWalletConfig */
+/** @typedef {import('./src/wallet-account-rgb.js').RgbKeyPair} RgbKeyPair */
 /** @typedef {import('./src/wallet-account-rgb.js').RgbTransferResult} RgbTransferResult */
 /** @typedef {import('./src/wallet-manager-rgb.js').RgbRestoreOptions} RgbRestoreOptions */
 

@@ -146,16 +146,16 @@ Wallets and backups created with the previous default (`false`) must be opened w
 | `getAddress()` | Returns the bitcoin receive address, as rgb-lib does: always the account's first address with `reuseAddress` (the default), a new address on every call without it. |
 | `sign(message)` / `verify(message, signature)` | Signs and verifies messages (BIP-322, simple) with the address at `m/86'/coin'/0'/0/0` (`messageAddress`). |
 | `getBalance()` / `getTokenBalance(assetId)` | Returns the settled bitcoin balance (in satoshis) and asset balance, as `bigint`. |
-| `quoteSendTransaction({ to, value, feeRate? })` | Quotes the fee of a bitcoin send. No UTXO is reserved. |
-| `sendTransaction({ to, value, feeRate? })` | Sends bitcoin. |
+| `quoteSendTransaction({ to, value, feeRate? } \| signedPsbt)` | Quotes the fee of a bitcoin send, or of a psbt signed by `signTransaction`. No UTXO is reserved. |
+| `sendTransaction({ to, value, feeRate? } \| signedPsbt)` | Sends bitcoin, or a psbt signed by `signTransaction`. |
+| `signTransaction({ to, value, feeRate? })` | Builds and signs a bitcoin send without sending it; returns the signed psbt (base64). Its inputs are not reserved. |
 | `quoteTransfer(options)` | Quotes the fee of a transfer. No allocation is reserved. |
-| `transfer({ token, recipient, amount, feeRate?, minConfirmations?, witnessAmountSat? })` | Transfers an RGB asset to an invoice and returns `{ hash, fee, batchTransferIdx }`. The transfer expires after 30 minutes, or 11 minutes before the invoice does if sooner. |
+| `transfer({ token, recipient, amount, feeRate?, minConfirmations?, witnessAmountSat?, witnessData? })` | Transfers an RGB asset to an invoice and returns `{ hash, fee, batchTransferIdx }`. The transfer expires after 30 minutes, or 11 minutes before the invoice does if sooner. |
 | `getTransaction(hash)` / `getTransactionReceipt(hash)` | Returns the receipt / rgb-lib's record of a wallet transaction. |
 | `toReadOnlyAccount()` | Returns a read-only account over the same wallet. |
-| `signTransaction(tx)` | Not supported: the account only signs the transactions it builds. |
 | `dispose()` | Erases the private keys and frees the rgb-lib wallet. |
-| `createUtxos({ num?, size?, feeRate? })` | Creates up to `num` (default: 5) UTXOs of `size` sats (default: 1000) that can hold RGB allocations. |
-| `receiveAsset({ assetId?, amount?, witness?, durationSeconds?, minConfirmations?, transportEndpoints? })` | Creates a blind (default) or witness invoice. |
+| `createUtxos({ num?, size?, feeRate?, upTo? })` | Creates up to `num` (default: 5) UTXOs of `size` sats (default: 1000) that can hold RGB allocations; with `upTo`, only the missing ones. |
+| `receiveAsset({ assetId?, amount?, witness?, durationSeconds?, expirationTimestamp?, minConfirmations?, transportEndpoints? })` | Creates a blind (default) or witness invoice. It expires after 24 hours unless `durationSeconds` or `expirationTimestamp` say otherwise; `minConfirmations` defaults to 1. |
 | `issueAssetNia` / `issueAssetCfa` / `issueAssetUda` / `issueAssetIfa` | Issues an asset. No transaction is needed. |
 | `inflate({ assetId, amounts, feeRate?, minConfirmations? })` | Inflates an IFA asset. |
 | `burn({ assetId, amount, reason?, feeRate?, minConfirmations? })` | Burns an amount of an IFA or BFA asset. `reason` is 32 bytes, in hex. |
@@ -168,6 +168,26 @@ Wallets and backups created with the previous default (`false`) must be opened w
 | `decodeRgbInvoice(invoice)` | Decodes an RGB invoice. |
 | `getFeeRate(blocks?)` | Returns the indexer's fee rate estimate (in sat/vB). |
 | `createBackup({ backupPath, password })` / `backupInfo()` | Writes an encrypted backup / returns whether a new backup is needed. |
+| `keyPair` / `path` / `coloredPath` | The key at `path` (`m/86'/coin'/0'/0/0`), with `accountXpubVanilla`, `accountXpubColored` (base58 bytes) and `masterFingerprint` (4 bytes): encoded back to strings, they are the `keys` of a `WalletAccountReadOnlyRgb`. |
+
+#### Kept from 2.x
+
+| Method | Description |
+| --- | --- |
+| `WalletAccountRgb.at(seed, config)` / `WalletAccountRgb.fromBackup(seed, { ...config, backupFilePath, password })` | Open the account (seed phrase or 64-byte seed), after restoring a backup into `dataDir` for `fromBackup`. |
+| `sendBegin({ invoice, assetId?, amount, witnessData?, feeRate?, minConfirmations? })` / `sendEnd({ signedPsbt })` | Starts an RGB transfer (reserves its allocations, returns the unsigned psbt) / finishes it. Release a transfer that is not finished with `failTransfers`. |
+| `sendBtcBegin({ to \| address, value \| amount, feeRate? })` / `sendBtcEnd({ signedPsbt })` | Builds a bitcoin send psbt (no input reserved) / broadcasts it. |
+| `createUtxosBegin({ upTo?, num?, size?, feeRate? })` / `createUtxosEnd({ signedPsbt })` | Builds a UTXO creation psbt (no input reserved) / broadcasts it and returns the number created. |
+| `signPsbt(psbt)` | Signs a psbt of the wallet after checking it: every input is the wallet's, the fee is within `maxFeeSats`, at most one output pays outside the wallet, and colorable inputs are only spent with an RGB commitment. It cannot know where a payment should go: check that before calling it. |
+| `getTransfers({ assetId?, limit?, skip? })` / `getTransferReceipt(txid)` | A page of the transfers / the transfer of a transaction. |
+| `registerWallet()` | Returns `{ address, btcBalance }`. |
+| `estimateFeeRate(blocks?)` | Same as `getFeeRate`. |
+| `refreshWallet()` / `syncWallet()` | Refreshes every pending transfer / syncs both keychains. |
+| `decodeRGBInvoice({ invoice })` | Same as `decodeRgbInvoice(invoice)`. |
+| `restoreFromBackup({ backupFilePath, password, dataDir })` | Restores a backup into a directory. |
+| `getRgbWallet()` / `getRgbOnline()` | The `@utexo/rgb-lib-bare` wallet and its online session, for the rgb-lib methods the account does not wrap. |
+
+`issueAssetIfa` also takes the 2.x `rejectListUrlOpt`, and `failTransfers` a batch transfer index alone.
 
 Integer options (amounts, precision, sizes, confirmations, durations) take a `number`, a `bigint` or a decimal string, and must be integers. Values returned as read from rgb-lib (balances, assets, transfers, UTXOs, transactions, invoices) carry their integers as `bigint`.
 
@@ -177,11 +197,11 @@ Offers the read methods of `WalletAccountRgb` (balances, quotes, transactions, a
 
 ### Errors
 
-The module throws the WDK errors from `@tetherto/wdk-wallet`: `ValueError` for invalid options or invoices, `MaximumFeeExceededError` when a fee exceeds a configured limit, `AssertionError` when a transaction built by rgb-lib does not do what was requested, `DisposalError` after `dispose()`, `NoSuchElementError` and `UnsupportedOperationError`. If cleaning up a refused transfer fails as well, that error is attached to the thrown one as `cleanupError`.
+The module throws the WDK errors from `@tetherto/wdk-wallet`: `ValueError` for invalid options or invoices, `MaximumFeeExceededError` when a fee exceeds a configured limit, `AssertionError` when a transaction built by rgb-lib does not do what was requested, `DisposalError` after `dispose()`, `NoSuchElementError` and `UnsupportedOperationError`. When the signer refuses a psbt it throws `OnchainSigningError`, an `AssertionError` with a `code`. If cleaning up a refused transfer fails as well, that error is attached to the thrown one as `cleanupError`.
 
 ## Security
 
-- **Checked signing:** The account refuses to sign a PSBT whose inputs, outputs or fee differ from the operation it started. A witness invoice's output script is decoded from the invoice's recipient id (with its checksum), and the PSBT must pay exactly `witnessAmountSat` to it.
+- **Checked signing:** The account refuses to sign a PSBT whose inputs, outputs or fee differ from the operation it started. `signPsbt` cannot know the operation, so it only checks what every wallet psbt must satisfy; prefer the methods that build and send in one call. A witness invoice's output script is decoded from the invoice's recipient id (with its checksum), and the PSBT must pay exactly `witnessAmountSat` to it.
 - **No stale reservations:** Bitcoin sends, UTXO creation and drains are built as dry runs, so a refused PSBT leaves no reserved inputs.
 - **Local storage:** The wallet state is stored in `dataDir`. Ensure app-private file permissions and a backup strategy that covers this directory.
 - **Backups:** Backup files are encrypted but still sensitive. Store them and their password securely.

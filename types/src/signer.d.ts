@@ -55,7 +55,10 @@ export function deriveOnchainSigner(seedBytes: Uint8Array, { network }?: {
     }): string;
     destroy(): void;
 }>;
-export class OnchainSigningError extends Error {
+/**
+ * Thrown when the signer refuses a psbt or a message. A WDK `AssertionError`, with the refusal's `code`.
+ */
+export class OnchainSigningError extends AssertionError {
     constructor(code: any, message: any);
     code: any;
 }
@@ -73,3 +76,4 @@ export type OnchainSigningExpectation = {
         amountSats: string;
     };
 };
+import { AssertionError } from '@tetherto/wdk-wallet';

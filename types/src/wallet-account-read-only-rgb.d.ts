@@ -51,6 +51,13 @@ export function recipientFor(invoice: any, options: TransferOptions): {
  * @property {number} [feeRate] - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
  * @property {number | bigint | string} [minConfirmations] - The confirmations required before the transfer settles (default: 1).
  * @property {number | bigint | string} [witnessAmountSat] - The bitcoin paid to a witness invoice's output (in satoshis, default: 1000).
+ * @property {WitnessData} [witnessData] - For a witness invoice, the bitcoin paid to its output and an optional
+ *   blinding (the 2.x form; `witnessData.amountSat` takes precedence over `witnessAmountSat`).
+ */
+/**
+ * @typedef {Object} WitnessData
+ * @property {number | bigint | string} [amountSat] - The bitcoin paid to the witness output (in satoshis, default: 1000).
+ * @property {number | bigint | string} [blinding] - The blinding of the witness output.
  */
 /**
  * @typedef {Object} RgbWalletConfig
@@ -236,6 +243,22 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
      */
     decodeRgbInvoice(invoice: string): any;
     /**
+     * Decodes an RGB invoice (the 2.x form of `decodeRgbInvoice`).
+     *
+     * @param {{ invoice: string } | string} options - The invoice, or an object carrying it.
+     * @returns {Object} rgb-lib's invoice data.
+     */
+    decodeRGBInvoice(options: {
+        invoice: string;
+    } | string): any;
+    /**
+     * Returns the RGB transfer a bitcoin transaction made.
+     *
+     * @param {string} hash - The transaction's hash.
+     * @returns {Promise<Object | null>} The transfer, or null if the wallet has no transfer with this transaction.
+     */
+    getTransferReceipt(hash: string): Promise<any | null>;
+    /**
      * Disposes the account, freeing the native wallet unless it belongs to the account this one was created from.
      */
     dispose(): void;
@@ -287,6 +310,21 @@ export type TransferOptions = {
      * - The bitcoin paid to a witness invoice's output (in satoshis, default: 1000).
      */
     witnessAmountSat?: number | bigint | string;
+    /**
+     * - For a witness invoice, the bitcoin paid to its output and an optional
+     * blinding (the 2.x form; `witnessData.amountSat` takes precedence over `witnessAmountSat`).
+     */
+    witnessData?: WitnessData;
+};
+export type WitnessData = {
+    /**
+     * - The bitcoin paid to the witness output (in satoshis, default: 1000).
+     */
+    amountSat?: number | bigint | string;
+    /**
+     * - The blinding of the witness output.
+     */
+    blinding?: number | bigint | string;
 };
 export type RgbWalletConfig = {
     /**

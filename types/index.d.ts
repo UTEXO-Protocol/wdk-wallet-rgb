@@ -8,6 +8,7 @@ export type TransferResult = import("@tetherto/wdk-wallet").TransferResult;
 export type RgbTransaction = import("./src/wallet-account-read-only-rgb.js").RgbTransaction;
 export type TransferOptions = import("./src/wallet-account-read-only-rgb.js").TransferOptions;
 export type RgbWalletConfig = import("./src/wallet-account-read-only-rgb.js").RgbWalletConfig;
+export type RgbKeyPair = import("./src/wallet-account-rgb.js").RgbKeyPair;
 export type RgbTransferResult = import("./src/wallet-account-rgb.js").RgbTransferResult;
 export type RgbRestoreOptions = import("./src/wallet-manager-rgb.js").RgbRestoreOptions;
 export { DEFAULT_INDEXER_URLS, DEFAULT_TRANSPORT_ENDPOINTS } from "./src/rgb-wallet.js";

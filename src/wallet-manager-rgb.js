@@ -13,7 +13,7 @@
 // limitations under the License.
 'use strict'
 
-import WalletManager, { DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
+import WalletManager, { AssertionError, DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
 
 import rgblib from '@utexo/rgb-lib-bare'
 
@@ -112,7 +112,7 @@ export default class WalletManagerRgb extends WalletManager {
     this._guardDisposed()
 
     if (this._accounts[0]) {
-      throw new Error('The account is already open: restore the backup before calling getAccount().')
+      throw new AssertionError('The account is already open: restore the backup before calling getAccount().')
     }
 
     rgblib.restoreBackup(options.backupFilePath, options.password, this._config.dataDir)

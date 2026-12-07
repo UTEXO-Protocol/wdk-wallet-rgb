@@ -1,6 +1,6 @@
 {
   "name": "@utexo/wdk-wallet-rgb",
-  "version": "3.0.0-beta.0",
+  "version": "3.0.0-rc.5",
   "description": "WDK wallet module for RGB assets on Bitcoin, running on Bare via @utexo/rgb-lib-bare.",
   "keywords": [
     "wdk",
