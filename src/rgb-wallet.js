@@ -217,7 +217,9 @@ export default class RgbWallet {
    * @param {boolean} [options.allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet (default: false).
    * @param {Record<string, EvmChain>} [options.evmChains] - The EVM chains, by EIP-155 chain id, BFA mints are checked
    *   on (default: none).
-   * @param {boolean} [options.reuseAddress] - If true, always returns the same vanilla receive address.
+   * @param {boolean} [options.reuseAddress] - If true (the default), the wallet reuses its first vanilla address for
+   *   every receive address and bitcoin change, as rgb-lib's `addressReuseVanilla` does; if false, every address is
+   *   new. Fixed when the wallet is created: opening it with another value fails.
    * @param {boolean} [options.skipConsistencyCheck] - If true, skips rgb-lib's consistency check when going online.
    * @throws {ValueError} If the network is not supported, the data directory or the keys are missing, or the network
    *   has no default endpoints and they are not given.
@@ -261,7 +263,7 @@ export default class RgbWallet {
         maxAllocationsPerUtxo: toInteger(options.maxAllocationsPerUtxo ?? 1, 'maximum allocations per utxo'),
         supportedSchemas: options.supportedSchemas ?? defaultSchemas(this.network, allowRecklessSchemas),
         allowRecklessSchemas,
-        addressReuseVanilla: !!options.reuseAddress
+        addressReuseVanilla: options.reuseAddress ?? true
       },
       {
         accountXpubVanilla: keys.accountXpubVanilla,

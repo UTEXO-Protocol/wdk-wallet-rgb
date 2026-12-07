@@ -108,6 +108,18 @@ describe('WalletManagerRgb', () => {
     })
   })
 
+  test('passes reuseAddress to rgb-lib, reusing the vanilla address unless it is false', async () => {
+    const open = async config => {
+      const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')), ...ENDPOINTS, ...config })
+      await m.getAccount()
+      m.dispose()
+      return fake.wallets.at(-1).walletData.addressReuseVanilla
+    }
+    expect(await open({})).toBe(true)
+    expect(await open({ reuseAddress: true })).toBe(true)
+    expect(await open({ reuseAddress: false })).toBe(false)
+  })
+
   describe('asset schemas', () => {
     const open = async config => {
       const m = new WalletManagerRgb(MNEMONIC, { dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')), ...config })

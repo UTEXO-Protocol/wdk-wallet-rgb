@@ -16,7 +16,11 @@ Not compatible with 2.x.
   checking inputs, outputs and fee (signer from 3.0.0-rc).
 - Keys derive from the seed directly (BIP-86); a 64-byte seed works as well as a phrase.
 - `sign`/`verify` use BIP-322 (simple) with the address at `m/86'/coin'/0'/0/0`.
-- `getAddress()` is async and returns the same address once revealed.
+- `getAddress()` is async and returns what rgb-lib returns: by default the wallet reuses its
+  first vanilla address (`reuseAddress` defaults to `true`, rgb-lib's `addressReuseVanilla`), so
+  the account has one bitcoin address, also its message address, which receives the change too.
+  With `reuseAddress: false` every call returns a new address (what `rotateVanillaAddress` did).
+  The setting is fixed when the wallet is created.
 - `getBalance`/`getTokenBalance` throw on errors instead of returning 0.
 - `quoteSendTransaction`/`quoteTransfer` return the exact fee of a dry-run PSBT.
 - `createUtxos({ num, size, feeRate })` creates up to `num` UTXOs (no `upTo`).
@@ -63,8 +67,10 @@ Not compatible with 2.x.
 ### Removed
 - `@utexo/rgb-sdk`, `@utexo/rgb-sdk-core`, `bip39`, `@scure/bip32` 1.x dependencies.
 - Granular `*Begin`/`*End` methods and `signPsbt` (no general signing surface).
-- `registerWallet`, `getTransfers`, `getTransferReceipt`, `rotate*Address`, VSS backup,
-  `estimateFeeRate` (use `getFeeRate`).
+- `registerWallet`, `getTransfers`, `getTransferReceipt`, VSS backup, `estimateFeeRate`
+  (use `getFeeRate`).
+- `rotateVanillaAddress`/`rotateColoredAddress`, gone from rgb-lib: with `reuseAddress: false`,
+  `getAddress()` returns a new address on every call.
 - Node.js runtime: the module runs on Bare only (Android and iOS; macOS arm64 for development).
 
 ## [2.0.3] — 2026-01-28

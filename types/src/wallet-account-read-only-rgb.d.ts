@@ -62,7 +62,9 @@ export function recipientFor(invoice: any, options: TransferOptions): {
  *   network's default; required on networks other than mainnet, signet and utexo).
  * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://) (default: the network's default;
  *   required on networks other than mainnet, signet and utexo).
- * @property {boolean} [reuseAddress] - If true, always returns the same receive address (default: false).
+ * @property {boolean} [reuseAddress] - If true (the default), the account has one bitcoin address, its first one
+ *   (m/86'/coin'/0'/0/0), which also receives the bitcoin change; if false, `getAddress()` returns a new address on
+ *   every call. Fixed when the wallet is created: opening it with another value fails.
  * @property {AssetSchema[]} [supportedSchemas] - The asset schemas the wallet supports (default: all of them, except IFA
  *   and BFA on mainnet unless `allowRecklessSchemas` is true).
  * @property {boolean} [allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet, as rgb-lib does
@@ -82,7 +84,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
     /**
      * Creates a new RGB read-only wallet account.
      *
-     * @param {string | undefined} address - The account's address. If not set, it's read from the wallet.
+     * @param {string | undefined} address - The account's address. If not set, `getAddress()` asks the wallet.
      * @param {RgbReadOnlyConfig} config - The configuration object.
      * @throws {ValueError} If the network is not supported, or the data directory or the wallet keys are missing.
      */
@@ -111,7 +113,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
     /** @private */
     private _ownsWallet;
     /** @private */
-    private _receiveAddress;
+    private _fixedAddress;
     /**
      * The rgb-lib-bare wallet.
      *
@@ -308,7 +310,9 @@ export type RgbWalletConfig = {
      */
     transportEndpoint?: string;
     /**
-     * - If true, always returns the same receive address (default: false).
+     * - If true (the default), the account has one bitcoin address, its first one
+     * (m/86'/coin'/0'/0/0), which also receives the bitcoin change; if false, `getAddress()` returns a new address on
+     * every call. Fixed when the wallet is created: opening it with another value fails.
      */
     reuseAddress?: boolean;
     /**

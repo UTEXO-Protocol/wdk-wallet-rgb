@@ -37,10 +37,16 @@ describe('WalletAccountRgb', () => {
     expect(account.keyPair.privateKey).toHaveLength(32)
   })
 
-  test('getAddress reveals one address and keeps it', async () => {
-    expect(await account.getAddress()).toBe('bcrt1paddress')
-    expect(await account.getAddress()).toBe('bcrt1paddress')
-    expect(wallet.calls.filter(c => c[0] === 'getAddress')).toHaveLength(1)
+  test('getAddress returns what rgb-lib returns, on every call', async () => {
+    let next = 0
+    wallet.results.getAddress = () => `bcrt1paddress${next++}`
+    expect(await account.getAddress()).toBe('bcrt1paddress0')
+    expect(await account.getAddress()).toBe('bcrt1paddress1')
+    expect(wallet.calls.filter(c => c[0] === 'getAddress')).toHaveLength(2)
+  })
+
+  test('the wallet reuses its vanilla address by default', () => {
+    expect(wallet.walletData.addressReuseVanilla).toBe(true)
   })
 
   test('sign and verify with BIP-322', async () => {
@@ -307,6 +313,8 @@ describe('WalletAccountRgb', () => {
     const readOnly = await account.toReadOnlyAccount()
     expect(readOnly).toBeInstanceOf(WalletAccountReadOnlyRgb)
     expect(fake.wallets).toHaveLength(1)
+    expect(wallet.calls.some(c => c[0] === 'getAddress')).toBe(false)
+    expect(await readOnly.getAddress()).toBe('bcrt1paddress')
     readOnly.dispose()
     expect(wallet.dropped).toBe(false)
   })

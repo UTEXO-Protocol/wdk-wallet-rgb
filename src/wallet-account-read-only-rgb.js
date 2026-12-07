@@ -61,7 +61,9 @@ import { psbtFee, witnessScript } from './psbt.js'
  *   network's default; required on networks other than mainnet, signet and utexo).
  * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://) (default: the network's default;
  *   required on networks other than mainnet, signet and utexo).
- * @property {boolean} [reuseAddress] - If true, always returns the same receive address (default: false).
+ * @property {boolean} [reuseAddress] - If true (the default), the account has one bitcoin address, its first one
+ *   (m/86'/coin'/0'/0/0), which also receives the bitcoin change; if false, `getAddress()` returns a new address on
+ *   every call. Fixed when the wallet is created: opening it with another value fails.
  * @property {AssetSchema[]} [supportedSchemas] - The asset schemas the wallet supports (default: all of them, except IFA
  *   and BFA on mainnet unless `allowRecklessSchemas` is true).
  * @property {boolean} [allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet, as rgb-lib does
@@ -154,7 +156,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   /**
    * Creates a new RGB read-only wallet account.
    *
-   * @param {string | undefined} address - The account's address. If not set, it's read from the wallet.
+   * @param {string | undefined} address - The account's address. If not set, `getAddress()` asks the wallet.
    * @param {RgbReadOnlyConfig} config - The configuration object.
    * @throws {ValueError} If the network is not supported, or the data directory or the wallet keys are missing.
    */
@@ -203,7 +205,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
     this._ownsWallet = !config[SHARED_WALLET]
 
     /** @private */
-    this._receiveAddress = address
+    this._fixedAddress = address
   }
 
   /**
@@ -235,17 +237,15 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   }
 
   /**
-   * Returns the account's receive address. The wallet reveals it on the first call; later calls return the same
-   * address.
+   * Returns the account's bitcoin receive address, as rgb-lib's `getAddress` does: always the same one, the account's
+   * first address, when the wallet reuses its address (`reuseAddress`, the default), or a new one on every call
+   * otherwise. An address given to the constructor is returned as is.
    *
    * @returns {Promise<string>} The account's address.
+   * @throws {DisposalError} If the account has been disposed.
    */
   async getAddress () {
-    if (!this._receiveAddress) {
-      this._receiveAddress = this._wallet.getAddress()
-    }
-
-    return this._receiveAddress
+    return this._fixedAddress ?? this._wallet.getAddress()
   }
 
   /**

@@ -109,7 +109,7 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 | `dataDir` | yes | `string` | A persistent, app-private directory for the wallet state (iOS `Library/Application Support/`, Android `filesDir`). |
 | `indexerUrl` | no | `string` | The Electrum or Esplora url. Defaults to the network's default (`DEFAULT_INDEXER_URLS`). Required on networks without one. |
 | `transportEndpoint` | no | `string` | The RGB proxy (`rpc://` or `rpcs://`). Defaults to the network's default (`DEFAULT_TRANSPORT_ENDPOINTS`). Required on networks without one. |
-| `reuseAddress` | no | `boolean` | If true, always returns the same bitcoin receive address. Default: `false`. |
+| `reuseAddress` | no | `boolean` | If true, the account has one bitcoin address, its first one (`m/86'/coin'/0'/0/0`, also its message address), which receives the bitcoin change as well, like other WDK wallets. If false, `getAddress()` returns a new address on every call. rgb-lib's `addressReuseVanilla`; fixed when the wallet is created, opening it with another value fails. Default: `true`. |
 | `supportedSchemas` | no | `Array<'Nia' \| 'Cfa' \| 'Uda' \| 'Ifa' \| 'Bfa'>` | The asset schemas the wallet supports. Default: all of them, except IFA and BFA on mainnet. |
 | `allowRecklessSchemas` | no | `boolean` | If true, allows IFA and BFA on mainnet, as rgb-lib's option of the same name does. Default: `false`. |
 | `evmChains` | no | `Record<string, { rpcUrl, minMintLockBlocks, maxMintLockBlocks }>` | The EVM chains, by EIP-155 chain id, used to check BFA mints. Receiving a BFA asset needs the chain its bridge lives on. |
@@ -124,6 +124,8 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 | `signet` | `ssl://stage.electrs-signet.mint.utexo.com:60602` | `rpcs://sandbox.rgb-proxy.utexo.com/json-rpc` |
 
 Only these networks have default endpoints. On `testnet`, `testnet4`, `regtest` and `signet_custom`, pass `indexerUrl` and `transportEndpoint`: without them `getAccount()` throws `ValueError`.
+
+Wallets and backups created with the previous default (`false`) must be opened with `reuseAddress: false`; otherwise rgb-lib returns `WalletSettingMismatch`.
 
 ## API Reference
 
@@ -141,7 +143,7 @@ Only these networks have default endpoints. On `testnet`, `testnet4`, `regtest` 
 
 | Method | Description |
 | --- | --- |
-| `getAddress()` | Returns the bitcoin receive address. It is revealed on the first call; later calls return the same address. |
+| `getAddress()` | Returns the bitcoin receive address, as rgb-lib does: always the account's first address with `reuseAddress` (the default), a new address on every call without it. |
 | `sign(message)` / `verify(message, signature)` | Signs and verifies messages (BIP-322, simple) with the address at `m/86'/coin'/0'/0/0` (`messageAddress`). |
 | `getBalance()` / `getTokenBalance(assetId)` | Returns the settled bitcoin balance (in satoshis) and asset balance, as `bigint`. |
 | `quoteSendTransaction({ to, value, feeRate? })` | Quotes the fee of a bitcoin send. No UTXO is reserved. |

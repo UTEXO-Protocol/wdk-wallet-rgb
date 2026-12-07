@@ -341,7 +341,9 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * @throws {DisposalError} If the account has been disposed.
    */
   async toReadOnlyAccount () {
-    return new WalletAccountReadOnlyRgb(await this.getAddress(), {
+    this._wallet // eslint-disable-line no-unused-expressions
+
+    return new WalletAccountReadOnlyRgb(undefined, {
       ...this._config,
       network: this._network,
       keys: this._activeSigner.identity,
