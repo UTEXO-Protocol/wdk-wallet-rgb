@@ -1,0 +1,357 @@
+import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { AssertionError } from '@tetherto/wdk-wallet'
+import { fake } from './__mocks__/rgb-lib-bare.js'
+import WalletManagerRgb, { VssError, WalletAccountRgb } from '../index.js'
+import { buildAuthToken } from '../src/vss/auth.js'
+import { decodeBackupBlob, encodeBackupBlob } from '../src/vss/blob.js'
+import { encodePutObjectRequest } from '../src/vss/protobuf.js'
+import { deriveVssSecrets, VSS_STATE_FILE, vssSettings } from '../src/vss/index.js'
+import { ENDPOINTS, MNEMONIC } from './helpers.js'
+
+const OTHER_MNEMONIC = 'legal winner thank year wave sausage worth useful legal winner thank yellow'
+const FINGERPRINT = '73c5da0a' // of MNEMONIC
+
+// Made by the React Native SDK's VSS code (rgb-lib-rn src/wallet/vss), with the same inputs as `vectorInputs`.
+const RN_VECTORS = {
+  blob: '010b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e83a8cdf2173c6186abd0f51a3f6489aed3f81d42678cb1d6fb2045f5fbf973d406d54c529f2bae0cacd914e28350e521700cc17c18f5389b59a9e11d602e065fba38c41a86f0300817eace487d5b4909e8c583b0af49a96157629ff3a16afd9b2d52f49cd83b704082e9108ab5f0a6cb78adf84ce80458f3ac892fc6ac6397a3c7827c6e7e87b5c4a6dee145f0a8cc1decbd4c78a74ef78537b98a2f8155b3b08675c5f7d0e1ccdc22258077ec0ec93a1bb7335ed724747bfb71542d019589a584e10a31baf776163f48ecfb16033a4d921dd160e719d7df5b14c5589be4ed449de25518b87a911c495d4610f8ee8cb569b2ad2ca11f05b6520b106803e5d536971dc40002fe8d9d2f49b4d33d7df815f725a77173a5494676e70353fafbeecc3dd98540f750c5a2bf001e23c28737c9dacdac5e3e88983a6fe1f310b4fe94968f2b557e57155841587aabf1faa3684b45df66f6bdca93aee6e3e2fa11d5c555e326b516bbfa733dd94e79a06b2c0a46',
+  token: '0284bf7562262bbd6940085748f3be6afa52ae317155181ece31b66351ccffa4b08b2b511b1e3bbaa5002ebce9e8c4ad41ec03a69c0739938577105c883f2897d942803c36c06f808785ad273c1e5fa615f1fbf6142229a2b74f43a752b2f89dab1700000000',
+  put: '0a01731a0c0a016b10031a0500070e151c',
+  // rgb-sdk-core deriveVssSigningKeyFromMnemonic and rgb-lib-rn deriveVssBackupPassword of MNEMONIC
+  signingKey: 'e3b51053c130876d0672c8536fb9b9af4243c7af00c70317883322e56cb7ed59',
+  password: 'b37bbca081aa82717aa32d4323105a61f3191de471d03e70b7bc6daddc9697e8'
+}
+
+function vectorInputs () {
+  let n = 0
+  return {
+    random: (length) => Uint8Array.from({ length }, () => (n++ * 37 + 11) & 255),
+    key: Uint8Array.from({ length: 32 }, (_, i) => i + 1),
+    payload: Uint8Array.from({ length: 300 }, (_, i) => (i * 7) & 255)
+  }
+}
+
+const hex = (bytes) => Buffer.from(bytes).toString('hex')
+
+// ----------------------------------------------------------------------------
+// A VSS server in memory: getObject / putObjects with vss-server's versioning
+// ----------------------------------------------------------------------------
+
+function readVarint (bytes, pos) {
+  let result = 0n
+  let shift = 0n
+  for (;;) {
+    const b = bytes[pos++]
+    result |= BigInt(b & 0x7f) << shift
+    if (!(b & 0x80)) return [result, pos]
+    shift += 7n
+  }
+}
+
+function decode (bytes) {
+  const fields = []
+  let pos = 0
+  while (pos < bytes.length) {
+    let tag
+    ;[tag, pos] = readVarint(bytes, pos)
+    const field = Number(tag >> 3n)
+    if ((tag & 7n) === 0n) {
+      let value
+      ;[value, pos] = readVarint(bytes, pos)
+      fields.push([field, value])
+    } else {
+      let length
+      ;[length, pos] = readVarint(bytes, pos)
+      fields.push([field, bytes.subarray(pos, pos + Number(length))])
+      pos += Number(length)
+    }
+  }
+  return fields
+}
+
+function varint (value) {
+  const out = []
+  let v = BigInt(value)
+  while (v >= 0x80n) {
+    out.push(Number(v & 0x7fn) | 0x80)
+    v >>= 7n
+  }
+  out.push(Number(v))
+  return out
+}
+
+function lengthDelimited (field, bytes) {
+  return [...varint((field << 3) | 2), ...varint(bytes.length), ...bytes]
+}
+
+function errorResponse (code, message) {
+  return { status: 409, body: Uint8Array.from([...varint(8), ...varint(code), ...lengthDelimited(2, Buffer.from(message))]) }
+}
+
+function vssServer () {
+  const store = new Map()
+  const server = {
+    store,
+    requests: [],
+    // runs before a put is answered; may throw (lost response) after storing
+    afterPut: null,
+    async transport ({ url, body, headers }) {
+      server.requests.push({ url, headers })
+      const fields = decode(body)
+      const text = (n) => Buffer.from(fields.find(([f]) => f === n)?.[1] ?? []).toString()
+      if (url.endsWith('/getObject')) {
+        const entry = store.get(`${text(1)}|${text(2)}`)
+        if (!entry) return errorResponse(4, 'no such key')
+        const kv = [...lengthDelimited(1, Buffer.from(text(2))), ...varint(16), ...varint(entry.version),
+          ...lengthDelimited(3, entry.value)]
+        return { status: 200, body: Uint8Array.from(lengthDelimited(2, kv)) }
+      }
+      const storeId = text(1)
+      const item = decode(fields.find(([f]) => f === 3)[1])
+      const key = Buffer.from(item.find(([f]) => f === 1)[1]).toString()
+      const version = Number(item.find(([f]) => f === 2)?.[1] ?? 0n)
+      const value = Uint8Array.from(item.find(([f]) => f === 3)?.[1] ?? [])
+      const current = store.get(`${storeId}|${key}`)
+      if ((current?.version ?? 0) !== version) return errorResponse(1, 'version mismatch')
+      store.set(`${storeId}|${key}`, { version: version + 1, value })
+      if (server.afterPut) {
+        const hook = server.afterPut
+        server.afterPut = null
+        hook()
+      }
+      return { status: 200, body: new Uint8Array(0) }
+    }
+  }
+  return server
+}
+
+// ----------------------------------------------------------------------------
+
+describe('VSS format', () => {
+  test('blob, auth token and protobuf match the React Native SDK byte for byte', () => {
+    const { random, key, payload } = vectorInputs()
+    expect(hex(encodeBackupBlob(payload, 'abcd1234', key, random).bytes)).toBe(RN_VECTORS.blob)
+    expect(buildAuthToken(key, 1700000000)).toBe(RN_VECTORS.token)
+    expect(hex(encodePutObjectRequest({
+      storeId: 's', transactionItems: [{ key: 'k', version: 3, value: payload.subarray(0, 5) }], deleteItems: []
+    }))).toBe(RN_VECTORS.put)
+  })
+
+  test('decrypts a React Native blob, and only for its wallet and key', () => {
+    const { key, payload } = vectorInputs()
+    const blob = Buffer.from(RN_VECTORS.blob, 'hex')
+    expect(hex(decodeBackupBlob(blob, 'abcd1234', key))).toBe(hex(payload))
+    expect(() => decodeBackupBlob(blob, 'ffffffff', key)).toThrow(/different wallet/)
+    expect(() => decodeBackupBlob(blob, 'abcd1234', new Uint8Array(32).fill(9))).toThrow(VssError)
+    expect(() => decodeBackupBlob(blob.subarray(0, 60), 'abcd1234', key)).toThrow(/truncated|Truncated/)
+  })
+
+  test('derives the same secrets as rgb-sdk-core and the React Native SDK', () => {
+    const secrets = deriveVssSecrets(MNEMONIC)
+    expect(hex(secrets.signingKey)).toBe(RN_VECTORS.signingKey)
+    expect(secrets.password).toBe(RN_VECTORS.password)
+  })
+
+  test('checks the vss option', () => {
+    expect(vssSettings(undefined)).toBeNull()
+    expect(vssSettings(null)).toBeNull()
+    expect(() => vssSettings({ url: 'ftp://x' })).toThrow(/vss.url/)
+    expect(() => vssSettings({ url: 'https://x', storeId: '' })).toThrow(/storeId/)
+    expect(() => vssSettings({ url: 'https://x', signingKey: 'zz' })).toThrow(/signingKey/)
+    expect(vssSettings({ url: 'https://x/vss' }).url).toBe('https://x/vss')
+  })
+})
+
+describe('VSS backup and restore', () => {
+  let server
+  const managers = []
+
+  function walletOf (dataDir, { mnemonic = MNEMONIC, vss } = {}) {
+    const manager = new WalletManagerRgb(mnemonic, {
+      network: 'regtest',
+      dataDir,
+      ...ENDPOINTS,
+      vss: vss === undefined ? { url: 'https://vss.test/vss', transport: server.transport } : vss
+    })
+    managers.push(manager)
+    return manager
+  }
+
+  // the native wallet's backup(): writes `archive` as the backup file
+  function backupWrites (account, archive) {
+    fake.wallets.at(-1).results.backup = (path) => writeFileSync(path, archive)
+    fake.wallets.at(-1).results.backupInfo = false
+    return account
+  }
+
+  // the native restoreBackup(): creates the wallet directory and records the archive
+  function restoreCreatesWallet (restored = []) {
+    fake.onRestore = (file, password, targetDir) => {
+      restored.push({ archive: readFileSync(file).toString(), password })
+      mkdirSync(join(targetDir, FINGERPRINT), { recursive: true })
+      writeFileSync(join(targetDir, FINGERPRINT, 'rgb_lib_db'), 'restored')
+    }
+    return restored
+  }
+
+  const fresh = () => mkdtempSync(join(tmpdir(), 'wdk-rgb-vss-'))
+
+  beforeEach(() => {
+    fake.reset()
+    server = vssServer()
+  })
+
+  afterEach(() => {
+    for (const manager of managers.splice(0)) manager.dispose()
+  })
+
+  test('is off without the vss option or without a seed phrase', async () => {
+    const off = await walletOf(fresh(), { vss: null }).getAccount()
+    await expect(off.vssBackup()).rejects.toMatchObject({ code: 'VSS_DISABLED' })
+
+    const seed = new WalletManagerRgb(new Uint8Array(64).fill(1), {
+      network: 'regtest', dataDir: fresh(), ...ENDPOINTS, vss: { url: 'https://vss.test/vss', transport: server.transport }
+    })
+    managers.push(seed)
+    await expect(seed.restoreAccountFromVss()).rejects.toThrow(/seed phrase/)
+    const account = await seed.getAccount()
+    await expect(account.vssBackup()).rejects.toMatchObject({ code: 'VSS_DISABLED' })
+  })
+
+  test('uploads rgb-lib\'s archive, then each new backup over the version it knows', async () => {
+    const dataDir = fresh()
+    const account = backupWrites(await walletOf(dataDir).getAccount(), 'archive-1')
+
+    expect(await account.vssBackupInfo()).toMatchObject({ backupExists: false, serverVersion: null, knownVersion: null })
+    expect(await account.vssBackup()).toEqual({ version: 1 })
+
+    const [[storeKey, entry]] = server.store
+    expect(storeKey).toBe(`wallet_${FINGERPRINT}_regtest_taproot_wdk|backup/wallet/${FINGERPRINT}/regtest`)
+    const secrets = deriveVssSecrets(MNEMONIC)
+    expect(Buffer.from(decodeBackupBlob(entry.value, FINGERPRINT, secrets.signingKey)).toString()).toBe('archive-1')
+    // the archive is made with the derived password, in a temporary file that is removed
+    const backupCall = fake.wallets.at(-1).calls.find(([name]) => name === 'backup')
+    expect(backupCall[2]).toBe(secrets.password)
+    expect(existsSync(backupCall[1])).toBe(false)
+    expect(server.requests[0].headers.authorization).toMatch(/^02|^03/)
+
+    fake.wallets.at(-1).results.backup = (path) => writeFileSync(path, 'archive-2')
+    expect(await account.vssBackup()).toEqual({ version: 2 })
+    expect(await account.vssBackupInfo()).toEqual({
+      backupExists: true, serverVersion: 2, knownVersion: 2, backupRequired: false, lastBackupError: null
+    })
+  })
+
+  test('another install of the same seed phrase cannot replace the backup', async () => {
+    const first = backupWrites(await walletOf(fresh()).getAccount(), 'first')
+    await first.vssBackup()
+
+    const other = backupWrites(await walletOf(fresh()).getAccount(), 'second')
+    const error = await other.vssBackup().catch((e) => e)
+    expect(error).toBeInstanceOf(VssError)
+    expect(error.code).toBe('VSS_VERSION_CONFLICT')
+    expect((await other.vssBackupInfo()).lastBackupError).toMatch(/not restored/)
+    const [[, entry]] = server.store
+    expect(Buffer.from(decodeBackupBlob(entry.value, FINGERPRINT, deriveVssSecrets(MNEMONIC).signingKey)).toString())
+      .toBe('first')
+  })
+
+  test('a lost response does not turn into a conflict with ourselves', async () => {
+    const account = backupWrites(await walletOf(fresh()).getAccount(), 'a')
+    server.afterPut = () => { throw new Error('connection reset') }
+    await expect(account.vssBackup()).rejects.toMatchObject({ code: 'VSS_NETWORK' })
+    expect((await account.vssBackupInfo()).backupRequired).toBe(true)
+    expect(await account.vssBackup()).toEqual({ version: 2 })
+  })
+
+  test('restores into an empty data directory, and the restored wallet can upload again', async () => {
+    const first = backupWrites(await walletOf(fresh()).getAccount(), 'wallet-state')
+    await first.vssBackup()
+
+    const dataDir = fresh()
+    const restored = restoreCreatesWallet()
+    const manager = walletOf(dataDir)
+    const account = await manager.restoreAccountFromVss()
+
+    expect(account).toBe(await manager.getAccount())
+    expect(restored).toEqual([{ archive: 'wallet-state', password: deriveVssSecrets(MNEMONIC).password }])
+    // the temporary archive is gone; the state knows the restored version
+    expect(fake.restored[0].targetDir).toBe(dataDir)
+    expect(existsSync(fake.restored[0].backupPath)).toBe(false)
+    const state = JSON.parse(readFileSync(join(dataDir, FINGERPRINT, VSS_STATE_FILE), 'utf8'))
+    expect(Object.values(state.targets)).toEqual([{ version: 1, attempts: [] }])
+
+    backupWrites(account, 'after-restore')
+    expect(await account.vssBackup()).toEqual({ version: 2 })
+  })
+
+  test('refuses to replace a local wallet unless asked, and replaces it with overwrite', async () => {
+    await backupWrites(await walletOf(fresh()).getAccount(), 'server-copy').vssBackup()
+
+    const dataDir = fresh()
+    mkdirSync(join(dataDir, FINGERPRINT))
+    writeFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'local')
+    restoreCreatesWallet()
+
+    const manager = walletOf(dataDir)
+    await expect(manager.restoreAccountFromVss()).rejects.toThrow(AssertionError)
+    await expect(manager.restoreAccountFromVss({ overwrite: 'yes' })).rejects.toThrow(/overwrite/)
+
+    await manager.restoreAccountFromVss({ overwrite: true })
+    expect(readFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('restored')
+    expect(fake.restored).toHaveLength(1)
+    await expect(manager.restoreAccountFromVss({ overwrite: true })).rejects.toThrow(/already open/)
+  })
+
+  test('puts the local wallet back when the backup does not open', async () => {
+    await backupWrites(await walletOf(fresh()).getAccount(), 'server-copy').vssBackup()
+
+    const dataDir = fresh()
+    mkdirSync(join(dataDir, FINGERPRINT))
+    writeFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'local')
+    fake.onRestore = (file, password, targetDir) => {
+      mkdirSync(join(targetDir, FINGERPRINT))
+      throw new Error('RgbLib(WrongPassword)')
+    }
+
+    const manager = walletOf(dataDir)
+    const error = await manager.restoreAccountFromVss({ overwrite: true }).catch((e) => e)
+    expect(error).toMatchObject({ code: 'INVALID_BACKUP' })
+    expect(readFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('local')
+  })
+
+  test('reports a missing backup, and a backup of another seed phrase as invalid', async () => {
+    await expect(walletOf(fresh()).restoreAccountFromVss()).rejects.toMatchObject({ code: 'VSS_BACKUP_NOT_FOUND' })
+
+    // same store and key, other secrets
+    const vss = { url: 'https://vss.test/vss', transport: server.transport, storeId: 'shared' }
+    await backupWrites(await walletOf(fresh(), { vss }).getAccount(), 'x').vssBackup()
+    const [[, entry]] = server.store
+    const other = walletOf(fresh(), { mnemonic: OTHER_MNEMONIC, vss })
+    const otherFingerprint = (await other.getAccount()).keyPair.masterFingerprint
+    other.dispose()
+    server.store.set(`shared|backup/wallet/${hex(otherFingerprint)}/regtest`, entry)
+    const again = walletOf(fresh(), { mnemonic: OTHER_MNEMONIC, vss })
+    await expect(again.restoreAccountFromVss()).rejects.toMatchObject({ code: 'INVALID_BACKUP' })
+  })
+
+  test('a file restore forgets the server version that came inside the archive', async () => {
+    const dataDir = fresh()
+    fake.onRestore = (file, password, targetDir) => {
+      mkdirSync(join(targetDir, FINGERPRINT), { recursive: true })
+      writeFileSync(join(targetDir, FINGERPRINT, VSS_STATE_FILE),
+        JSON.stringify({ pending: false, targets: { ['a'.repeat(64)]: { version: 7, attempts: [] } } }))
+    }
+    await walletOf(dataDir).restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })
+    expect(existsSync(join(dataDir, FINGERPRINT, VSS_STATE_FILE))).toBe(false)
+
+    const other = fresh()
+    const account = await WalletAccountRgb.fromBackup(MNEMONIC, {
+      network: 'regtest', dataDir: other, ...ENDPOINTS, backupFilePath: '/b.rgb', password: 'pw'
+    })
+    expect(existsSync(join(other, FINGERPRINT, VSS_STATE_FILE))).toBe(false)
+    account.dispose()
+  })
+})

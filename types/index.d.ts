@@ -1,6 +1,7 @@
 export { default } from "./src/wallet-manager-rgb.js";
 export { default as WalletAccountReadOnlyRgb } from "./src/wallet-account-read-only-rgb.js";
 export { default as WalletAccountRgb } from "./src/wallet-account-rgb.js";
+export { VssError } from "./src/vss/errors.js";
 export type FeeRates = import("@tetherto/wdk-wallet").FeeRates;
 export type KeyPair = import("@tetherto/wdk-wallet").KeyPair;
 export type TransactionResult = import("@tetherto/wdk-wallet").TransactionResult;
@@ -14,4 +15,6 @@ export type RgbOperationResult = import("./src/wallet-account-rgb.js").RgbOperat
 export type SignPsbtOptions = import("./src/wallet-account-rgb.js").SignPsbtOptions;
 export type PsbtPlan = import("./src/wallet-account-rgb.js").PsbtPlan;
 export type RgbRestoreOptions = import("./src/wallet-manager-rgb.js").RgbRestoreOptions;
+export type RgbVssRestoreOptions = import("./src/wallet-manager-rgb.js").RgbVssRestoreOptions;
+export type RgbVssConfig = import("./src/vss/index.js").RgbVssConfig;
 export { checkIndexerUrl, DEFAULT_INDEXER_URLS, DEFAULT_TRANSPORT_ENDPOINTS } from "./src/rgb-wallet.js";

@@ -81,6 +81,8 @@ export function recipientFor(invoice: any, options: TransferOptions): {
  * @property {number | bigint} [transactionMaxFee] - The maximum fee amount for send transaction operations (in satoshis).
  * @property {number | bigint} [transferMaxFee] - The maximum fee amount for transfer operations (in satoshis).
  * @property {number | bigint} [maxFeeSats] - The maximum fee of any transaction the account signs (in satoshis, default: 1,000,000).
+ * @property {import('./vss/index.js').RgbVssConfig | null} [vss] - The VSS server to back the wallet's state up to
+ *   (default: none, VSS backup is off). Used by accounts opened with a seed phrase.
  */
 /**
  * @typedef {RgbWalletConfig & { keys: RgbIdentity }} RgbReadOnlyConfig
@@ -427,6 +429,11 @@ export type RgbWalletConfig = {
      * - The maximum fee of any transaction the account signs (in satoshis, default: 1,000,000).
      */
     maxFeeSats?: number | bigint;
+    /**
+     * - The VSS server to back the wallet's state up to
+     * (default: none, VSS backup is off). Used by accounts opened with a seed phrase.
+     */
+    vss?: import("./vss/index.js").RgbVssConfig | null;
 };
 export type RgbReadOnlyConfig = RgbWalletConfig & {
     keys: RgbIdentity;

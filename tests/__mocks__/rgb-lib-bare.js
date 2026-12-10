@@ -13,7 +13,9 @@ export const fake = {
   restored: [],
   inspected: [],
   checkedIndexers: [],
+  onRestore: null,
   reset () {
+    this.onRestore = null
     this.wallets = []
     this.invoices = {}
     this.restored = []
@@ -75,6 +77,7 @@ function nativeCall (fn, args) {
       return '{"assetId":"rgb:asset"}'
     case 'restoreBackup':
       fake.restored.push({ backupPath: args[0], password: args[1], targetDir: args[2] })
+      if (fake.onRestore) fake.onRestore(args[0], args[1], args[2])
       return undefined
     default: {
       const state = args[0]

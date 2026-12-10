@@ -13,12 +13,29 @@
 // limitations under the License.
 'use strict'
 
+import fs from 'fs'
+import path from 'path'
+
 import WalletManager, { AssertionError, DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
 
 import rgblib from '@utexo/rgb-lib-bare'
+// eslint-disable-next-line camelcase
+import { sodium_memzero } from 'sodium-universal'
 
 import WalletAccountRgb from './wallet-account-rgb.js'
-import { normalizeNetwork } from './rgb-wallet.js'
+import { bitcoinNetworkOf, normalizeNetwork } from './rgb-wallet.js'
+import { deriveOnchainSigner } from './signer.js'
+import {
+  deriveVssSecrets,
+  forgetVssState,
+  isBackupRejection,
+  restoredVssState,
+  temporaryPath,
+  VssError,
+  vssClientOf,
+  vssSettings,
+  writeVssState
+} from './vss/index.js'
 
 /** @typedef {import('@tetherto/wdk-wallet').FeeRates} FeeRates */
 
@@ -28,6 +45,11 @@ import { normalizeNetwork } from './rgb-wallet.js'
  * @typedef {Object} RgbRestoreOptions
  * @property {string} backupFilePath - The path of the encrypted backup file.
  * @property {string} password - The backup's password.
+ */
+
+/**
+ * @typedef {Object} RgbVssRestoreOptions
+ * @property {boolean} [overwrite] - If true, replaces a wallet the data directory already holds (default: false).
  */
 
 export default class WalletManagerRgb extends WalletManager {
@@ -59,6 +81,14 @@ export default class WalletManagerRgb extends WalletManager {
      * @type {import('./rgb-wallet.js').RgbNetwork}
      */
     this._network = normalizeNetwork(config.network)
+
+    /**
+     * The VSS secrets of the seed phrase; null if the manager was created with a seed or VSS is off.
+     *
+     * @private
+     * @type {import('./vss/index.js').VssSecrets | null}
+     */
+    this._vssSecrets = vssSettings(config.vss) && typeof seed === 'string' ? deriveVssSecrets(seed) : null
   }
 
   /**
@@ -78,7 +108,11 @@ export default class WalletManagerRgb extends WalletManager {
 
     // The account is created synchronously, so concurrent calls share one account and one rgb-lib wallet.
     if (!this._accounts[0]) {
-      this._accounts[0] = new WalletAccountRgb(this.seed, { ...this._config, network: this._network })
+      const account = new WalletAccountRgb(this.seed, { ...this._config, network: this._network })
+
+      account._setVssSecrets(this._vssSecrets)
+
+      this._accounts[0] = account
     }
 
     return this._accounts[0]
@@ -117,7 +151,110 @@ export default class WalletManagerRgb extends WalletManager {
 
     rgblib.restoreBackup(options.backupFilePath, options.password, this._config.dataDir)
 
-    return this.getAccount(0)
+    const account = await this.getAccount(0)
+
+    // The archive's VSS state is that of the wallet it was made from: a file restore knows no server version.
+    forgetVssState(account._walletDir)
+
+    return account
+  }
+
+  /**
+   * Restores the wallet's state from its VSS backup (see `WalletAccountRgb#vssBackup`) into the data directory, then
+   * returns the wallet account. Call it before `getAccount()`.
+   *
+   * If the data directory already holds the wallet, the restore is refused unless `overwrite` is true; then the
+   * wallet is replaced, and put back if the backup does not open.
+   *
+   * @param {RgbVssRestoreOptions} [options] - The restore's options.
+   * @returns {Promise<WalletAccountRgb>} The account.
+   * @throws {VssError} `VSS_DISABLED` without the `vss` option or a seed phrase; `VSS_BACKUP_NOT_FOUND` if the server
+   *   has no backup of this wallet; `INVALID_BACKUP` if it does not open with this seed phrase; `VSS_AUTH`,
+   *   `VSS_NETWORK` or `VSS_ERROR` if the download fails.
+   * @throws {AssertionError} If the account is already open, or the data directory holds the wallet and `overwrite`
+   *   is not true.
+   * @throws {DisposalError} If the wallet manager has been disposed.
+   */
+  async restoreAccountFromVss (options = {}) {
+    if (options === null || typeof options !== 'object') {
+      throw new ValueError('The options must be an object.')
+    }
+
+    if (options.overwrite !== undefined && typeof options.overwrite !== 'boolean') {
+      throw new ValueError('overwrite must be a boolean.')
+    }
+
+    this._guardDisposed()
+
+    this._assertNoAccount()
+
+    const { dataDir } = this._config
+    const masterFingerprint = this._masterFingerprint()
+    const walletDir = path.join(dataDir, masterFingerprint)
+    const { client, password } = vssClientOf(vssSettings(this._config.vss), this._vssSecrets,
+      { masterFingerprint, network: this._network })
+
+    if (fs.existsSync(walletDir) && !options.overwrite) {
+      throw new AssertionError('The data directory already holds this wallet: pass { overwrite: true } to replace it ' +
+        'with the backup.')
+    }
+
+    const { archive, version } = await client.download()
+
+    // Checked again: the download took time.
+    this._guardDisposed()
+
+    this._assertNoAccount()
+
+    fs.mkdirSync(dataDir, { recursive: true })
+
+    const file = temporaryPath(dataDir, 'vss-restore')
+    let replaced = null
+
+    try {
+      fs.writeFileSync(file, archive)
+
+      if (fs.existsSync(walletDir)) {
+        replaced = `${walletDir}.vss-replaced-${Date.now()}`
+
+        fs.renameSync(walletDir, replaced)
+      }
+
+      let account
+
+      try {
+        rgblib.restoreBackup(file, password, dataDir)
+
+        // Installed with the wallet: it is the server copy at `version`.
+        writeVssState(walletDir, restoredVssState(client.target, version))
+
+        account = await this.getAccount(0)
+      } catch (error) {
+        this._accounts[0]?.dispose()
+
+        delete this._accounts[0]
+
+        fs.rmSync(walletDir, { recursive: true, force: true })
+
+        if (replaced) {
+          fs.renameSync(replaced, walletDir)
+
+          replaced = null
+        }
+
+        throw isBackupRejection(error)
+          ? new VssError('INVALID_BACKUP', 'The VSS backup does not open with this wallet.', error)
+          : error
+      }
+
+      if (replaced) {
+        fs.rmSync(replaced, { recursive: true, force: true })
+      }
+
+      return account
+    } finally {
+      fs.rmSync(file, { force: true })
+    }
   }
 
   /**
@@ -153,6 +290,34 @@ export default class WalletManagerRgb extends WalletManager {
       this._seed.fill(0)
 
       this._seed = undefined
+    }
+
+    if (this._vssSecrets) {
+      sodium_memzero(this._vssSecrets.signingKey)
+
+      this._vssSecrets = null
+    }
+  }
+
+  /**
+   * The master key fingerprint of the seed (hex): the name of the rgb-lib wallet's directory.
+   *
+   * @private
+   */
+  _masterFingerprint () {
+    const signer = deriveOnchainSigner(this.seed, { network: bitcoinNetworkOf(this._network) })
+
+    try {
+      return signer.identity.masterFingerprint
+    } finally {
+      signer.destroy()
+    }
+  }
+
+  /** @private */
+  _assertNoAccount () {
+    if (this._accounts[0]) {
+      throw new AssertionError('The account is already open: restore the backup before calling getAccount().')
     }
   }
 

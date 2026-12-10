@@ -27,11 +27,15 @@
 /** @typedef {import('./src/wallet-account-rgb.js').SignPsbtOptions} SignPsbtOptions */
 /** @typedef {import('./src/wallet-account-rgb.js').PsbtPlan} PsbtPlan */
 /** @typedef {import('./src/wallet-manager-rgb.js').RgbRestoreOptions} RgbRestoreOptions */
+/** @typedef {import('./src/wallet-manager-rgb.js').RgbVssRestoreOptions} RgbVssRestoreOptions */
+/** @typedef {import('./src/vss/index.js').RgbVssConfig} RgbVssConfig */
 
 export { default } from './src/wallet-manager-rgb.js'
 
 export { default as WalletAccountReadOnlyRgb } from './src/wallet-account-read-only-rgb.js'
 
 export { default as WalletAccountRgb } from './src/wallet-account-rgb.js'
+
+export { VssError } from './src/vss/errors.js'
 
 export { checkIndexerUrl, DEFAULT_INDEXER_URLS, DEFAULT_TRANSPORT_ENDPOINTS } from './src/rgb-wallet.js'
