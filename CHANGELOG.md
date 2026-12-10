@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.0-rc.5] — Unreleased
 
-Rewritten on UTEXO-Protocol/rgb-lib master through `@utexo/rgb-lib-bare` 0.4. The 2.x API is kept
+Rewritten on rgb-lib 0.3.0-beta.8 through `@utexo/rgb-lib-bare` 0.4. The 2.x API is kept
 wherever rgb-lib still offers it; what changed or is gone is listed below.
 
 ### Changed
+- `@utexo/rgb-lib-bare` 0.4.0-beta.1 (rgb-lib release `0.3.0-beta.8`). From rgb-lib: a wallet
+  directory can be open in one wallet manager at a time (`WalletAlreadyOpen` until the other
+  is disposed), `receiveAsset` takes at most 1 transport endpoint, and `sendEnd` fails with
+  `SendCancelled` when an earlier attempt could not post the consignment (start a new send).
 - `@tetherto/wdk-wallet` 1.0.0-beta.28 and `bare-wdk-runtime` (was `bare-node-runtime`).
 - The rgb-lib wallet is watch-only; PSBTs are signed in JavaScript from the seed after
   checking inputs, outputs and fee (signer from 3.0.0-rc).

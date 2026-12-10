@@ -864,7 +864,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * @param {number | bigint | string} [options.expirationTimestamp] - The invoice's expiration (unix time, in seconds).
    *   If set, `durationSeconds` is ignored.
    * @param {number | bigint | string} [options.minConfirmations] - The confirmations required (default: 1).
-   * @param {string[]} [options.transportEndpoints] - The RGB proxies (default: the configured one).
+   * @param {string[]} [options.transportEndpoints] - The RGB proxy, at most 1 (default: the configured one).
    * @returns {Promise<Object>} rgb-lib's receive data (invoice, recipient id, expiration timestamp, ...).
    * @throws {DisposalError} If the account has been disposed.
    */
