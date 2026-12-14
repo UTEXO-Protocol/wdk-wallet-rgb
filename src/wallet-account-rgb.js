@@ -155,6 +155,19 @@ function batchIndexOf (batchTransferIdx) {
     : toInteger(batchTransferIdx, 'batch transfer index')
 }
 
+/**
+ * Records that the wallet's state needs a VSS upload, as a new revision of the VSS state.
+ *
+ * @param {string} walletDir - The wallet directory.
+ * @returns {import('./vss/state.js').VssState} The state written.
+ */
+function markVssBackupDue (walletDir) {
+  const current = readVssState(walletDir)
+  const state = { ...current, pending: true, revision: current.revision + 1 }
+  writeVssState(walletDir, state)
+  return state
+}
+
 /** @implements {IWalletAccount} */
 export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   /**
@@ -1163,7 +1176,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     // rgb-lib's backup() clears its backup-required flag, which does not tell a file from a VSS upload: changes the
     // VSS server has not got yet are recorded as a pending upload first.
     if ((this._vss || fs.existsSync(path.join(this._walletDir, VSS_STATE_FILE))) && this._wallet.backupInfo()) {
-      writeVssState(this._walletDir, { ...readVssState(this._walletDir), pending: true })
+      markVssBackupDue(this._walletDir)
     }
 
     this._wallet.backup(options.backupPath, options.password)
@@ -1199,8 +1212,15 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
       // rgb-lib's backup() marks the wallet as backed up, so the pending upload is recorded first: an upload that
       // fails, or that the app is killed in, still reads as a backup due.
-      const state = { ...readVssState(walletDir), pending: true }
-      writeVssState(walletDir, state)
+      const state = markVssBackupDue(walletDir)
+
+      // Saves the upload's progress over the state on disk: a change marked while the upload runs (a file backup's
+      // mark, by `createBackup`) keeps the backup due.
+      const save = (next) => {
+        const current = readVssState(walletDir)
+        const changed = current.revision !== state.revision
+        writeVssState(walletDir, { ...next, revision: current.revision, pending: next.pending || changed })
+      }
 
       const file = temporaryPath(this._config.dataDir, 'vss-backup')
       let archive
@@ -1213,7 +1233,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
       let uploaded
       try {
-        uploaded = await uploadBackup(client, archive, state, async (next) => writeVssState(walletDir, next))
+        uploaded = await uploadBackup(client, archive, state, async (next) => save(next))
       } catch (error) {
         this._lastVssError = error instanceof Error ? error.message : String(error)
 
@@ -1223,7 +1243,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
       this._lastVssError = null
 
       try {
-        writeVssState(walletDir, uploaded.state)
+        save(uploaded.state)
       } catch {
         // The upload is done. If this is not saved, a backup reads as due, and the next upload recognizes this one
         // as its own.

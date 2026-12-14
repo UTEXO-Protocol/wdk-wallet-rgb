@@ -349,6 +349,25 @@ describe('VSS backup and restore', () => {
     expect((await account.vssBackupInfo()).backupRequired).toBe(false)
   })
 
+  test('a change marked while an upload runs keeps the backup due', async () => {
+    const account = backupWrites(await walletOf(fresh()).getAccount(), 'a')
+    const wallet = fake.wallets.at(-1)
+    wallet.results.backupInfo = false
+
+    // while the upload is on the wire, the wallet changes and a file backup is made
+    server.afterPut = () => {
+      wallet.results.backupInfo = true
+      account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
+      wallet.results.backupInfo = false
+    }
+    expect(await account.vssBackup()).toEqual({ version: 1 })
+    expect(await account.vssBackupInfo()).toMatchObject({ serverVersion: 1, knownVersion: 1, backupRequired: true })
+
+    // the next upload carries the change
+    expect(await account.vssBackup()).toEqual({ version: 2 })
+    expect((await account.vssBackupInfo()).backupRequired).toBe(false)
+  })
+
   test('another install of the same seed phrase cannot replace the backup', async () => {
     const first = backupWrites(await walletOf(fresh()).getAccount(), 'first')
     await first.vssBackup()

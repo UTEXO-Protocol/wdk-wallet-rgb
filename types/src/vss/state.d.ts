@@ -9,6 +9,7 @@ export function parseVssState(text: string | null): VssState;
 /** The state of a wallet just restored from `target` at `version`. */
 export function restoredVssState(target: any, version: any): {
     pending: boolean;
+    revision: number;
     targets: {
         [target]: {
             version: any;
@@ -44,9 +45,14 @@ export type VssTargetState = {
 };
 export type VssState = {
     /**
-     * - An upload was started and has not completed.
+     * - An upload was started and has not completed, or the wallet changed since its last one.
      */
     pending: boolean;
+    /**
+     * - Counts the marks of a due upload: an upload clears `pending` only if none came after
+     * its archive was made.
+     */
+    revision: number;
     /**
      * - By `VssBackupClient.target`: server, store, key owner and key.
      */

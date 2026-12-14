@@ -31,7 +31,9 @@ import { VssError } from './errors.js'
 
 /**
  * @typedef {Object} VssState
- * @property {boolean} pending - An upload was started and has not completed.
+ * @property {boolean} pending - An upload was started and has not completed, or the wallet changed since its last one.
+ * @property {number} revision - Counts the marks of a due upload: an upload clears `pending` only if none came after
+ *   its archive was made.
  * @property {Record<string, VssTargetState>} targets - By `VssBackupClient.target`: server, store, key owner and key.
  */
 
@@ -47,11 +49,12 @@ const HEX_32 = /^[0-9a-f]{64}$/
  * @returns {VssState} The state.
  */
 export function parseVssState (text) {
-  if (text === null) return { pending: false, targets: {} }
-  const damaged = { pending: true, targets: {} }
+  if (text === null) return { pending: false, revision: 0, targets: {} }
+  const damaged = { pending: true, revision: 0, targets: {} }
   try {
     const value = JSON.parse(text)
-    if (typeof value?.pending !== 'boolean' || typeof value.targets !== 'object' || value.targets === null) {
+    if (typeof value?.pending !== 'boolean' || typeof value.targets !== 'object' || value.targets === null ||
+      (value.revision !== undefined && (!Number.isSafeInteger(value.revision) || value.revision < 0))) {
       return damaged
     }
     const targets = {}
@@ -65,7 +68,7 @@ export function parseVssState (text) {
       }
       targets[target] = { version, attempts }
     }
-    return { pending: value.pending, targets }
+    return { pending: value.pending, revision: value.revision ?? 0, targets }
   } catch {
     return damaged
   }
@@ -73,7 +76,7 @@ export function parseVssState (text) {
 
 /** The state of a wallet just restored from `target` at `version`. */
 export function restoredVssState (target, version) {
-  return { pending: false, targets: { [target]: { version, attempts: [] } } }
+  return { pending: false, revision: 0, targets: { [target]: { version, attempts: [] } } }
 }
 
 function conflict (known, cause) {
