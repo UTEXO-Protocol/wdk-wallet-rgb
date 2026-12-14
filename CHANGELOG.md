@@ -15,7 +15,6 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
   wallet and signer immediately. Temporary seeds derived from phrases are wiped.
 - Document directory locking, interrupted restore recovery, the single transport endpoint limit
   and terminal `SendCancelled` errors for two-step sends.
-
 - `@utexo/rgb-lib-bare` 0.4.0-beta.1 (rgb-lib release `0.3.0-beta.8`). From rgb-lib: a wallet
   directory can be open in one wallet manager at a time (`WalletAlreadyOpen` until the other
   is disposed), `receiveAsset` takes at most 1 transport endpoint, and `sendEnd` fails with

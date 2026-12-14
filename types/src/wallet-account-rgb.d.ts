@@ -618,8 +618,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     private _begun;
     /**
      * Finishes an RGB transfer started by `sendBegin`: posts the consignment and broadcasts the signed psbt.
-     * Keep the signed psbt for retryable failures. `SendCancelled` is terminal: release the old batch with
-     * `failTransfers`, then start a new send; do not retry the cancelled psbt.
+     * Keep the signed psbt for retryable failures. `SendCancelled` means the send is already cancelled and its
+     * inputs are free: start a new send without calling `failTransfers` or retrying the cancelled psbt.
      *
      * @param {{ signedPsbt: string }} options - The signed psbt (base64).
      * @returns {Promise<RgbOperationResult>} The transaction's id and the batch transfer index.
