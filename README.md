@@ -115,9 +115,17 @@ await account.vssBackupInfo({ offline: true }) // the local part only, without t
   - this wallet is the one to keep (its only install lost track of the server version, e.g. after a restore from a backup file or a lost `wdk-vss-state.json`): read `serverVersion` with `vssBackupInfo()` and call `vssBackup({ replaceVersion: serverVersion })`. It still conflicts if the server moved on meanwhile.
 
   This protects the backup; it does not make one wallet safe to use on two devices at once.
-- **Restore** is allowed only before `getAccount()`. If `dataDir` already holds the wallet, it is refused unless `overwrite` is true (a directory left with only rgb-lib's lock, or by an interrupted restore, holds no wallet). Overwrite fails with `WalletAlreadyOpen` while another wallet manager has the wallet open: dispose it first. A backup that does not open (`INVALID_BACKUP`) leaves the local wallet as it was. If the process stops while a wallet is being replaced, the next `getAccount()` or restore puts it back (or keeps it aside, if the restore had completed). A restore from a backup file (`restoreAccountFromBackup`, `fromBackup`, `restoreFromBackup`) forgets the server version.
+- **Restore** is allowed only before `getAccount()`. If `dataDir` already holds the wallet, it is refused unless `overwrite` is true (a directory left with only rgb-lib's lock, or by an interrupted restore, holds no wallet). Overwrite fails with `WalletAlreadyOpen` while another wallet manager or process has the wallet open: dispose it first. rgb-lib leaves a log of each restore, `restore_<time>`, in `dataDir`. A backup that does not open (`INVALID_BACKUP`) leaves the local wallet as it was. If the process stops while a wallet is being replaced, the next `getAccount()` or restore puts it back (or keeps it aside, if the restore had completed). A restore from a backup file (`restoreAccountFromBackup`, `fromBackup`, `restoreFromBackup`) forgets the server version.
 - **`backupRequired`** is true when the server has no copy, holds one this wallet did not upload or restore, or the wallet changed since its last VSS upload. A file backup (`createBackup`) does not clear it; a backup made directly on the rgb-lib wallet (`getRgbWallet()`) bypasses this tracking. The other way round, `vssBackup()` clears rgb-lib's own `backupInfo()` flag: that flag no longer says whether a file backup is due. `lastBackupError` is kept in the wallet directory, across restarts.
 - **Secrets** come from the 64-byte BIP-39 seed, so a manager created from the seed phrase and one created from its seed share the backup: the server key is `HMAC-SHA256("utexo-vss-signing-key-v1", seed)`, the archive password the hex of `HMAC-SHA256("utexo-vss-backup-password-v1", seed)`. They cannot be set in the configuration: the seed alone must restore the backup.
+- **Servers.** The package has no default server: pass one in `vss.url`.
+
+  | Server | URL | Use |
+  |--------|-----|-----|
+  | UTEXO development | `https://dev.vss-server.mint.utexo.com/vss` | Development and testing. The default of the RGB React Native and web SDKs on every network with defaults, until a production server exists. No guarantee that its data is kept. |
+  | Local | `http://127.0.0.1:8282/vss` | A [vss-server](https://github.com/lightningdevkit/vss-server) you run, built with `--features sigs` (see Development). |
+
+  A production server is not available yet.
 - **Store:** `wallet_<masterFingerprint>_<network>_taproot_wdk` by default, key `backup/wallet/<masterFingerprint>/<network>`.
 - **Errors** are `VssError` (a `WdkError`) with `code`: `VSS_DISABLED`, `VSS_BACKUP_NOT_FOUND`, `VSS_VERSION_CONFLICT`, `VSS_AUTH`, `VSS_NETWORK`, `VSS_ERROR`, `INVALID_BACKUP`.
 
