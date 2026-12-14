@@ -276,7 +276,7 @@ npm test
 npm run test:bare
 ```
 
-`npm test` runs Jest with a mock of `@utexo/rgb-lib-bare`, without the native addon or network. `npm run test:bare` runs VSS backup and restore on Bare (1.37 or later, on the `PATH`) with the native addon, against a VSS server in memory.
+`npm test` runs Jest with a mock of `@utexo/rgb-lib-bare`, without the native addon or network. `npm run test:bare` runs VSS backup and restore on Bare (1.37 or later, on the `PATH`) with the native addon, against a VSS server in memory. `npm run test:vss-server -- http://127.0.0.1:8282/vss` runs the same cases end to end against a running [vss-server](https://github.com/lightningdevkit/vss-server) built with `--features sigs`.
 
 ## License
 
