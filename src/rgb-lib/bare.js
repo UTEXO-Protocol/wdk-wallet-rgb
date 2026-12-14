@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 'use strict'
-'use strict'
 
 // The rgb-lib binding on Bare: @utexo/rgb-lib-bare, a Bare addon over the rgb-lib C FFI. The package resolves
 // '#rgb-lib' here under the "bare" condition (see package.json "imports").

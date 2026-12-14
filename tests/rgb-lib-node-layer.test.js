@@ -101,9 +101,22 @@ describe('loading rgb-lib', () => {
       .toThrow('@utexo/wdk-wallet-rgb needs rgb-lib on Node.js, an optional peer dependency: npm install rgb-lib@0.3.0-beta.8')
   })
 
-  test('no build for the platform: names the platform package', () => {
-    expect(() => loadRgbLib(missing("Cannot find module '@rgb-tools/rgb-lib-darwin-arm64'"), RUNTIME))
-      .toThrow('rgb-lib has no build installed for darwin-arm64 (@rgb-tools/rgb-lib-darwin-arm64)')
+  test('platform package missing on a supported platform: points at the failed build and the Node.js version', () => {
+    const runtime = { ...RUNTIME, version: 'v26.11.1' }
+    let error
+    try {
+      loadRgbLib(missing("Cannot find module '@rgb-tools/rgb-lib-darwin-arm64'"), runtime)
+    } catch (e) { error = e }
+    expect(error.message).toContain("rgb-lib's platform package @rgb-tools/rgb-lib-darwin-arm64 is not installed")
+    expect(error.message).toContain('outside Node.js 22 and 23 (this is v26.11.1)')
+    expect(error.message).toContain('Reinstall rgb-lib (npm install rgb-lib@0.3.0-beta.8) on Node.js 22 or 23')
+    expect(error.message).not.toContain('no build for')
+  })
+
+  test('platform package missing on an unsupported platform: says rgb-lib has no build for it', () => {
+    const runtime = { platform: 'freebsd', arch: 'x64', version: 'v22.23.3' }
+    expect(() => loadRgbLib(missing("Cannot find module '@rgb-tools/rgb-lib-freebsd-x64'"), runtime))
+      .toThrow('rgb-lib has no build for freebsd-x64: it supports linux and darwin (x64, arm64) and win32 (x64).')
   })
 
   test('addon not built: tells how to approve and rebuild it', () => {

@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 'use strict'
-'use strict'
 
 // The rgb-lib binding on Node.js: rgb-lib, the official Node.js bindings (https://github.com/RGB-Tools/rgb-lib-nodejs),
 // which the package resolves '#rgb-lib' to on every runtime but Bare (see package.json "imports").
@@ -21,12 +20,15 @@
 // integers as BigInt, JSON results parsed), so the wallet code calls both the same way. The few places they differ
 // are aligned here on @utexo/rgb-lib-bare:
 //   - Wallet#sync returns null (rgb-lib-nodejs drops the C FFI's result and returns undefined)
-//   - Wallet#drop can be called again (rgb-lib-nodejs would free the wallet twice)
-//   - a dropped wallet throws instead of handing a null wallet to rgb-lib
+//   - Wallet#drop can be called again (rgb-lib-nodejs throws a null reference error from its addon)
+//   - a dropped wallet throws instead of handing a null wallet to the addon, which crashes the process
 
 import { createRequire } from 'module'
 
 const RGB_LIB = 'rgb-lib@0.3.0-beta.8'
+
+// the platforms rgb-lib publishes a build for (@rgb-tools/rgb-lib-<platform>-<arch>)
+const SUPPORTED_PLATFORMS = ['linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64', 'win32-x64']
 
 /**
  * Loads rgb-lib, an optional peer dependency, explaining what to do when it is missing or its addon is not built.
@@ -49,9 +51,15 @@ export function loadRgbLib (require, runtime = process) {
         { cause: error })
     }
     if (message.includes(`'${platformPackage}'`)) {
-      throw new Error(`rgb-lib has no build installed for ${runtime.platform}-${runtime.arch} (${platformPackage}). It ` +
-        'supports linux and darwin (x64, arm64) and win32 (x64): reinstall it on one of them, with optional ' +
-        'dependencies enabled.', { cause: error })
+      if (!SUPPORTED_PLATFORMS.includes(`${runtime.platform}-${runtime.arch}`)) {
+        throw new Error(`rgb-lib has no build for ${runtime.platform}-${runtime.arch}: it supports linux and darwin ` +
+          '(x64, arm64) and win32 (x64).', { cause: error })
+      }
+      throw new Error(`rgb-lib's platform package ${platformPackage} is not installed. It is an optional dependency ` +
+        'of rgb-lib: npm leaves it out when optional dependencies are omitted, and removes it when its node-gyp ' +
+        `build fails, which it does outside Node.js 22 and 23 (this is ${runtime.version}) or without a C++ ` +
+        `toolchain. Reinstall rgb-lib (npm install ${RGB_LIB}) on Node.js 22 or 23, with optional dependencies.`,
+      { cause: error })
     }
     if (message.includes('build/Release/rgblib')) {
       throw new Error(`rgb-lib's native addon is not built (${platformPackage}). It builds with node-gyp when it is ` +

@@ -12,8 +12,9 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
 
 ### Changed
 - The rgb-lib bindings are optional peer dependencies: install `@utexo/rgb-lib-bare` (Bare) or `rgb-lib`
-  (Node.js) next to the package. `@utexo/rgb-lib-bare` was a dependency, so a Bare app now adds it itself
-  (`npm install @utexo/rgb-lib-bare@0.4.0-beta.1`). An app no longer downloads the binding of the other runtime, and
+  (Node.js) next to the package. `@utexo/rgb-lib-bare` was a dependency in the work towards this release (and 2.x
+  depended on `@utexo/rgb-sdk`), so a Bare app now adds it itself (`npm install @utexo/rgb-lib-bare@0.4.0-beta.1`).
+  For an upgrade from the published 3.0.0-rc.4, a different implementation, see [MIGRATION](MIGRATION.md). An app no longer downloads the binding of the other runtime, and
   a Node.js install no longer runs `@utexo/rgb-lib-bare`'s `bash` install script (which failed on Windows without
   bash). On Node.js, a missing `rgb-lib`, a missing platform build or an unbuilt addon throws an error that says how
   to fix it.

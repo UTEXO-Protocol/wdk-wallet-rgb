@@ -22,11 +22,17 @@ The package runs on Bare and on Node.js, over a different rgb-lib binding on eac
 npm install @utexo/wdk-wallet-rgb @utexo/rgb-lib-bare@0.4.0-beta.1
 ```
 
-`@utexo/rgb-lib-bare` downloads its prebuilt addons (iOS, Android, macOS arm64) when it is installed; see its README to pick the platforms. Import `@utexo/wdk-wallet-rgb` as usual: the `bare` export condition loads `bare.js`, which installs the WDK runtime for Bare.
+`@utexo/rgb-lib-bare` downloads its prebuilt addons (iOS, Android, macOS arm64) in its install script; see its README to pick the platforms. npm 12 and later block install scripts by default, and Bare then fails with `ADDON_NOT_FOUND`: approve and run it:
+
+```bash
+npm install-scripts approve @utexo/rgb-lib-bare
+npm rebuild @utexo/rgb-lib-bare
+```
+ Import `@utexo/wdk-wallet-rgb` as usual: the `bare` export condition loads `bare.js`, which installs the WDK runtime for Bare.
 
 ### Node.js
 
-Node.js 22 or 23 on Linux (x64, arm64), macOS (x64, arm64) or Windows (x64), the versions and platforms `rgb-lib` supports (Windows is not verified yet on a real install).
+Node.js 22 or 23 on Linux (x64, arm64), macOS (x64, arm64) or Windows (x64), the versions and platforms `rgb-lib` supports. Node.js 24 and later are not supported: `rgb-lib` declares `node >=22 <24`, and its addon does not build on Node.js 26. The package's CI installs it on Node.js 22 on Linux x64, macOS arm64 and Windows x64 (see Development); the other combinations are not checked.
 
 ```bash
 npm install @utexo/wdk-wallet-rgb rgb-lib@0.3.0-beta.8
@@ -120,7 +126,7 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 - **Indexers**: Electrum (`tcp://`, `ssl://`) and Esplora (`http://`, `https://`)
 - **Runtimes**:
   - [Bare](https://github.com/holepunchto/bare) on Android and iOS, the platforms `@utexo/rgb-lib-bare` ships for (macOS arm64 too, for development and tests).
-  - Node.js 22 and 23 on Linux and macOS (x64, arm64) and Windows (x64), through `rgb-lib` (see [Installation](#nodejs)).
+  - Node.js 22 and 23 on Linux and macOS (x64, arm64) and Windows (x64), through `rgb-lib` (see [Installation](#nodejs) for what CI checks).
   - `getRgbWallet()` returns the binding's own wallet: an `@utexo/rgb-lib-bare` wallet on Bare, a `rgb-lib` wallet on Node.js. They take the same arguments and return the same values; argument checks throw a `TypeError` on Bare and an `Error` on Node.js.
 
 > **Production endpoints:** The default indexers and RGB proxies are provided for convenience. Configure services you operate or trust for production.
@@ -268,7 +274,7 @@ npm test
 
 `npm test` runs every suite twice (jest projects `bare` and `node`): once over `@utexo/rgb-lib-bare`'s JavaScript layer and once over `rgb-lib`'s (the `wrapper.js` of its platform package), both on a fake native side (`tests/__mocks__`). No addon is loaded, so any Node.js version runs them, but the `node` project needs `rgb-lib`'s platform package in `node_modules`: install with Node.js 22 or 23. Both bindings are dev dependencies.
 
-`scripts/node-install-smoke.mjs` checks an install of the packed package on Node.js, as an app installs it; CI runs it on Linux, macOS and Windows (job `node-install`).
+`scripts/node-install-smoke.mjs` checks an install of the packed package on Node.js, as an app installs it; CI runs it on Node.js 22 on Linux x64, macOS arm64 and Windows x64 (job `node-install`). `tests/package-imports.test.js` keeps the jest mappings of `#rgb-lib` in step with `package.json` `imports`.
 
 The end-to-end scenarios against a regtest stack live in a separate suite, run with `bare run.mjs` and `node run.mjs`.
 

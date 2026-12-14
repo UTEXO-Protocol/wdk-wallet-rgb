@@ -3,21 +3,35 @@
 > **Note:** This guide covers the migration from v1 to v2 and uses the v2 API. v3 is a rewrite with a different API
 > (see the [CHANGELOG](CHANGELOG.md)); a guide for moving v2 wallet state to v3 is not available yet.
 
-## Upgrading 3.0.0-rc.4 to 3.0.0-rc.5: install the rgb-lib binding
+## Upgrading 3.0.0-rc.4 to 3.0.0-rc.5
 
-From 3.0.0-rc.5 the package no longer brings its native libraries: the rgb-lib binding of each runtime is an
-optional peer dependency (rc.4 depended on its own `@utexo/wdk-wallet-rgb-bare-*` and `-node-*` packages). Install
-the one your app runs on, next to the package:
+3.0.0-rc.5 is not a drop-in upgrade from the published 3.0.0-rc.4: it is a different implementation, on rgb-lib
+0.3.0-beta.8, with the API described in the [CHANGELOG](CHANGELOG.md) and the README. Coming from rc.4:
 
-```bash
-# Bare (iOS, Android)
-npm install @utexo/wdk-wallet-rgb@3.0.0-rc.5 @utexo/rgb-lib-bare@0.4.0-beta.1
+- **Exports.** The default export is still the wallet manager, but its API is different. The named exports
+  `WalletManagerRgb`, `WalletRuntimeError`, `burnDestinationFor`, `burnDestinationHash`, `createBurnPackage` and
+  `createWorkletApproval` are gone, and so are the `./webrgb` and `./mobile-build` subpaths. rc.5 exports the
+  default manager, `WalletAccountRgb`, `WalletAccountReadOnlyRgb`, `checkIndexerUrl`, `DEFAULT_INDEXER_URLS` and
+  `DEFAULT_TRANSPORT_ENDPOINTS`.
+- **Native libraries.** rc.4 depended on its own prebuilt `@utexo/wdk-wallet-rgb-bare-*` and `-node-*` packages.
+  In rc.5 the rgb-lib binding of each runtime is an optional peer dependency: install the one your app runs on,
+  next to the package.
 
-# Node.js 22 or 23
-npm install @utexo/wdk-wallet-rgb@3.0.0-rc.5 rgb-lib@0.3.0-beta.8
-```
+  ```bash
+  # Bare (iOS, Android)
+  npm install @utexo/wdk-wallet-rgb@3.0.0-rc.5 @utexo/rgb-lib-bare@0.4.0-beta.1
 
-The import does not change. See the [CHANGELOG](CHANGELOG.md) for the API changes of v3.
+  # Node.js 22 or 23
+  npm install @utexo/wdk-wallet-rgb@3.0.0-rc.5 rgb-lib@0.3.0-beta.8
+  ```
+
+- **Node.js versions.** rc.4 ran on Node.js `^22.21.0 || >=24.9.0` from prebuilt addons. rc.5 runs on Node.js 22
+  and 23 only, the versions `rgb-lib` supports, and `rgb-lib` builds its addon with node-gyp when it is installed
+  (a C++ toolchain is needed). Node.js 24 and later are not supported (`rgb-lib` declares `node >=22 <24`).
+- **Wallet state.** rc.4 kept its state in an engine-specific directory (its engine's data plus operation
+  journals); opening that directory with rc.5 is not supported or tested. Start rc.5 with a new `dataDir`. The seed
+  restores the bitcoin keys but not RGB proofs and allocations, so move RGB assets out of the rc.4 wallet (transfer
+  them to the rc.5 wallet) before you stop using it.
 
 ---
 
