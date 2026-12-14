@@ -224,17 +224,23 @@ export default class WalletManagerRgb extends WalletManager {
     const { client, password } = vssClientOf(vssSettings(this._config.vss), this._vssSecrets,
       { masterFingerprint, network: this._network })
 
-    if (holdsWallet(walletDir) && !options.overwrite) {
-      throw new AssertionError('The data directory already holds this wallet: pass { overwrite: true } to replace it ' +
-        'with the backup.')
+    const assertReplaceable = () => {
+      if (holdsWallet(walletDir) && !options.overwrite) {
+        throw new AssertionError('The data directory already holds this wallet: pass { overwrite: true } to replace ' +
+          'it with the backup.')
+      }
     }
+
+    assertReplaceable()
 
     const { archive, version } = await client.download()
 
-    // Checked again: the download took time.
+    // Checked again: the download took time, and another wallet manager may have created the wallet meanwhile.
     this._guardDisposed()
 
     this._assertNoAccount()
+
+    assertReplaceable()
 
     fs.mkdirSync(dataDir, { recursive: true })
 
@@ -244,7 +250,8 @@ export default class WalletManagerRgb extends WalletManager {
     try {
       fs.writeFileSync(file, archive)
 
-      if (holdsWallet(walletDir)) {
+      // Without overwrite nothing is moved: rgb-lib itself refuses a directory that gained a wallet since the check.
+      if (options.overwrite && holdsWallet(walletDir)) {
         replaced = `${walletDir}.vss-replaced-${Date.now()}`
 
         this._moveClosedWallet(walletDir, replaced)

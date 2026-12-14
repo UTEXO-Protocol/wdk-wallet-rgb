@@ -6,6 +6,7 @@ import { AssertionError } from '@tetherto/wdk-wallet'
 import { fake } from './__mocks__/rgb-lib-bare.js'
 import WalletManagerRgb, { VssError, WalletAccountRgb } from '../index.js'
 import { buildAuthToken } from '../src/vss/auth.js'
+import { fetchTransport } from '../src/vss/client.js'
 import { decodeBackupBlob, encodeBackupBlob } from '../src/vss/blob.js'
 import { encodePutObjectRequest } from '../src/vss/protobuf.js'
 import { deriveVssSecrets, VSS_STATE_FILE, vssSettings } from '../src/vss/index.js'
@@ -173,6 +174,72 @@ describe('VSS format', () => {
   })
 })
 
+describe('VSS transport', () => {
+  test('stops reading a response without Content-Length once it passes the limit', async () => {
+    const realFetch = globalThis.fetch
+    let pulled = 0
+    let signal
+    globalThis.fetch = async (url, init) => {
+      signal = init.signal
+      // an endless chunked body
+      return new Response(new ReadableStream({
+        pull (controller) {
+          pulled++
+          controller.enqueue(new Uint8Array(1024))
+        }
+      }), { status: 200 })
+    }
+    try {
+      const request = { url: 'https://vss.test/vss/getObject', body: new Uint8Array(0), headers: {}, timeoutMs: 5000 }
+      await expect(fetchTransport({ ...request, maxResponseBytes: 10 * 1024 })).rejects.toThrow(/too large/i)
+      expect(pulled).toBeLessThan(20)
+      expect(signal.aborted).toBe(true)
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  test('a timeout while the body is read cancels the body, then aborts', async () => {
+    const realFetch = globalThis.fetch
+    let cancelled = false
+    let signal
+    globalThis.fetch = async (url, init) => {
+      signal = init.signal
+      // a body that starts, then stalls
+      let sent = false
+      return new Response(new ReadableStream({
+        pull (controller) {
+          if (sent) return new Promise(() => {})
+          sent = true
+          controller.enqueue(new Uint8Array(8))
+        },
+        cancel () { cancelled = true }
+      }), { status: 200 })
+    }
+    try {
+      const request = { url: 'https://vss.test/vss/getObject', body: new Uint8Array(0), headers: {}, timeoutMs: 50 }
+      await expect(fetchTransport({ ...request, maxResponseBytes: 1024 })).rejects.toThrow(/timed out/)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      expect(cancelled).toBe(true)
+      expect(signal.aborted).toBe(true)
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+
+  test('returns a body within the limit', async () => {
+    const realFetch = globalThis.fetch
+    globalThis.fetch = async () => new Response(new Uint8Array([1, 2, 3]), { status: 409 })
+    try {
+      const request = { url: 'https://vss.test/vss/getObject', body: new Uint8Array(0), headers: {}, timeoutMs: 5000 }
+      const response = await fetchTransport({ ...request, maxResponseBytes: 3 })
+      expect(response).toEqual({ status: 409, body: new Uint8Array([1, 2, 3]) })
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  })
+})
+
 describe('VSS backup and restore', () => {
   let server
   const managers = []
@@ -259,6 +326,29 @@ describe('VSS backup and restore', () => {
     })
   })
 
+  test('a file backup does not stand for a VSS upload', async () => {
+    const account = backupWrites(await walletOf(fresh()).getAccount(), 'a')
+    const wallet = fake.wallets.at(-1)
+
+    // only a file backup: the server has nothing
+    wallet.results.backupInfo = true
+    account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
+    wallet.results.backupInfo = false
+    expect(await account.vssBackupInfo()).toMatchObject({ backupExists: false, knownVersion: null, backupRequired: true })
+
+    await account.vssBackup()
+    expect((await account.vssBackupInfo()).backupRequired).toBe(false)
+
+    // the wallet changes, then a file backup clears rgb-lib's flag: the server copy is still behind
+    wallet.results.backupInfo = true
+    account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
+    wallet.results.backupInfo = false
+    expect(await account.vssBackupInfo()).toMatchObject({ serverVersion: 1, knownVersion: 1, backupRequired: true })
+
+    await account.vssBackup()
+    expect((await account.vssBackupInfo()).backupRequired).toBe(false)
+  })
+
   test('another install of the same seed phrase cannot replace the backup', async () => {
     const first = backupWrites(await walletOf(fresh()).getAccount(), 'first')
     await first.vssBackup()
@@ -330,6 +420,29 @@ describe('VSS backup and restore', () => {
 
     await walletOf(dataDir).restoreAccountFromVss()
     expect(readFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('restored')
+  })
+
+  test('does not replace a wallet created during the download, without overwrite', async () => {
+    await backupWrites(await walletOf(fresh()).getAccount(), 'server-copy').vssBackup()
+
+    const dataDir = fresh()
+    restoreCreatesWallet()
+    const transport = server.transport
+    const delayed = walletOf(dataDir, {
+      vss: {
+        url: 'https://vss.test/vss',
+        // another wallet manager creates the wallet while the backup downloads
+        transport: async (request) => {
+          mkdirSync(join(dataDir, FINGERPRINT), { recursive: true })
+          writeFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'local')
+          return transport(request)
+        }
+      }
+    })
+
+    await expect(delayed.restoreAccountFromVss()).rejects.toThrow(AssertionError)
+    expect(readFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('local')
+    expect(fake.restored).toHaveLength(0)
   })
 
   test('does not replace a wallet that another wallet manager has open', async () => {

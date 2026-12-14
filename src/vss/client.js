@@ -65,11 +65,25 @@ class ResponseTooLarge extends Error {
 export const fetchTransport = async (request) => {
   if (typeof globalThis.fetch !== 'function') throw new Error('fetch is not available')
   const controller = typeof AbortController === 'function' ? new AbortController() : null
+  // The reader of the body, while it is read: bare-fetch's abort cancels the body, which throws (uncaught) on a locked
+  // one, so a reader is cancelled and released before the abort.
+  const reading = { reader: null }
+  const stop = async () => {
+    const { reader } = reading
+    reading.reader = null
+    if (reader) {
+      await reader.cancel().catch(() => {})
+      try {
+        reader.releaseLock()
+      } catch {}
+    }
+    controller?.abort()
+  }
   let timer
   const timeout = new Promise((resolve, reject) => {
     timer = setTimeout(() => {
-      controller?.abort()
       reject(new Error('VSS request timed out'))
+      stop()
     }, request.timeoutMs)
   })
   try {
@@ -82,16 +96,58 @@ export const fetchTransport = async (request) => {
       })
       const declared = Number(response.headers?.get?.('content-length'))
       if (declared > request.maxResponseBytes) {
-        controller?.abort()
+        await stop()
         throw new ResponseTooLarge()
       }
-      const body = new Uint8Array(await response.arrayBuffer())
-      if (body.length > request.maxResponseBytes) throw new ResponseTooLarge()
+      const body = await readLimited(response, request.maxResponseBytes, reading, stop)
       return { status: response.status, body }
     })()])
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * Reads a response body, failing as soon as it passes `max` bytes: a body without `Content-Length` is never held
+ * whole before its size is known.
+ *
+ * @param {Response} response - The response.
+ * @param {number} max - The largest body allowed, in bytes.
+ * @param {{ reader: ReadableStreamDefaultReader | null }} reading - Holds the reader while the body is read.
+ * @param {() => Promise<void>} stop - Cancels the reading and aborts the request.
+ * @returns {Promise<Uint8Array>} The body.
+ */
+async function readLimited (response, max, reading, stop) {
+  if (typeof response.body?.getReader !== 'function') {
+    const body = new Uint8Array(await response.arrayBuffer())
+    if (body.length > max) throw new ResponseTooLarge()
+    return body
+  }
+  const reader = response.body.getReader()
+  reading.reader = reader
+  const chunks = []
+  let length = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      length += value.byteLength
+      if (length > max) {
+        await stop()
+        throw new ResponseTooLarge()
+      }
+      chunks.push(value)
+    }
+  } finally {
+    if (reading.reader === reader) reading.reader = null
+  }
+  const body = new Uint8Array(length)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return body
 }
 
 function invalidResponse (error) {

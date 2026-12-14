@@ -35,6 +35,7 @@ import {
   forgetVssState,
   readVssState,
   temporaryPath,
+  VSS_STATE_FILE,
   uploadBackup,
   vssClientOf,
   vssSettings,
@@ -1159,6 +1160,12 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * @param {{ backupPath: string, password: string }} options - The backup file's path and password.
    */
   createBackup (options) {
+    // rgb-lib's backup() clears its backup-required flag, which does not tell a file from a VSS upload: changes the
+    // VSS server has not got yet are recorded as a pending upload first.
+    if ((this._vss || fs.existsSync(path.join(this._walletDir, VSS_STATE_FILE))) && this._wallet.backupInfo()) {
+      writeVssState(this._walletDir, { ...readVssState(this._walletDir), pending: true })
+    }
+
     this._wallet.backup(options.backupPath, options.password)
   }
 
@@ -1242,12 +1249,15 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
       const { client } = vssClientOf(this._vss, this._vssSecrets, this._vssWallet)
       const state = readVssState(this._walletDir)
       const stored = await client.read()
+      const knownVersion = state.targets[client.target]?.version ?? null
 
       return {
         backupExists: !!stored,
         serverVersion: stored?.version ?? null,
-        knownVersion: state.targets[client.target]?.version ?? null,
-        backupRequired: state.pending || !!wallet.backupInfo(),
+        knownVersion,
+        // Due if the server holds no copy, or not the one this wallet uploaded or restored, if an upload is pending
+        // (also one a file backup took over), or if the wallet changed since its last backup.
+        backupRequired: !stored || stored.version !== knownVersion || state.pending || !!wallet.backupInfo(),
         lastBackupError: this._lastVssError
       }
     })
