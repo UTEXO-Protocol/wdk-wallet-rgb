@@ -184,7 +184,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     const bitcoinNetwork = bitcoinNetworkOf(network)
     const maxFeeSats = toInteger(config.maxFeeSats ?? DEFAULT_MAX_FEE_SATS, 'maximum fee')
     if (maxFeeSats < 0n) throw new ValueError('The maximum fee must not be negative.')
-    const vss = vssSettings(config.vss)
+    const vss = vssSettings(config.vss, network)
 
     const ownsSeed = typeof seed === 'string'
     seed = seedOf(seed)
@@ -1198,7 +1198,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * @param {{ replaceVersion?: number }} [options] - `replaceVersion`: the server version to replace, as
    *   `vssBackupInfo()` returned it; the upload still conflicts if the server holds another one.
    * @returns {Promise<{ version: number }>} The server version of the new backup.
-   * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_VERSION_CONFLICT`, `VSS_AUTH`,
+   * @throws {VssError} `VSS_DISABLED` if VSS is off (`vss: null`, or regtest and signet_custom without `vss.url`); `VSS_VERSION_CONFLICT`, `VSS_AUTH`,
    *   `VSS_NETWORK` or `VSS_ERROR` if the upload fails.
    * @throws {ValueError} If `replaceVersion` is not a positive integer.
    * @throws {DisposalError} If the account has been disposed.
@@ -1289,7 +1289,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * @returns {Promise<{ backupExists: boolean | null, serverVersion: number | null, knownVersion: number | null,
    *   backupRequired: boolean, lastBackupError: string | null }>} `knownVersion` is the server version this wallet
    *   last uploaded or restored; an upload conflicts unless it equals `serverVersion`.
-   * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_AUTH`, `VSS_NETWORK` or
+   * @throws {VssError} `VSS_DISABLED` if VSS is off (`vss: null`, or regtest and signet_custom without `vss.url`); `VSS_AUTH`, `VSS_NETWORK` or
    *   `VSS_ERROR` if the server can't be read.
    * @throws {DisposalError} If the account has been disposed.
    */

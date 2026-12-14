@@ -82,7 +82,8 @@ export function recipientFor(invoice: any, options: TransferOptions): {
  * @property {number | bigint} [transferMaxFee] - The maximum fee amount for transfer operations (in satoshis).
  * @property {number | bigint} [maxFeeSats] - The maximum fee of any transaction the account signs (in satoshis, default: 1,000,000).
  * @property {import('./vss/index.js').RgbVssConfig | null} [vss] - The VSS server to back the wallet's state up to
- *   (default: none, VSS backup is off). Used by accounts opened with a seed phrase.
+ *   (default: `DEFAULT_VSS_SERVER_URL`, except on regtest and signet_custom, where VSS is off unless `url` is given;
+ *   null turns VSS off). Used by accounts opened with a seed or seed phrase.
  */
 /**
  * @typedef {RgbWalletConfig & { keys: RgbIdentity }} RgbReadOnlyConfig
@@ -431,7 +432,8 @@ export type RgbWalletConfig = {
     maxFeeSats?: number | bigint;
     /**
      * - The VSS server to back the wallet's state up to
-     * (default: none, VSS backup is off). Used by accounts opened with a seed phrase.
+     * (default: `DEFAULT_VSS_SERVER_URL`, except on regtest and signet_custom, where VSS is off unless `url` is given;
+     * null turns VSS off). Used by accounts opened with a seed or seed phrase.
      */
     vss?: import("./vss/index.js").RgbVssConfig | null;
 };

@@ -102,7 +102,7 @@ export default class WalletManagerRgb extends WalletManager {
      * @private
      * @type {import('./vss/index.js').VssSecrets | null}
      */
-    this._vssSecrets = vssSettings(config.vss) ? deriveVssSecrets(this.seed) : null
+    this._vssSecrets = vssSettings(config.vss, this._network) ? deriveVssSecrets(this.seed) : null
   }
 
   /**
@@ -196,7 +196,7 @@ export default class WalletManagerRgb extends WalletManager {
    *
    * @param {RgbVssRestoreOptions} [options] - The restore's options.
    * @returns {Promise<WalletAccountRgb>} The account.
-   * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_BACKUP_NOT_FOUND` if the server
+   * @throws {VssError} `VSS_DISABLED` if VSS is off (`vss: null`, or regtest and signet_custom without `vss.url`); `VSS_BACKUP_NOT_FOUND` if the server
    *   has no backup of this wallet; `INVALID_BACKUP` if it does not open with this seed; `VSS_AUTH`,
    *   `VSS_NETWORK` or `VSS_ERROR` if the download fails.
    * @throws {AssertionError} If the account is already open, or the data directory holds the wallet and `overwrite`
@@ -219,7 +219,7 @@ export default class WalletManagerRgb extends WalletManager {
     const { dataDir } = this._config
     const masterFingerprint = this._masterFingerprint()
     const walletDir = path.join(dataDir, masterFingerprint)
-    const { client, password } = vssClientOf(vssSettings(this._config.vss), this._vssSecrets,
+    const { client, password } = vssClientOf(vssSettings(this._config.vss, this._network), this._vssSecrets,
       { masterFingerprint, network: this._network })
 
     this._recoverVssRestore()

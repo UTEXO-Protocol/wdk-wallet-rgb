@@ -90,13 +90,13 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 
 ### VSS Backup
 
-With the `vss` option, the account can keep its state on a [VSS](https://github.com/lightningdevkit/vss-server) (Versioned Storage Service) server, and a new install restores it with the seed (or its seed phrase) alone. rgb-lib has no VSS, so the client is part of this package: it uploads rgb-lib's encrypted backup archive, encrypted again with a key derived from the seed. The blob, its encryption, the key layout and the authentication are those of the RGB web and React Native SDKs, but they derive their keys from the seed phrase, so their backups and these do not open each other.
+The account can keep its state on a [VSS](https://github.com/lightningdevkit/vss-server) (Versioned Storage Service) server, and a new install restores it with the seed (or its seed phrase) alone. rgb-lib has no VSS, so the client is part of this package: it uploads rgb-lib's encrypted backup archive, encrypted again with a key derived from the seed. The blob, its encryption, the key layout and the authentication are those of the RGB web and React Native SDKs, but they derive their keys from the seed phrase, so their backups and these do not open each other.
 
 ```javascript
 const wallet = new WalletManagerRgb(seedPhrase, {
   network: 'signet',
-  dataDir: '/path/to/wallet',
-  vss: { url: 'https://vss.example.com/vss' }
+  dataDir: '/path/to/wallet'
+  // VSS is on, with the default server; vss: { url } picks another, vss: null turns it off
 })
 
 // a new install: restore before opening the account
@@ -118,11 +118,11 @@ await account.vssBackupInfo({ offline: true }) // the local part only, without t
 - **Restore** is allowed only before `getAccount()`. If `dataDir` already holds the wallet, it is refused unless `overwrite` is true (a directory left with only rgb-lib's lock, or by an interrupted restore, holds no wallet). Overwrite fails with `WalletAlreadyOpen` while another wallet manager or process has the wallet open: dispose it first. rgb-lib leaves a log of each restore, `restore_<time>`, in `dataDir`. A backup that does not open (`INVALID_BACKUP`) leaves the local wallet as it was. If the process stops while a wallet is being replaced, the next `getAccount()` or restore puts it back (or keeps it aside, if the restore had completed). A restore from a backup file (`restoreAccountFromBackup`, `fromBackup`, `restoreFromBackup`) forgets the server version.
 - **`backupRequired`** is true when the server has no copy, holds one this wallet did not upload or restore, or the wallet changed since its last VSS upload. A file backup (`createBackup`) does not clear it; a backup made directly on the rgb-lib wallet (`getRgbWallet()`) bypasses this tracking. The other way round, `vssBackup()` clears rgb-lib's own `backupInfo()` flag: that flag no longer says whether a file backup is due. `lastBackupError` is kept in the wallet directory, across restarts.
 - **Secrets** come from the 64-byte BIP-39 seed, so a manager created from the seed phrase and one created from its seed share the backup: the server key is `HMAC-SHA256("utexo-vss-signing-key-v1", seed)`, the archive password the hex of `HMAC-SHA256("utexo-vss-backup-password-v1", seed)`. They cannot be set in the configuration: the seed alone must restore the backup.
-- **Servers.** The package has no default server: pass one in `vss.url`.
+- **Servers.** By default the wallet uses `DEFAULT_VSS_SERVER_URL`, UTEXO's development server, as the React Native and web SDKs do, on every network but `regtest` and `signet_custom`: there VSS is off unless `vss.url` names a server. `vss: null` turns VSS off. VSS never uploads by itself, so the default only matters once the app calls `vssBackup()` or `restoreAccountFromVss()`.
 
   | Server | URL | Use |
   |--------|-----|-----|
-  | UTEXO development | `https://dev.vss-server.mint.utexo.com/vss` | Development and testing. The default of the RGB React Native and web SDKs on every network with defaults, until a production server exists. No guarantee that its data is kept. |
+  | UTEXO development (default) | `https://dev.vss-server.mint.utexo.com/vss` | The default on every network but regtest and signet_custom, until a production server exists. No guarantee that its data is kept. |
   | Local | `http://127.0.0.1:8282/vss` | A [vss-server](https://github.com/lightningdevkit/vss-server) you run, built with `--features sigs` (see Development). |
 
   A production server is not available yet.
@@ -157,7 +157,7 @@ await account.vssBackupInfo({ offline: true }) // the local part only, without t
 | `transactionMaxFee` | no | `number \| bigint` | The maximum fee of bitcoin sends and drains (`sendTransaction`, `signTransaction`, `drainTo`, and `signPsbt` of such a psbt), in satoshis. A higher fee throws `MaximumFeeExceededError` before signing. |
 | `transferMaxFee` | no | `number \| bigint` | The maximum fee of RGB operations (`transfer`, `burn`, `inflate`, and `signPsbt` of such a psbt), in satoshis. A higher fee throws `MaximumFeeExceededError` before signing. |
 | `maxFeeSats` | no | `number \| bigint` | The maximum fee of any transaction the account signs (in satoshis). Default: `1000000`. |
-| `vss` | no | `{ url, storeId?, transport? }` | The VSS server to back the wallet state up to (see VSS Backup). `url` is `http://` or `https://`; `storeId` overrides the default store; `transport` replaces `fetch`. Default: none, VSS is off. |
+| `vss` | no | `{ url?, storeId?, transport? }` or `null` | The VSS server to back the wallet state up to (see VSS Backup). `url` is `http://` or `https://`; `storeId` overrides the default store; `transport` replaces `fetch`; `null` turns VSS off. Default: `DEFAULT_VSS_SERVER_URL`, except on regtest and signet_custom, where VSS is off unless `url` is given. |
 
 | Network | Default indexer | Default RGB proxy |
 | --- | --- | --- |
@@ -271,7 +271,7 @@ The module throws the WDK errors from `@tetherto/wdk-wallet`: `ValueError` for i
 - **No stale reservations:** Bitcoin sends, UTXO creation and drains are built as dry runs, so a refused PSBT leaves no reserved inputs.
 - **Local storage:** The wallet state is stored in `dataDir`. Ensure app-private file permissions and a backup strategy that covers this directory.
 - **Backups:** Backup files are encrypted but still sensitive. Store them and their password securely.
-- **VSS:** Anyone with the seed or its phrase can read and replace the VSS backup. The server sees the store id, key and size, not the content. Use a VSS server you operate or trust; there is no default server.
+- **VSS:** Anyone with the seed or its phrase can read and replace the VSS backup. The server sees the store id, key and size, not the content. The default server is UTEXO's development server, with no guarantee that its data is kept: for production, pass a server you operate or trust, or `vss: null`.
 - **Invoices:** Invoices are single-use; pay each one exactly once.
 
 ## Development

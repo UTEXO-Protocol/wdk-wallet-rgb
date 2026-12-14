@@ -1,24 +1,12 @@
 /**
- * The VSS backup configuration.
+ * Checks the `vss` option of the wallet configuration, and fills in the default server.
  *
- * @typedef {Object} RgbVssConfig
- * @property {string} url - The VSS server's url (`http://` or `https://`), e.g. `https://vss.example.com/vss`.
- * @property {string} [storeId] - The store id (default: `wallet_<masterFingerprint>_<network>_taproot_wdk`).
- * @property {import('./client.js').VssTransport} [transport] - Sends the requests (default: `fetch`).
- */
-/**
- * @typedef {Object} VssSecrets
- * @property {Uint8Array} signingKey - The 32-byte signing key.
- * @property {string} password - The password of rgb-lib's backup archive.
- */
-/**
- * Checks the `vss` option of the wallet configuration.
- *
- * @param {RgbVssConfig | null | undefined} vss - The option.
+ * @param {RgbVssConfig | null | undefined} vss - The option: null turns VSS off, undefined is the default server.
+ * @param {string} network - The wallet's network.
  * @returns {Readonly<RgbVssConfig> | null} The configuration, or null when VSS is off.
  * @throws {ValueError} If the option is not valid.
  */
-export function vssSettings(vss: RgbVssConfig | null | undefined): Readonly<RgbVssConfig> | null;
+export function vssSettings(vss: RgbVssConfig | null | undefined, network: string): Readonly<RgbVssConfig> | null;
 /**
  * Derives the VSS secrets of a seed.
  *
@@ -74,6 +62,25 @@ export function isBackupRejection(error: any): boolean;
 export { VssError } from "./errors.js";
 /** The file of the VSS state, in the wallet directory. */
 export const VSS_STATE_FILE: "wdk-vss-state.json";
+/**
+ * The VSS backup configuration.
+ *
+ * @typedef {Object} RgbVssConfig
+ * @property {string} [url] - The VSS server's url (`http://` or `https://`), e.g. `https://vss.example.com/vss`
+ *   (default: `DEFAULT_VSS_SERVER_URL`; required on regtest and signet_custom).
+ * @property {string} [storeId] - The store id (default: `wallet_<masterFingerprint>_<network>_taproot_wdk`).
+ * @property {import('./client.js').VssTransport} [transport] - Sends the requests (default: `fetch`).
+ */
+/**
+ * @typedef {Object} VssSecrets
+ * @property {Uint8Array} signingKey - The 32-byte signing key.
+ * @property {string} password - The password of rgb-lib's backup archive.
+ */
+/**
+ * The default VSS server: UTEXO's development server, as in the RGB React Native and web SDKs, until a production
+ * server exists. Used on every network but regtest and signet_custom, which have none.
+ */
+export const DEFAULT_VSS_SERVER_URL: "https://dev.vss-server.mint.utexo.com/vss";
 /** The suffix of a wallet directory that a VSS restore is replacing. */
 export const RESTORING_SUFFIX: ".vss-restoring";
 /**
@@ -81,9 +88,10 @@ export const RESTORING_SUFFIX: ".vss-restoring";
  */
 export type RgbVssConfig = {
     /**
-     * - The VSS server's url (`http://` or `https://`), e.g. `https://vss.example.com/vss`.
+     * - The VSS server's url (`http://` or `https://`), e.g. `https://vss.example.com/vss`
+     * (default: `DEFAULT_VSS_SERVER_URL`; required on regtest and signet_custom).
      */
-    url: string;
+    url?: string;
     /**
      * - The store id (default: `wallet_<masterFingerprint>_<network>_taproot_wdk`).
      */

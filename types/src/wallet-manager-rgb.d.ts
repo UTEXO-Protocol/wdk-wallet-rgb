@@ -73,7 +73,7 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      *
      * @param {RgbVssRestoreOptions} [options] - The restore's options.
      * @returns {Promise<WalletAccountRgb>} The account.
-     * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_BACKUP_NOT_FOUND` if the server
+     * @throws {VssError} `VSS_DISABLED` if VSS is off (`vss: null`, or regtest and signet_custom without `vss.url`); `VSS_BACKUP_NOT_FOUND` if the server
      *   has no backup of this wallet; `INVALID_BACKUP` if it does not open with this seed; `VSS_AUTH`,
      *   `VSS_NETWORK` or `VSS_ERROR` if the download fails.
      * @throws {AssertionError} If the account is already open, or the data directory holds the wallet and `overwrite`

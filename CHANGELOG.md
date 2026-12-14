@@ -113,6 +113,8 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
   the 64-byte seed (a seed phrase or the seed itself), so their phrase-derived backups do not open here. Uploads run
   only when asked, and replace only the server version the wallet knows (`VSS_VERSION_CONFLICT` otherwise, with
   `replaceVersion` as the way out for the wallet to keep). An overwriting restore keeps the replaced wallet aside.
+  VSS is on by default with `DEFAULT_VSS_SERVER_URL` (UTEXO's development server, as in the React Native and
+  web SDKs), except on regtest and signet_custom; `vss: null` turns it off.
   The 2.x VSS API (`configureVssBackup`, automatic uploads) and its server data are not supported.
 
 ### Removed

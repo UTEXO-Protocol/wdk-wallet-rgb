@@ -9,7 +9,7 @@ import { buildAuthToken } from '../src/vss/auth.js'
 import { fetchTransport, VssBackupClient } from '../src/vss/client.js'
 import { decodeBackupBlob, encodeBackupBlob } from '../src/vss/blob.js'
 import { encodePutObjectRequest } from '../src/vss/protobuf.js'
-import { deriveVssSecrets, VSS_STATE_FILE, vssSettings } from '../src/vss/index.js'
+import { DEFAULT_VSS_SERVER_URL, deriveVssSecrets, VSS_STATE_FILE, vssSettings } from '../src/vss/index.js'
 import { pbkdf2 } from '@noble/hashes/pbkdf2.js'
 import { sha512 } from '@noble/hashes/sha2.js'
 import { ENDPOINTS, MNEMONIC } from './helpers.js'
@@ -176,8 +176,15 @@ describe('VSS format', () => {
   })
 
   test('checks the vss option', () => {
-    expect(vssSettings(undefined)).toBeNull()
-    expect(vssSettings(null)).toBeNull()
+    expect(vssSettings(undefined, 'regtest')).toBeNull()
+    expect(vssSettings(undefined, 'signet_custom')).toBeNull()
+    expect(vssSettings(null, 'mainnet')).toBeNull()
+    for (const network of ['mainnet', 'signet', 'utexo', 'testnet', 'testnet4']) {
+      expect(vssSettings(undefined, network)).toEqual({ url: DEFAULT_VSS_SERVER_URL })
+    }
+    expect(vssSettings({ storeId: 's' }, 'signet')).toMatchObject({ url: DEFAULT_VSS_SERVER_URL, storeId: 's' })
+    expect(() => vssSettings({ storeId: 's' }, 'regtest')).toThrow(/required on regtest/)
+    expect(DEFAULT_VSS_SERVER_URL).toBe('https://dev.vss-server.mint.utexo.com/vss')
     expect(() => vssSettings({ url: 'ftp://x' })).toThrow(/vss.url/)
     expect(() => vssSettings({ url: 'https://x', storeId: '' })).toThrow(/storeId/)
     expect(() => vssSettings({ url: 'https://x', signingKey: 'zz' })).toThrow(/signingKey/)
@@ -294,10 +301,28 @@ describe('VSS backup and restore', () => {
     for (const manager of managers.splice(0)) manager.dispose()
   })
 
-  test('is off without the vss option', async () => {
+  test('is off with vss: null, and on regtest without a server', async () => {
     const off = await walletOf(fresh(), { vss: null }).getAccount()
     await expect(off.vssBackup()).rejects.toMatchObject({ code: 'VSS_DISABLED' })
     await expect(walletOf(fresh(), { vss: null }).restoreAccountFromVss()).rejects.toMatchObject({ code: 'VSS_DISABLED' })
+
+    const regtest = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir: fresh(), ...ENDPOINTS })
+    managers.push(regtest)
+    await expect(regtest.restoreAccountFromVss()).rejects.toMatchObject({ code: 'VSS_DISABLED' })
+  })
+
+  test('uses the default server on the other networks', async () => {
+    const requests = []
+    const signet = new WalletManagerRgb(MNEMONIC, { network: 'signet', dataDir: fresh(), ...ENDPOINTS,
+      vss: { transport: async (request) => { requests.push(request.url); return server.transport(request) } } })
+    managers.push(signet)
+    await expect(signet.restoreAccountFromVss()).rejects.toMatchObject({ code: 'VSS_BACKUP_NOT_FOUND' })
+    expect(requests).toEqual([`${DEFAULT_VSS_SERVER_URL}/getObject`])
+
+    // without the option at all, VSS is on: the local part answers without a server
+    const mainnet = new WalletManagerRgb(MNEMONIC, { network: 'mainnet', dataDir: fresh(), ...ENDPOINTS })
+    managers.push(mainnet)
+    expect(await (await mainnet.getAccount()).vssBackupInfo({ offline: true })).toMatchObject({ knownVersion: null, backupRequired: true })
   })
 
   test('a wallet opened from the seed shares the backup of its seed phrase', async () => {

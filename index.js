@@ -38,4 +38,6 @@ export { default as WalletAccountRgb } from './src/wallet-account-rgb.js'
 
 export { VssError } from './src/vss/errors.js'
 
+export { DEFAULT_VSS_SERVER_URL } from './src/vss/index.js'
+
 export { checkIndexerUrl, DEFAULT_INDEXER_URLS, DEFAULT_TRANSPORT_ENDPOINTS } from './src/rgb-wallet.js'

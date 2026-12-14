@@ -50,7 +50,8 @@ export const VSS_STATE_FILE = 'wdk-vss-state.json'
  * The VSS backup configuration.
  *
  * @typedef {Object} RgbVssConfig
- * @property {string} url - The VSS server's url (`http://` or `https://`), e.g. `https://vss.example.com/vss`.
+ * @property {string} [url] - The VSS server's url (`http://` or `https://`), e.g. `https://vss.example.com/vss`
+ *   (default: `DEFAULT_VSS_SERVER_URL`; required on regtest and signet_custom).
  * @property {string} [storeId] - The store id (default: `wallet_<masterFingerprint>_<network>_taproot_wdk`).
  * @property {import('./client.js').VssTransport} [transport] - Sends the requests (default: `fetch`).
  */
@@ -62,18 +63,34 @@ export const VSS_STATE_FILE = 'wdk-vss-state.json'
  */
 
 /**
- * Checks the `vss` option of the wallet configuration.
+ * The default VSS server: UTEXO's development server, as in the RGB React Native and web SDKs, until a production
+ * server exists. Used on every network but regtest and signet_custom, which have none.
+ */
+export const DEFAULT_VSS_SERVER_URL = 'https://dev.vss-server.mint.utexo.com/vss'
+
+// The networks without a default VSS server: VSS is off on them unless the configuration names a server.
+const NO_DEFAULT_VSS = ['regtest', 'signet_custom']
+
+/**
+ * Checks the `vss` option of the wallet configuration, and fills in the default server.
  *
- * @param {RgbVssConfig | null | undefined} vss - The option.
+ * @param {RgbVssConfig | null | undefined} vss - The option: null turns VSS off, undefined is the default server.
+ * @param {string} network - The wallet's network.
  * @returns {Readonly<RgbVssConfig> | null} The configuration, or null when VSS is off.
  * @throws {ValueError} If the option is not valid.
  */
-export function vssSettings (vss) {
-  if (vss === undefined || vss === null) return null
-  if (typeof vss !== 'object') throw new ValueError('vss must be an object: { url, storeId? }.')
-  const { url, storeId, transport } = vss
+export function vssSettings (vss, network) {
+  if (vss === null) return null
+  if (vss === undefined) {
+    return NO_DEFAULT_VSS.includes(network) ? null : Object.freeze({ url: DEFAULT_VSS_SERVER_URL })
+  }
+  if (typeof vss !== 'object') throw new ValueError('vss must be an object ({ url?, storeId? }) or null.')
+  const { storeId, transport } = vss
+  const url = vss.url ?? (NO_DEFAULT_VSS.includes(network) ? undefined : DEFAULT_VSS_SERVER_URL)
   if (typeof url !== 'string' || !/^https?:\/\/[^/\s]+/i.test(url)) {
-    throw new ValueError('vss.url must be an http:// or https:// url.')
+    throw new ValueError(vss.url === undefined
+      ? `vss.url is required on ${network}, which has no default VSS server.`
+      : 'vss.url must be an http:// or https:// url.')
   }
   if (storeId !== undefined && (typeof storeId !== 'string' || storeId.length === 0)) {
     throw new ValueError('vss.storeId must be a non-empty string.')
@@ -121,7 +138,8 @@ export function vssStoreId (masterFingerprint, network) {
  */
 export function vssClientOf (settings, secrets, { masterFingerprint, network }) {
   if (!settings) {
-    throw new VssError('VSS_DISABLED', 'VSS backup is off: pass the vss option ({ url }) in the wallet configuration.')
+    throw new VssError('VSS_DISABLED', 'VSS backup is off: on regtest and signet_custom pass the vss option ({ url }), ' +
+      'and do not pass vss: null.')
   }
   if (!secrets) {
     throw new VssError('VSS_DISABLED', 'VSS backup needs the seed.')

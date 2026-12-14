@@ -2,6 +2,7 @@ export { default } from "./src/wallet-manager-rgb.js";
 export { default as WalletAccountReadOnlyRgb } from "./src/wallet-account-read-only-rgb.js";
 export { default as WalletAccountRgb } from "./src/wallet-account-rgb.js";
 export { VssError } from "./src/vss/errors.js";
+export { DEFAULT_VSS_SERVER_URL } from "./src/vss/index.js";
 export type FeeRates = import("@tetherto/wdk-wallet").FeeRates;
 export type KeyPair = import("@tetherto/wdk-wallet").KeyPair;
 export type TransactionResult = import("@tetherto/wdk-wallet").TransactionResult;
