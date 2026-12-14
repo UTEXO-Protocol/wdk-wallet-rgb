@@ -47,6 +47,38 @@ import {
  * @property {string} password - The backup's password.
  */
 
+// The files rgb-lib keeps in a wallet directory that holds no wallet: its lock, and the marker of an interrupted
+// restore (rgb-lib cleans that restore up on the next one).
+const WALLET_LOCK_FILE = 'wallet.lock'
+const WALLET_RESTORE_MARKER = 'restore.in_progress'
+
+/**
+ * Tells whether a directory holds a wallet. rgb-lib restores into a missing or empty directory, one holding only its
+ * lock, or one left by an interrupted restore.
+ *
+ * @param {string} walletDir - The wallet directory.
+ * @returns {boolean} True if the directory holds a wallet.
+ */
+function holdsWallet (walletDir) {
+  if (!fs.existsSync(walletDir)) return false
+
+  const entries = fs.readdirSync(walletDir)
+
+  if (entries.includes(WALLET_RESTORE_MARKER)) return false
+
+  return entries.some((entry) => entry !== WALLET_LOCK_FILE)
+}
+
+/**
+ * Tells whether rgb-lib refused a wallet directory because another wallet manager owns it.
+ *
+ * @param {unknown} error - The error.
+ * @returns {boolean} True for `WalletAlreadyOpen` and `WalletDirAlreadyExists`.
+ */
+function isOpenElsewhere (error) {
+  return /\b(WalletAlreadyOpen|WalletDirAlreadyExists)\b/.test(String(error?.message ?? error))
+}
+
 /**
  * @typedef {Object} RgbVssRestoreOptions
  * @property {boolean} [overwrite] - If true, replaces a wallet the data directory already holds (default: false).
@@ -194,7 +226,7 @@ export default class WalletManagerRgb extends WalletManager {
     const { client, password } = vssClientOf(vssSettings(this._config.vss), this._vssSecrets,
       { masterFingerprint, network: this._network })
 
-    if (fs.existsSync(walletDir) && !options.overwrite) {
+    if (holdsWallet(walletDir) && !options.overwrite) {
       throw new AssertionError('The data directory already holds this wallet: pass { overwrite: true } to replace it ' +
         'with the backup.')
     }
@@ -214,10 +246,10 @@ export default class WalletManagerRgb extends WalletManager {
     try {
       fs.writeFileSync(file, archive)
 
-      if (fs.existsSync(walletDir)) {
+      if (holdsWallet(walletDir)) {
         replaced = `${walletDir}.vss-replaced-${Date.now()}`
 
-        fs.renameSync(walletDir, replaced)
+        this._moveClosedWallet(walletDir, replaced)
       }
 
       let account
@@ -233,6 +265,13 @@ export default class WalletManagerRgb extends WalletManager {
         this._accounts[0]?.dispose()
 
         delete this._accounts[0]
+
+        if (isOpenElsewhere(error)) {
+          // Another manager opened a wallet here after the move: leave it, and the replaced wallet where it is.
+          replaced = null
+
+          throw error
+        }
 
         fs.rmSync(walletDir, { recursive: true, force: true })
 
@@ -311,6 +350,33 @@ export default class WalletManagerRgb extends WalletManager {
       return signer.identity.masterFingerprint
     } finally {
       signer.destroy()
+    }
+  }
+
+  /**
+   * Moves a wallet directory away, after checking that no other wallet manager has it open: rgb-lib keeps the
+   * directory locked while a wallet is open, and moving it would leave that manager writing into the moved copy.
+   *
+   * @private
+   * @param {string} walletDir - The wallet directory.
+   * @param {string} destination - Where to move it.
+   * @throws {Error} rgb-lib's `WalletAlreadyOpen` if another wallet manager has the wallet open.
+   */
+  _moveClosedWallet (walletDir, destination) {
+    let probe = null
+
+    try {
+      probe = new WalletAccountRgb(this.seed, { ...this._config, network: this._network })
+    } catch (error) {
+      // A wallet that does not open (damaged, or from another rgb-lib) is still replaced; an open one is not.
+      if (isOpenElsewhere(error)) throw error
+    }
+
+    try {
+      // Moved while the probe holds the lock, so no other manager can open it in between.
+      fs.renameSync(walletDir, destination)
+    } finally {
+      probe?.dispose()
     }
   }
 

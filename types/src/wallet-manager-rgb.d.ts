@@ -1,10 +1,3 @@
-/** @typedef {import('@tetherto/wdk-wallet').FeeRates} FeeRates */
-/** @typedef {import('./wallet-account-read-only-rgb.js').RgbWalletConfig} RgbWalletConfig */
-/**
- * @typedef {Object} RgbRestoreOptions
- * @property {string} backupFilePath - The path of the encrypted backup file.
- * @property {string} password - The backup's password.
- */
 /**
  * @typedef {Object} RgbVssRestoreOptions
  * @property {boolean} [overwrite] - If true, replaces a wallet the data directory already holds (default: false).
@@ -85,6 +78,16 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      * @private
      */
     private _masterFingerprint;
+    /**
+     * Moves a wallet directory away, after checking that no other wallet manager has it open: rgb-lib keeps the
+     * directory locked while a wallet is open, and moving it would leave that manager writing into the moved copy.
+     *
+     * @private
+     * @param {string} walletDir - The wallet directory.
+     * @param {string} destination - Where to move it.
+     * @throws {Error} rgb-lib's `WalletAlreadyOpen` if another wallet manager has the wallet open.
+     */
+    private _moveClosedWallet;
     /** @private */
     private _assertNoAccount;
     /** @private */

@@ -14,8 +14,10 @@ export const fake = {
   inspected: [],
   checkedIndexers: [],
   onRestore: null,
+  onOpen: null,
   reset () {
     this.onRestore = null
+    this.onOpen = null
     this.wallets = []
     this.invoices = {}
     this.restored = []
@@ -54,6 +56,7 @@ let current = null
 function nativeCall (fn, args) {
   switch (fn) {
     case 'newWallet':
+      if (fake.onOpen) fake.onOpen(parseLossless(args[0]))
       return new FakeWalletState(parseLossless(args[0]), parseLossless(args[1]))
     case 'loadWallet':
       return new FakeWalletState({ dataDir: args[0] }, { masterFingerprint: args[1], mnemonic: args[2] })

@@ -305,6 +305,32 @@ describe('VSS backup and restore', () => {
     await expect(manager.restoreAccountFromVss({ overwrite: true })).rejects.toThrow(/already open/)
   })
 
+  test('restores into a directory left with only rgb-lib\'s lock, without overwrite', async () => {
+    await backupWrites(await walletOf(fresh()).getAccount(), 'server-copy').vssBackup()
+
+    const dataDir = fresh()
+    mkdirSync(join(dataDir, FINGERPRINT))
+    writeFileSync(join(dataDir, FINGERPRINT, 'wallet.lock'), '')
+    restoreCreatesWallet()
+
+    await walletOf(dataDir).restoreAccountFromVss()
+    expect(readFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('restored')
+  })
+
+  test('does not replace a wallet that another wallet manager has open', async () => {
+    await backupWrites(await walletOf(fresh()).getAccount(), 'server-copy').vssBackup()
+
+    const dataDir = fresh()
+    mkdirSync(join(dataDir, FINGERPRINT))
+    writeFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'local')
+    restoreCreatesWallet()
+    fake.onOpen = () => { throw new Error(`RgbLib(WalletAlreadyOpen { path: "${dataDir}" })`) }
+
+    await expect(walletOf(dataDir).restoreAccountFromVss({ overwrite: true })).rejects.toThrow(/WalletAlreadyOpen/)
+    expect(readFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('local')
+    expect(fake.restored).toHaveLength(0)
+  })
+
   test('puts the local wallet back when the backup does not open', async () => {
     await backupWrites(await walletOf(fresh()).getAccount(), 'server-copy').vssBackup()
 
