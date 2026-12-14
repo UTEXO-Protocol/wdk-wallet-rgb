@@ -201,6 +201,12 @@ Wallets and backups created with the previous default (`false`) must be opened w
 
 Integer options (amounts, precision, sizes, confirmations, durations) take a `number`, a `bigint` or a decimal string, and must be integers. Values returned as read from rgb-lib (balances, assets, transfers, UTXOs, transactions, invoices) carry their integers as `bigint`.
 
+rgb-lib 0.3.0-beta.8 allows one open wallet per wallet directory. Dispose its owner before reopening or restoring it; `toReadOnlyAccount()` shares the existing wallet. A competing open fails with `WalletAlreadyOpen`. If opening reports `WalletRestoreIncomplete`, restore the backup again before reopening.
+
+Receive invoices accept at most one transport endpoint (an empty list enables out-of-band delivery). Invalid endpoints are rejected by rgb-lib. Each WDK send uses one invoice, so it cannot mix proxy and out-of-band recipients.
+
+For two-step sends, retain the signed PSBT for retryable `sendEnd` failures. `SendCancelled` means that PSBT cannot complete: release the old batch with `failTransfers(batchTransferIdx)` and start a new send. Do not blindly cancel every failed `sendEnd`; a broadcast may already have succeeded.
+
 ### `WalletAccountReadOnlyRgb`
 
 Offers the read methods of `WalletAccountRgb` (balances, quotes, transactions, assets, transfers, consignments, `verify`). It is built from the account xpubs and holds no private key.

@@ -329,7 +329,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * @param {number | bigint | string} [options.expirationTimestamp] - The invoice's expiration (unix time, in seconds).
      *   If set, `durationSeconds` is ignored.
      * @param {number | bigint | string} [options.minConfirmations] - The confirmations required (default: 1).
-     * @param {string[]} [options.transportEndpoints] - The RGB proxies (default: the configured one).
+     * @param {string[]} [options.transportEndpoints] - The RGB proxy, at most 1 (default: the configured one).
      * @returns {Promise<Object>} rgb-lib's receive data (invoice, recipient id, expiration timestamp, ...).
      * @throws {DisposalError} If the account has been disposed.
      */
@@ -564,7 +564,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     }>;
     /**
      * Restores an encrypted backup into a directory. To open the account on it, use `WalletAccountRgb.fromBackup` or
-     * `WalletManagerRgb#restoreAccountFromBackup`.
+     * `WalletManagerRgb#restoreAccountFromBackup`. The target wallet must be closed; rgb-lib rejects an open wallet.
+     * After `WalletRestoreIncomplete`, restore the backup again before opening it.
      *
      * @param {{ backupFilePath: string, password: string, dataDir: string }} params - The backup file's path, its password
      *   and the directory to restore into.
@@ -617,6 +618,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     private _begun;
     /**
      * Finishes an RGB transfer started by `sendBegin`: posts the consignment and broadcasts the signed psbt.
+     * Keep the signed psbt for retryable failures. `SendCancelled` is terminal: release the old batch with
+     * `failTransfers`, then start a new send; do not retry the cancelled psbt.
      *
      * @param {{ signedPsbt: string }} options - The signed psbt (base64).
      * @returns {Promise<RgbOperationResult>} The transaction's id and the batch transfer index.

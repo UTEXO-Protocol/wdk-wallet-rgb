@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals'
 import { tmpdir } from 'os'
 import { p2wpkh } from '@scure/btc-signer'
 import { HDKey } from '@scure/bip32'
@@ -7,7 +7,7 @@ import { AssertionError, DisposalError, MaximumFeeExceededError, NoSuchElementEr
 import { base58, hex } from '@scure/base'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'fs'
 import { fake } from './__mocks__/rgb-lib-bare.js'
-import WalletManagerRgb, { WalletAccountReadOnlyRgb } from '../index.js'
+import WalletManagerRgb, { WalletAccountReadOnlyRgb, WalletAccountRgb } from '../index.js'
 import { buildPsbt, ENDPOINTS, isFinalized, MNEMONIC, RECIPIENT, RECIPIENT_SCRIPT, witnessRecipientId } from './helpers.js'
 
 const COMMITMENT = Uint8Array.from([0x6a, 0x20, ...new Array(32).fill(9)])
@@ -31,6 +31,68 @@ describe('WalletAccountRgb', () => {
   })
 
   afterEach(() => manager.dispose())
+
+  test('invalid fee configuration is rejected before opening a native wallet', () => {
+    const count = fake.wallets.length
+    for (const maxFeeSats of [1.5, 'bad', -1]) {
+      expect(() => new WalletAccountRgb(seed, { network: 'regtest', dataDir, ...ENDPOINTS, maxFeeSats }))
+        .toThrow(ValueError)
+    }
+    expect(fake.wallets).toHaveLength(count)
+  })
+
+  test('constructor failure after opening drops the native wallet and destroys the signer', () => {
+    let failedAccount
+    const originalDispose = WalletAccountRgb.prototype.dispose
+    const dispose = jest.spyOn(WalletAccountRgb.prototype, 'dispose').mockImplementationOnce(function () {
+      failedAccount = this
+      return originalDispose.call(this)
+    })
+    const accountKey = jest.spyOn(WalletAccountRgb, '_accountKey').mockImplementationOnce(() => {
+      throw new Error('key derivation failed')
+    })
+    const copy = Uint8Array.from(seed)
+    try {
+      expect(() => new WalletAccountRgb(seed, { network: 'regtest', dataDir, ...ENDPOINTS }))
+        .toThrow('key derivation failed')
+      expect(fake.wallets.at(-1).dropped).toBe(true)
+      expect(failedAccount._signer).toBe(null)
+      expect(seed).toEqual(copy)
+    } finally {
+      accountKey.mockRestore()
+      dispose.mockRestore()
+    }
+  })
+
+  test('a seed derived from a phrase is wiped after construction, also on failure', () => {
+    const original = WalletAccountRgb._accountKey
+    for (const fail of [false, true]) {
+      let derived
+      const accountKey = jest.spyOn(WalletAccountRgb, '_accountKey').mockImplementationOnce((seed, coin) => {
+        derived = seed
+        if (fail) throw new Error('key derivation failed')
+        return original(seed, coin)
+      })
+      try {
+        const create = () => new WalletAccountRgb(MNEMONIC, { network: 'regtest', dataDir, ...ENDPOINTS })
+        if (fail) expect(create).toThrow('key derivation failed')
+        else create().dispose()
+        expect(derived).toHaveLength(64)
+        expect(derived.every(byte => byte === 0)).toBe(true)
+      } finally {
+        accountKey.mockRestore()
+      }
+    }
+  })
+
+  test('sendEnd propagates cancellation and retryable errors without automatically failing the batch', async () => {
+    for (const message of ['RgbLib(SendCancelled)', 'RgbLib(ProxyError)']) {
+      const error = new Error(message)
+      wallet.results.sendEnd = error
+      await expect(account.sendEnd({ signedPsbt: 'signed' })).rejects.toBe(error)
+    }
+    expect(wallet.calls.some(c => c[0] === 'failTransfers')).toBe(false)
+  })
 
   test('path and key pair are the BIP-86 message key', () => {
     expect(account.index).toBe(0)

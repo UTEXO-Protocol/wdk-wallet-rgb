@@ -151,51 +151,68 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * @throws {ValueError} If the seed is not valid, the network is not supported, or the data directory is missing.
    */
   constructor (seed, config = {}) {
-    seed = seedOf(seed)
-
     const network = normalizeNetwork(config.network)
     const bitcoinNetwork = bitcoinNetworkOf(network)
+    const maxFeeSats = toInteger(config.maxFeeSats ?? DEFAULT_MAX_FEE_SATS, 'maximum fee')
+    if (maxFeeSats < 0n) throw new ValueError('The maximum fee must not be negative.')
+
+    const ownsSeed = typeof seed === 'string'
+    seed = seedOf(seed)
 
     if (!(seed instanceof Uint8Array) || seed.length !== 64) {
       throw new ValueError('The seed must be a BIP-39 seed phrase or a 64-byte seed.')
     }
 
-    const signer = deriveOnchainSigner(seed, { network: bitcoinNetwork })
+    let signer
+    try {
+      signer = deriveOnchainSigner(seed, { network: bitcoinNetwork })
+    } catch (error) {
+      if (ownsSeed) sodium_memzero(seed)
+      throw error
+    }
 
     try {
       super(undefined, { ...config, network, keys: signer.identity })
     } catch (error) {
       signer.destroy()
+      if (ownsSeed) sodium_memzero(seed)
 
       throw error
     }
 
-    /** @private */
-    this._signer = signer
+    try {
+      /** @private */
+      this._signer = signer
 
-    /** @private */
-    this._coinType = bitcoinNetwork === 'mainnet' ? 0 : 1
+      /** @private */
+      this._coinType = bitcoinNetwork === 'mainnet' ? 0 : 1
 
-    const { accountXpubVanilla, accountXpubColored, masterFingerprint } = signer.identity
+      const { accountXpubVanilla, accountXpubColored, masterFingerprint } = signer.identity
 
-    /** @private */
-    this._keyPair = {
-      ...WalletAccountRgb._accountKey(seed, this._coinType),
-      accountXpubVanilla: base58.decode(accountXpubVanilla),
-      accountXpubColored: base58.decode(accountXpubColored),
-      masterFingerprint: hex.decode(masterFingerprint)
+      /** @private */
+      this._keyPair = {
+        ...WalletAccountRgb._accountKey(seed, this._coinType),
+        accountXpubVanilla: base58.decode(accountXpubVanilla),
+        accountXpubColored: base58.decode(accountXpubColored),
+        masterFingerprint: hex.decode(masterFingerprint)
+      }
+
+      /** @private */
+      this._maxFeeSats = maxFeeSats
+
+      /**
+       * What the psbts built by the `*Begin` methods must do, by psbt, until they are signed.
+       *
+       * @private
+       * @type {Map<string, Object>}
+       */
+      this._built = new Map()
+    } catch (error) {
+      this.dispose()
+      throw error
+    } finally {
+      if (ownsSeed) sodium_memzero(seed)
     }
-
-    /** @private */
-    this._maxFeeSats = BigInt(config.maxFeeSats ?? DEFAULT_MAX_FEE_SATS)
-
-    /**
-     * What the psbts built by the `*Begin` methods must do, by psbt, until they are signed.
-     *
-     * @private
-     * @type {Map<string, Object>}
-     */
-    this._built = new Map()
   }
 
   /**
@@ -1182,7 +1199,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
   /**
    * Restores an encrypted backup into a directory. To open the account on it, use `WalletAccountRgb.fromBackup` or
-   * `WalletManagerRgb#restoreAccountFromBackup`.
+   * `WalletManagerRgb#restoreAccountFromBackup`. The target wallet must be closed; rgb-lib rejects an open wallet.
+   * After `WalletRestoreIncomplete`, restore the backup again before opening it.
    *
    * @param {{ backupFilePath: string, password: string, dataDir: string }} params - The backup file's path, its password
    *   and the directory to restore into.
@@ -1243,6 +1261,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
   /**
    * Finishes an RGB transfer started by `sendBegin`: posts the consignment and broadcasts the signed psbt.
+   * Keep the signed psbt for retryable failures. `SendCancelled` is terminal: release the old batch with
+   * `failTransfers`, then start a new send; do not retry the cancelled psbt.
    *
    * @param {{ signedPsbt: string }} options - The signed psbt (base64).
    * @returns {Promise<RgbOperationResult>} The transaction's id and the batch transfer index.
