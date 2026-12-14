@@ -572,6 +572,17 @@ describe('VSS backup and restore', () => {
     expect(readFileSync(join(stopped, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('local')
     expect(readdirSync(stopped)).toEqual([FINGERPRINT])
 
+    // another process holds the directory: nothing is touched until it is done
+    const busy = fresh()
+    mkdirSync(join(busy, `${FINGERPRINT}.vss-restoring`))
+    mkdirSync(join(busy, FINGERPRINT))
+    writeFileSync(join(busy, FINGERPRINT, 'restore.in_progress'), '')
+    fake.onOpen = () => { throw new Error(`RgbLib(WalletAlreadyOpen { path: "${busy}" })`) }
+    await expect(walletOf(busy).restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })).rejects.toThrow(/WalletAlreadyOpen/)
+    expect(readdirSync(join(busy, FINGERPRINT))).toEqual(['restore.in_progress'])
+    expect(existsSync(join(busy, `${FINGERPRINT}.vss-restoring`))).toBe(true)
+    fake.onOpen = null
+
     // stopped after it: the restored wallet stays, the replaced one is kept aside
     const done = fresh()
     mkdirSync(join(done, `${FINGERPRINT}.vss-restoring`))

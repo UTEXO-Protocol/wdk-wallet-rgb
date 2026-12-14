@@ -411,8 +411,22 @@ export default class WalletManagerRgb extends WalletManager {
     if (holdsWallet(walletDir)) {
       fs.renameSync(restoring, `${walletDir}.vss-replaced-${Date.now()}`)
     } else {
-      fs.rmSync(walletDir, { recursive: true, force: true })
-      fs.renameSync(restoring, walletDir)
+      let probe = null
+
+      try {
+        probe = new WalletAccountRgb(this.seed, { ...this._config, network: this._network })
+      } catch (error) {
+        // Another process holds the directory (a restore of its own, say): recover once it is done.
+        if (isOpenElsewhere(error)) return
+      }
+
+      try {
+        // Removed while the probe holds rgb-lib's lock, so no other process is restoring into it meanwhile.
+        fs.rmSync(walletDir, { recursive: true, force: true })
+        fs.renameSync(restoring, walletDir)
+      } finally {
+        probe?.dispose()
+      }
     }
 
     syncDirectory(this._config.dataDir)

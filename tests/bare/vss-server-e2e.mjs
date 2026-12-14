@@ -73,8 +73,11 @@ try {
   // --- 3. restore on a new device ---
   const C = dir('c')
   const c = await manager(PHRASE, C).restoreAccountFromVss()
+  const restored = await c.vssBackupInfo()
+  ok(restored.knownVersion === 2 && !restored.backupRequired, 'right after restore no upload is due', JSON.stringify(restored))
   ok(await c.getAddress() === addr, 'restore on a new device gives the same wallet')
-  console.log('  info right after restore:', JSON.stringify(await c.vssBackupInfo()))
+  // rgb-lib marks the wallet as changed on every getAddress(), even when it returns the same address
+  ok((await c.vssBackupInfo()).backupRequired, 'getAddress() marks an upload due')
   ok((await c.vssBackup()).version === 3, 'the restored wallet uploads version 3')
   ok(await code(a.vssBackup()) === 'VSS_VERSION_CONFLICT', 'the first device is now behind and conflicts')
 
