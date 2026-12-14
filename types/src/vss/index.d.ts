@@ -4,7 +4,6 @@
  * @typedef {Object} RgbVssConfig
  * @property {string} url - The VSS server's url (`http://` or `https://`), e.g. `https://vss.example.com/vss`.
  * @property {string} [storeId] - The store id (default: `wallet_<masterFingerprint>_<network>_taproot_wdk`).
- * @property {string} [signingKey] - The signing key, 64 hex characters (default: derived from the seed).
  * @property {import('./client.js').VssTransport} [transport] - Sends the requests (default: `fetch`).
  */
 /**
@@ -49,15 +48,34 @@ export function vssClientOf(settings: Readonly<RgbVssConfig> | null, secrets: Vs
 export function readVssState(walletDir: any): import("./state.js").VssState;
 /** Writes the VSS state of a wallet directory, atomically. */
 export function writeVssState(walletDir: any, state: any): void;
+/** Syncs a directory's entries, where the platform allows it. */
+export function syncDirectory(dir: any): void;
 /** Removes the VSS state of a wallet directory: the wallet then knows no server version. */
 export function forgetVssState(walletDir: any): void;
 /** A path for a temporary file in a directory. */
 export function temporaryPath(dir: any, name: any): string;
+/**
+ * Tells whether a directory holds a wallet. rgb-lib restores into a missing or empty directory, one holding only its
+ * lock, or one left by an interrupted restore.
+ *
+ * @param {string} walletDir - The wallet directory.
+ * @returns {boolean} True if the directory holds a wallet.
+ */
+export function holdsWallet(walletDir: string): boolean;
+/**
+ * Removes the temporary files a stopped process left in a directory: the archives of VSS backups and restores, and
+ * unfinished writes of the VSS state. Recent ones are kept, as another wallet may be using them.
+ *
+ * @param {string} dir - The directory.
+ */
+export function removeStaleTemporaryFiles(dir: string): void;
 /** True if an rgb-lib error says that a backup archive does not open (wrong password, damaged, other wallet). */
 export function isBackupRejection(error: any): boolean;
 export { VssError } from "./errors.js";
 /** The file of the VSS state, in the wallet directory. */
 export const VSS_STATE_FILE: "wdk-vss-state.json";
+/** The suffix of a wallet directory that a VSS restore is replacing. */
+export const RESTORING_SUFFIX: ".vss-restoring";
 /**
  * The VSS backup configuration.
  */
@@ -70,10 +88,6 @@ export type RgbVssConfig = {
      * - The store id (default: `wallet_<masterFingerprint>_<network>_taproot_wdk`).
      */
     storeId?: string;
-    /**
-     * - The signing key, 64 hex characters (default: derived from the seed).
-     */
-    signingKey?: string;
     /**
      * - Sends the requests (default: `fetch`).
      */

@@ -22,6 +22,7 @@
     "lint": "standard --env jest",
     "lint:fix": "standard --fix --env jest",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
+    "test:bare": "bare tests/bare/vss-native.mjs",
     "test:coverage": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --coverage"
   },
   "dependencies": {
@@ -63,7 +64,8 @@
   "standard": {
     "ignore": [
       "bare.js",
-      "tests/**/*.js"
+      "tests/**/*.js",
+      "tests/**/*.mjs"
     ]
   }
 }

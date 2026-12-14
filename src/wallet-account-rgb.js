@@ -33,7 +33,9 @@ import { addressScript, psbtFee, psbtInputs, psbtOutputs } from './psbt.js'
 import {
   deriveVssSecrets,
   forgetVssState,
+  holdsWallet,
   readVssState,
+  removeStaleTemporaryFiles,
   temporaryPath,
   VSS_STATE_FILE,
   uploadBackup,
@@ -258,14 +260,6 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
        * @type {Promise<unknown>}
        */
       this._vssQueue = Promise.resolve()
-
-      /**
-       * The error of the last failed `vssBackup()`, or null.
-       *
-       * @private
-       * @type {string | null}
-       */
-      this._lastVssError = null
     } catch (error) {
       this.dispose()
       throw error
@@ -1196,91 +1190,174 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * archive, encrypted again with a key derived from the seed.
    *
    * The upload replaces only the server version this wallet last uploaded or restored. If the server holds another
-   * one (a backup this wallet has not restored, or a newer one from another install), it rejects with
-   * `VSS_VERSION_CONFLICT` and the server copy stays: do not retry, restore it or keep working locally.
+   * one, it rejects with `VSS_VERSION_CONFLICT` and the server copy stays. If this wallet's state is the one to keep
+   * (it is the only install, and lost track of the server version, e.g. after a restore from a backup file), read the
+   * server version with `vssBackupInfo()` and upload over it with `replaceVersion`. If another install holds the newer
+   * state, restore it with `WalletManagerRgb#restoreAccountFromVss({ overwrite: true })` instead.
    *
+   * @param {{ replaceVersion?: number }} [options] - `replaceVersion`: the server version to replace, as
+   *   `vssBackupInfo()` returned it; the upload still conflicts if the server holds another one.
    * @returns {Promise<{ version: number }>} The server version of the new backup.
    * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_VERSION_CONFLICT`, `VSS_AUTH`,
    *   `VSS_NETWORK` or `VSS_ERROR` if the upload fails.
+   * @throws {ValueError} If `replaceVersion` is not a positive integer.
    * @throws {DisposalError} If the account has been disposed.
    */
-  vssBackup () {
+  vssBackup (options = {}) {
+    if (options === null || typeof options !== 'object') throw new ValueError('The options must be an object.')
+
+    const { replaceVersion } = options
+
+    if (replaceVersion !== undefined && (!Number.isSafeInteger(replaceVersion) || replaceVersion < 1)) {
+      throw new ValueError('replaceVersion must be a positive integer: a server version from vssBackupInfo().')
+    }
+
     return this._vssOperation(async () => {
       const wallet = this._wallet
       const walletDir = this._walletDir
       const { client, password } = vssClientOf(this._vss, this._vssSecrets, this._vssWallet)
 
-      // rgb-lib's backup() marks the wallet as backed up, so the pending upload is recorded first: an upload that
-      // fails, or that the app is killed in, still reads as a backup due.
-      const state = markVssBackupDue(walletDir)
-
-      // Saves the upload's progress over the state on disk: a change marked while the upload runs (a file backup's
-      // mark, by `createBackup`) keeps the backup due.
-      const save = (next) => {
-        const current = readVssState(walletDir)
-        const changed = current.revision !== state.revision
-        writeVssState(walletDir, { ...next, revision: current.revision, pending: next.pending || changed })
-      }
-
-      const file = temporaryPath(this._config.dataDir, 'vss-backup')
-      let archive
       try {
-        wallet.backup(file, password)
-        archive = new Uint8Array(fs.readFileSync(file))
+        removeStaleTemporaryFiles(this._config.dataDir)
+        removeStaleTemporaryFiles(walletDir)
+
+        // rgb-lib's backup() marks the wallet as backed up, so the pending upload is recorded first: an upload that
+        // fails, or that the app is killed in, still reads as a backup due.
+        let state = markVssBackupDue(walletDir)
+
+        if (replaceVersion !== undefined) {
+          // The caller's server version takes the place of the one this wallet lost track of.
+          state = { ...state, targets: { ...state.targets, [client.target]: { version: replaceVersion, attempts: [] } } }
+        }
+
+        const revision = state.revision
+
+        // Saves the upload's progress over the state on disk: a change marked while the upload runs (a file backup's
+        // mark, by `createBackup`) keeps the backup due. Nothing is saved, nor sent, once the account is disposed.
+        const save = (next, done = false) => {
+          this._assertOpen()
+
+          const current = readVssState(walletDir)
+          const changed = current.revision !== revision
+
+          writeVssState(walletDir, {
+            ...next,
+            revision: current.revision,
+            pending: next.pending || changed,
+            lastError: done ? null : current.lastError
+          })
+        }
+
+        const file = temporaryPath(this._config.dataDir, 'vss-backup')
+        let archive
+        try {
+          wallet.backup(file, password)
+          archive = new Uint8Array(fs.readFileSync(file))
+        } finally {
+          fs.rmSync(file, { force: true })
+        }
+
+        let uploaded
+        try {
+          uploaded = await uploadBackup(client, archive, state, async (next) => save(next))
+        } catch (error) {
+          this._saveVssError(walletDir, error)
+
+          throw error
+        }
+
+        try {
+          save(uploaded.state, true)
+        } catch {
+          // The upload is done. If this is not saved, a backup reads as due, and the next upload recognizes this one
+          // as its own.
+        }
+
+        return { version: uploaded.version }
       } finally {
-        fs.rmSync(file, { force: true })
+        client.dispose()
       }
-
-      let uploaded
-      try {
-        uploaded = await uploadBackup(client, archive, state, async (next) => save(next))
-      } catch (error) {
-        this._lastVssError = error instanceof Error ? error.message : String(error)
-
-        throw error
-      }
-
-      this._lastVssError = null
-
-      try {
-        save(uploaded.state)
-      } catch {
-        // The upload is done. If this is not saved, a backup reads as due, and the next upload recognizes this one
-        // as its own.
-      }
-
-      return { version: uploaded.version }
     })
   }
 
   /**
-   * Returns what the VSS server holds for this wallet, and whether the local state needs a new upload.
+   * Returns what the VSS server holds for this wallet, and whether the local state needs a new upload. The server is
+   * asked for its version only, not the backup.
    *
-   * @returns {Promise<{ backupExists: boolean, serverVersion: number | null, knownVersion: number | null,
+   * @param {{ offline?: boolean }} [options] - `offline`: answer from the local state only, without the server
+   *   (`backupExists` and `serverVersion` are then null).
+   * @returns {Promise<{ backupExists: boolean | null, serverVersion: number | null, knownVersion: number | null,
    *   backupRequired: boolean, lastBackupError: string | null }>} `knownVersion` is the server version this wallet
    *   last uploaded or restored; an upload conflicts unless it equals `serverVersion`.
    * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_AUTH`, `VSS_NETWORK` or
    *   `VSS_ERROR` if the server can't be read.
    * @throws {DisposalError} If the account has been disposed.
    */
-  vssBackupInfo () {
-    return this._vssOperation(async () => {
+  async vssBackupInfo (options = {}) {
+    if (options === null || typeof options !== 'object') throw new ValueError('The options must be an object.')
+
+    const local = () => {
       const wallet = this._wallet
       const { client } = vssClientOf(this._vss, this._vssSecrets, this._vssWallet)
+      client.dispose()
       const state = readVssState(this._walletDir)
-      const stored = await client.read()
       const knownVersion = state.targets[client.target]?.version ?? null
+      return {
+        knownVersion,
+        // Due if no upload is known, one is pending (also one a file backup took over), or the wallet changed since
+        // its last backup.
+        backupRequired: knownVersion === null || state.pending || !!wallet.backupInfo(),
+        lastBackupError: state.lastError
+      }
+    }
+
+    if (options.offline) {
+      return { backupExists: null, serverVersion: null, ...local() }
+    }
+
+    return this._vssOperation(async () => {
+      const { client } = vssClientOf(this._vss, this._vssSecrets, this._vssWallet)
+      let serverVersion
+      try {
+        serverVersion = await client.version()
+      } finally {
+        client.dispose()
+      }
+      const info = local()
 
       return {
-        backupExists: !!stored,
-        serverVersion: stored?.version ?? null,
-        knownVersion,
-        // Due if the server holds no copy, or not the one this wallet uploaded or restored, if an upload is pending
-        // (also one a file backup took over), or if the wallet changed since its last backup.
-        backupRequired: !stored || stored.version !== knownVersion || state.pending || !!wallet.backupInfo(),
-        lastBackupError: this._lastVssError
+        backupExists: serverVersion !== undefined,
+        serverVersion: serverVersion ?? null,
+        ...info,
+        // Also due if the server holds no copy, or not the one this wallet uploaded or restored.
+        backupRequired: info.backupRequired || serverVersion !== info.knownVersion
       }
     })
+  }
+
+  /**
+   * Throws if the account has been disposed.
+   *
+   * @private
+   * @throws {DisposalError} If the account has been disposed.
+   */
+  _assertOpen () {
+    return this._wallet
+  }
+
+  /**
+   * Records the error of a failed upload in the VSS state.
+   *
+   * @private
+   */
+  _saveVssError (walletDir, error) {
+    try {
+      this._assertOpen()
+
+      writeVssState(walletDir, { ...readVssState(walletDir), lastError: error instanceof Error ? error.message : String(error) })
+    } catch {
+      // Disposed, or the state can't be written: the error is still thrown to the caller.
+    }
   }
 
   /**
@@ -1407,7 +1484,15 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
       throw new ValueError('The backup file\'s path, the password and the data directory are required.')
     }
 
-    return rgblib.restoreBackup(params.backupFilePath, params.password, params.dataDir)
+    const walletDir = path.join(params.dataDir, this._activeSigner.identity.masterFingerprint)
+    const held = holdsWallet(walletDir)
+
+    const result = rgblib.restoreBackup(params.backupFilePath, params.password, params.dataDir)
+
+    // The archive's VSS state is that of the wallet it was made from: a file restore knows no server version.
+    if (!held) forgetVssState(walletDir)
+
+    return result
   }
 
   /**

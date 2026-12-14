@@ -36,7 +36,7 @@ export class VssBackupClient {
         random?: (length: number) => Uint8Array;
     });
     fingerprint: string;
-    signingKey: Uint8Array<ArrayBufferLike>;
+    signingKey: Uint8Array<ArrayBuffer>;
     random: typeof randomBytes;
     _storeId: string;
     _key: string;
@@ -55,12 +55,20 @@ export class VssBackupClient {
      */
     read(): Promise<StoredBackup | undefined>;
     /**
+     * The server version of the backup, without downloading it; undefined when there is none.
+     *
+     * @returns {Promise<number | undefined>}
+     */
+    version(): Promise<number | undefined>;
+    /**
      * Replaces version `expected` of the backup, or creates it when `expected` is undefined. Any other stored version
      * is a conflict. Returns the new version (the server adds one; its response does not carry it).
      *
      * @returns {Promise<number>}
      */
     write(blob: any, expected: any): Promise<number>;
+    /** Erases the signing key. */
+    dispose(): void;
     /**
      * Downloads, decrypts and checks this wallet's backup.
      *
@@ -130,6 +138,7 @@ declare class VssHttpClient {
     _now: any;
     _post(endpoint: any, body: any, timeoutMs: any, maxValueBytes?: number): Promise<any>;
     getObject(storeId: any, key: any, maxValueBytes: any): Promise<import("./protobuf.js").KeyValue>;
+    keyVersion(storeId: any, key: any): Promise<number>;
     putObject(storeId: any, item: any): Promise<void>;
 }
 export {};

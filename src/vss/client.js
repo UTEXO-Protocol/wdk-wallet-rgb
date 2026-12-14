@@ -24,13 +24,15 @@ import { backupBlobId, decodeBackupBlob, MAX_BACKUP_SIZE } from './blob.js'
 import { randomBytes, toHex } from './crypto.js'
 import { VssError } from './errors.js'
 import {
+  ProtobufError,
+  VssErrorCode,
   decodeErrorResponse,
   decodeGetObjectResponse,
+  decodeListKeyVersionsResponse,
   decodePutObjectResponse,
   encodeGetObjectRequest,
-  encodePutObjectRequest,
-  ProtobufError,
-  VssErrorCode
+  encodeListKeyVersionsRequest,
+  encodePutObjectRequest
 } from './protobuf.js'
 
 /**
@@ -40,8 +42,11 @@ import {
 const BASE_TIMEOUT_MS = 60_000
 const MIN_UPLOAD_BYTES_PER_MS = 64
 const READ_TIMEOUT_MS = 5 * 60_000
+const LIST_TIMEOUT_MS = 60_000
 /** Room for the protobuf framing around a value, and for error responses. */
 const RESPONSE_OVERHEAD = 64 * 1024
+const LIST_PAGE_SIZE = 100
+const MAX_LIST_PAGES = 100
 
 class ResponseTooLarge extends Error {
   constructor () {
@@ -223,6 +228,28 @@ class VssHttpClient {
     return value
   }
 
+  // The version of a key, without its value; undefined when there is none.
+  async keyVersion (storeId, key) {
+    let pageToken
+    for (let page = 0; page < MAX_LIST_PAGES; page++) {
+      const body = await this._post('listKeyVersions',
+        encodeListKeyVersionsRequest({ storeId, keyPrefix: key, pageSize: LIST_PAGE_SIZE, pageToken }), LIST_TIMEOUT_MS,
+        LIST_PAGE_SIZE * 1024)
+      let response
+      try {
+        response = decodeListKeyVersionsResponse(body)
+      } catch (error) {
+        throw invalidResponse(error)
+      }
+      // A prefix: `testnet` also lists `testnet4`.
+      const entry = response.keyVersions.find((kv) => kv.key === key)
+      if (entry) return entry.version
+      if (!response.nextPageToken) return undefined
+      pageToken = response.nextPageToken
+    }
+    throw new VssError('VSS_ERROR', 'VSS listed too many keys')
+  }
+
   async putObject (storeId, item) {
     const body = await this._post('putObjects',
       encodePutObjectRequest({ storeId, transactionItems: [item], deleteItems: [] }),
@@ -260,7 +287,8 @@ export class VssBackupClient {
   constructor (config, options = {}) {
     const serverUrl = config.serverUrl.replace(/\/+$/, '')
     this.fingerprint = config.fingerprint
-    this.signingKey = config.signingKey
+    // A copy, erased by `dispose()`: the caller may erase its own while a request runs.
+    this.signingKey = Uint8Array.from(config.signingKey)
     this.random = options.random ?? randomBytes
     this._storeId = config.storeId
     this._key = `backup/wallet/${config.fingerprint}/${config.network}`
@@ -271,9 +299,9 @@ export class VssBackupClient {
      * @type {string}
      */
     this.target = toHex(sha256(new TextEncoder().encode(JSON.stringify([
-      serverUrl, config.storeId, toHex(vssPublicKey(config.signingKey)), this._key
+      serverUrl, config.storeId, toHex(vssPublicKey(this.signingKey)), this._key
     ]))))
-    this._http = new VssHttpClient(serverUrl, config.signingKey, options.transport ?? fetchTransport,
+    this._http = new VssHttpClient(serverUrl, this.signingKey, options.transport ?? fetchTransport,
       options.now ?? (() => Math.floor(Date.now() / 1000)))
   }
 
@@ -290,6 +318,17 @@ export class VssBackupClient {
   }
 
   /**
+   * The server version of the backup, without downloading it; undefined when there is none.
+   *
+   * @returns {Promise<number | undefined>}
+   */
+  async version () {
+    const version = await this._http.keyVersion(this._storeId, this._key)
+    if (version !== undefined && version < 1) throw new VssError('VSS_ERROR', 'VSS returned an invalid version')
+    return version
+  }
+
+  /**
    * Replaces version `expected` of the backup, or creates it when `expected` is undefined. Any other stored version
    * is a conflict. Returns the new version (the server adds one; its response does not carry it).
    *
@@ -299,6 +338,11 @@ export class VssBackupClient {
     const version = expected ?? 0
     await this._http.putObject(this._storeId, { key: this._key, version, value: blob })
     return version + 1
+  }
+
+  /** Erases the signing key. */
+  dispose () {
+    this.signingKey.fill(0)
   }
 
   /**

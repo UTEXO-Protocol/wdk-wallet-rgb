@@ -38,6 +38,13 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      */
     getAccount(index?: number): Promise<WalletAccountRgb>;
     /**
+     * Opens the account, or returns the open one.
+     *
+     * @private
+     * @returns {WalletAccountRgb} The account.
+     */
+    private _openAccount;
+    /**
      * Returns the wallet account at a specific derivation path.
      *
      * @param {string} path - The derivation path.
@@ -60,7 +67,9 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      * returns the wallet account. Call it before `getAccount()`.
      *
      * If the data directory already holds the wallet, the restore is refused unless `overwrite` is true; then the
-     * wallet is replaced, and put back if the backup does not open.
+     * wallet is replaced, and put back if the backup does not open. The replaced wallet is kept, as
+     * `<dataDir>/<masterFingerprint>.vss-replaced-<time>`: delete it once the restored wallet is checked. If the process
+     * stops during the replacement, the next `getAccount()` or restore puts the wallet back.
      *
      * @param {RgbVssRestoreOptions} [options] - The restore's options.
      * @returns {Promise<WalletAccountRgb>} The account.
@@ -88,6 +97,13 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      * @throws {Error} rgb-lib's `WalletAlreadyOpen` if another wallet manager has the wallet open.
      */
     private _moveClosedWallet;
+    /**
+     * Finishes a VSS restore that a stopped process left halfway: the replaced wallet is put back if the restore did
+     * not complete, and kept aside as `.vss-replaced-<time>` if it did.
+     *
+     * @private
+     */
+    private _recoverVssRestore;
     /** @private */
     private _assertNoAccount;
     /** @private */

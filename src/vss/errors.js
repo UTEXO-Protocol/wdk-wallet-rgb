@@ -13,13 +13,15 @@
 // limitations under the License.
 'use strict'
 
+import { WdkError } from '@tetherto/wdk-wallet'
+
 /**
  * @typedef {'VSS_DISABLED' | 'VSS_BACKUP_NOT_FOUND' | 'VSS_VERSION_CONFLICT' | 'VSS_AUTH' | 'VSS_NETWORK' |
  *   'VSS_ERROR' | 'INVALID_BACKUP'} VssErrorCode
  */
 
 /** A failure of a VSS backup or restore. `code` says which. */
-export class VssError extends Error {
+export class VssError extends WdkError {
   /**
    * @param {VssErrorCode} code - The error code.
    * @param {string} message - The message.

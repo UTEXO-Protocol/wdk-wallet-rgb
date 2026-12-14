@@ -68,13 +68,6 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      */
     private _vssQueue;
     /**
-     * The error of the last failed `vssBackup()`, or null.
-     *
-     * @private
-     * @type {string | null}
-     */
-    private _lastVssError;
-    /**
      * The account's index (always 0).
      *
      * @type {number}
@@ -536,34 +529,59 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * archive, encrypted again with a key derived from the seed.
      *
      * The upload replaces only the server version this wallet last uploaded or restored. If the server holds another
-     * one (a backup this wallet has not restored, or a newer one from another install), it rejects with
-     * `VSS_VERSION_CONFLICT` and the server copy stays: do not retry, restore it or keep working locally.
+     * one, it rejects with `VSS_VERSION_CONFLICT` and the server copy stays. If this wallet's state is the one to keep
+     * (it is the only install, and lost track of the server version, e.g. after a restore from a backup file), read the
+     * server version with `vssBackupInfo()` and upload over it with `replaceVersion`. If another install holds the newer
+     * state, restore it with `WalletManagerRgb#restoreAccountFromVss({ overwrite: true })` instead.
      *
+     * @param {{ replaceVersion?: number }} [options] - `replaceVersion`: the server version to replace, as
+     *   `vssBackupInfo()` returned it; the upload still conflicts if the server holds another one.
      * @returns {Promise<{ version: number }>} The server version of the new backup.
      * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_VERSION_CONFLICT`, `VSS_AUTH`,
      *   `VSS_NETWORK` or `VSS_ERROR` if the upload fails.
+     * @throws {ValueError} If `replaceVersion` is not a positive integer.
      * @throws {DisposalError} If the account has been disposed.
      */
-    vssBackup(): Promise<{
+    vssBackup(options?: {
+        replaceVersion?: number;
+    }): Promise<{
         version: number;
     }>;
     /**
-     * Returns what the VSS server holds for this wallet, and whether the local state needs a new upload.
+     * Returns what the VSS server holds for this wallet, and whether the local state needs a new upload. The server is
+     * asked for its version only, not the backup.
      *
-     * @returns {Promise<{ backupExists: boolean, serverVersion: number | null, knownVersion: number | null,
+     * @param {{ offline?: boolean }} [options] - `offline`: answer from the local state only, without the server
+     *   (`backupExists` and `serverVersion` are then null).
+     * @returns {Promise<{ backupExists: boolean | null, serverVersion: number | null, knownVersion: number | null,
      *   backupRequired: boolean, lastBackupError: string | null }>} `knownVersion` is the server version this wallet
      *   last uploaded or restored; an upload conflicts unless it equals `serverVersion`.
      * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_AUTH`, `VSS_NETWORK` or
      *   `VSS_ERROR` if the server can't be read.
      * @throws {DisposalError} If the account has been disposed.
      */
-    vssBackupInfo(): Promise<{
-        backupExists: boolean;
+    vssBackupInfo(options?: {
+        offline?: boolean;
+    }): Promise<{
+        backupExists: boolean | null;
         serverVersion: number | null;
         knownVersion: number | null;
         backupRequired: boolean;
         lastBackupError: string | null;
     }>;
+    /**
+     * Throws if the account has been disposed.
+     *
+     * @private
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    private _assertOpen;
+    /**
+     * Records the error of a failed upload in the VSS state.
+     *
+     * @private
+     */
+    private _saveVssError;
     /**
      * The rgb-lib wallet's directory.
      *

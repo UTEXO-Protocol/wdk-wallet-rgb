@@ -10,6 +10,7 @@ export function parseVssState(text: string | null): VssState;
 export function restoredVssState(target: any, version: any): {
     pending: boolean;
     revision: number;
+    lastError: any;
     targets: {
         [target]: {
             version: any;
@@ -53,6 +54,10 @@ export type VssState = {
      * its archive was made.
      */
     revision: number;
+    /**
+     * - The error of the last failed upload; null after one that succeeded.
+     */
+    lastError: string | null;
     /**
      * - By `VssBackupClient.target`: server, store, key owner and key.
      */

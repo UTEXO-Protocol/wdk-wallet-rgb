@@ -34,6 +34,7 @@ import { VssError } from './errors.js'
  * @property {boolean} pending - An upload was started and has not completed, or the wallet changed since its last one.
  * @property {number} revision - Counts the marks of a due upload: an upload clears `pending` only if none came after
  *   its archive was made.
+ * @property {string | null} lastError - The error of the last failed upload; null after one that succeeded.
  * @property {Record<string, VssTargetState>} targets - By `VssBackupClient.target`: server, store, key owner and key.
  */
 
@@ -49,12 +50,13 @@ const HEX_32 = /^[0-9a-f]{64}$/
  * @returns {VssState} The state.
  */
 export function parseVssState (text) {
-  if (text === null) return { pending: false, revision: 0, targets: {} }
-  const damaged = { pending: true, revision: 0, targets: {} }
+  if (text === null) return { pending: false, revision: 0, lastError: null, targets: {} }
+  const damaged = { pending: true, revision: 0, lastError: null, targets: {} }
   try {
     const value = JSON.parse(text)
     if (typeof value?.pending !== 'boolean' || typeof value.targets !== 'object' || value.targets === null ||
-      (value.revision !== undefined && (!Number.isSafeInteger(value.revision) || value.revision < 0))) {
+      (value.revision !== undefined && (!Number.isSafeInteger(value.revision) || value.revision < 0)) ||
+      (value.lastError !== undefined && value.lastError !== null && typeof value.lastError !== 'string')) {
       return damaged
     }
     const targets = {}
@@ -68,7 +70,7 @@ export function parseVssState (text) {
       }
       targets[target] = { version, attempts }
     }
-    return { pending: value.pending, revision: value.revision ?? 0, targets }
+    return { pending: value.pending, revision: value.revision ?? 0, lastError: value.lastError ?? null, targets }
   } catch {
     return damaged
   }
@@ -76,7 +78,7 @@ export function parseVssState (text) {
 
 /** The state of a wallet just restored from `target` at `version`. */
 export function restoredVssState (target, version) {
-  return { pending: false, revision: 0, targets: { [target]: { version, attempts: [] } } }
+  return { pending: false, revision: 0, lastError: null, targets: { [target]: { version, attempts: [] } } }
 }
 
 function conflict (known, cause) {
@@ -101,7 +103,7 @@ export async function uploadBackup (client, archive, state, save) {
   const entry = state.targets[target]
   let known = entry?.version
   let attempts = entry?.attempts ?? []
-  const withTarget = (pending, next) => ({ pending, targets: { ...state.targets, [target]: next } })
+  const withTarget = (pending, next) => ({ ...state, pending, targets: { ...state.targets, [target]: next } })
 
   // Settle earlier uploads with an unknown result first.
   if (attempts.length > 0) {

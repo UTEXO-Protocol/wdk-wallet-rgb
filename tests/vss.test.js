@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { AssertionError } from '@tetherto/wdk-wallet'
+import { AssertionError, ValueError, WdkError } from '@tetherto/wdk-wallet'
 import { fake } from './__mocks__/rgb-lib-bare.js'
 import WalletManagerRgb, { VssError, WalletAccountRgb } from '../index.js'
 import { buildAuthToken } from '../src/vss/auth.js'
-import { fetchTransport } from '../src/vss/client.js'
+import { fetchTransport, VssBackupClient } from '../src/vss/client.js'
 import { decodeBackupBlob, encodeBackupBlob } from '../src/vss/blob.js'
 import { encodePutObjectRequest } from '../src/vss/protobuf.js'
 import { deriveVssSecrets, VSS_STATE_FILE, vssSettings } from '../src/vss/index.js'
@@ -109,6 +109,17 @@ function vssServer () {
       server.requests.push({ url, headers })
       const fields = decode(body)
       const text = (n) => Buffer.from(fields.find(([f]) => f === n)?.[1] ?? []).toString()
+      if (url.endsWith('/listKeyVersions')) {
+        server.lists = (server.lists ?? 0) + 1
+        const storeId = text(1)
+        const prefix = text(2)
+        // the versions of the keys with the prefix, without their values
+        const listed = [...store.entries()]
+          .filter(([k]) => k.startsWith(`${storeId}|${prefix}`))
+          .flatMap(([k, entry]) => lengthDelimited(1, [...lengthDelimited(1, Buffer.from(k.slice(storeId.length + 1))),
+            ...varint(16), ...varint(entry.version)]))
+        return { status: 200, body: Uint8Array.from(listed) }
+      }
       if (url.endsWith('/getObject')) {
         const entry = store.get(`${text(1)}|${text(2)}`)
         if (!entry) return errorResponse(4, 'no such key')
@@ -510,6 +521,134 @@ describe('VSS backup and restore', () => {
     await expect(again.restoreAccountFromVss()).rejects.toMatchObject({ code: 'INVALID_BACKUP' })
   })
 
+  test('after losing track of the server version, an upload replaces the version it is given', async () => {
+    await backupWrites(await walletOf(fresh()).getAccount(), 'first').vssBackup()
+
+    // a restore from a backup file: the wallet knows no server version
+    const dataDir = fresh()
+    fake.onRestore = (file, password, targetDir) => mkdirSync(join(targetDir, FINGERPRINT), { recursive: true })
+    const account = backupWrites(await walletOf(dataDir).restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' }), 'local')
+    await expect(account.vssBackup()).rejects.toMatchObject({ code: 'VSS_VERSION_CONFLICT' })
+
+    const info = await account.vssBackupInfo()
+    expect(info).toMatchObject({ serverVersion: 1, knownVersion: null, backupRequired: true })
+    expect(info.lastBackupError).toMatch(/conflict|not restored/i)
+
+    expect(() => account.vssBackup({ replaceVersion: 0 })).toThrow(ValueError)
+    expect(() => account.vssBackup({ replaceVersion: '1' })).toThrow(ValueError)
+    // a version the server does not hold still conflicts
+    await expect(account.vssBackup({ replaceVersion: 7 })).rejects.toMatchObject({ code: 'VSS_VERSION_CONFLICT' })
+
+    expect(await account.vssBackup({ replaceVersion: info.serverVersion })).toEqual({ version: 2 })
+    expect(await account.vssBackupInfo()).toMatchObject({ knownVersion: 2, backupRequired: false, lastBackupError: null })
+    const [[, entry]] = server.store
+    expect(Buffer.from(decodeBackupBlob(entry.value, FINGERPRINT, deriveVssSecrets(mnemonicToSeedSync(MNEMONIC)).signingKey)).toString())
+      .toBe('local')
+  })
+
+  test('overwrite keeps the replaced wallet aside', async () => {
+    await backupWrites(await walletOf(fresh()).getAccount(), 'server-copy').vssBackup()
+
+    const dataDir = fresh()
+    mkdirSync(join(dataDir, FINGERPRINT))
+    writeFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'local')
+    restoreCreatesWallet()
+
+    await walletOf(dataDir).restoreAccountFromVss({ overwrite: true })
+    const kept = readdirSync(dataDir).filter((name) => name.startsWith(`${FINGERPRINT}.vss-replaced-`))
+    expect(kept).toHaveLength(1)
+    expect(readFileSync(join(dataDir, kept[0], 'rgb_lib_db'), 'utf8')).toBe('local')
+    expect(existsSync(join(dataDir, `${FINGERPRINT}.vss-restoring`))).toBe(false)
+  })
+
+  test('a restore stopped halfway is put back, or finished, at the next start', async () => {
+    // stopped before the backup was installed: the wallet goes back
+    const stopped = fresh()
+    mkdirSync(join(stopped, `${FINGERPRINT}.vss-restoring`))
+    writeFileSync(join(stopped, `${FINGERPRINT}.vss-restoring`, 'rgb_lib_db'), 'local')
+    mkdirSync(join(stopped, FINGERPRINT))
+    writeFileSync(join(stopped, FINGERPRINT, 'wallet.lock'), '')
+    await walletOf(stopped).getAccount()
+    expect(readFileSync(join(stopped, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('local')
+    expect(readdirSync(stopped)).toEqual([FINGERPRINT])
+
+    // stopped after it: the restored wallet stays, the replaced one is kept aside
+    const done = fresh()
+    mkdirSync(join(done, `${FINGERPRINT}.vss-restoring`))
+    writeFileSync(join(done, `${FINGERPRINT}.vss-restoring`, 'rgb_lib_db'), 'local')
+    mkdirSync(join(done, FINGERPRINT))
+    writeFileSync(join(done, FINGERPRINT, 'rgb_lib_db'), 'restored')
+    await walletOf(done).getAccount()
+    expect(readFileSync(join(done, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('restored')
+    expect(readdirSync(done).filter((name) => name.includes('.vss-replaced-'))).toHaveLength(1)
+  })
+
+  test('backup info asks the server for the version only, or nothing offline', async () => {
+    const account = backupWrites(await walletOf(fresh()).getAccount(), 'a')
+    await account.vssBackup()
+    server.requests.length = 0
+
+    expect(await account.vssBackupInfo()).toMatchObject({ backupExists: true, serverVersion: 1, backupRequired: false })
+    expect(server.requests.map((r) => r.url.split('/').pop())).toEqual(['listKeyVersions'])
+
+    server.requests.length = 0
+    expect(await account.vssBackupInfo({ offline: true })).toEqual({
+      backupExists: null, serverVersion: null, knownVersion: 1, backupRequired: false, lastBackupError: null
+    })
+    expect(server.requests).toHaveLength(0)
+  })
+
+  test('the version of a key is not that of a key it prefixes', async () => {
+    const key = deriveVssSecrets(mnemonicToSeedSync(MNEMONIC)).signingKey
+    const client = (network) => new VssBackupClient({ serverUrl: 'https://vss.test/vss', storeId: 's', signingKey: key, fingerprint: FINGERPRINT, network },
+      { transport: server.transport })
+    await client('testnet4').write(new Uint8Array([1]), undefined)
+    expect(await client('testnet').version()).toBeUndefined()
+    expect(await client('testnet4').version()).toBe(1)
+  })
+
+  test('an upload the account is disposed during does not save, and keeps its own key', async () => {
+    const dataDir = fresh()
+    const account = backupWrites(await walletOf(dataDir).getAccount(), 'a')
+    server.afterPut = () => account.dispose()
+    expect(await account.vssBackup()).toEqual({ version: 1 })
+    // the version was not recorded: the state still reads as pending, and the next upload recognizes its own
+    const state = JSON.parse(readFileSync(join(dataDir, FINGERPRINT, VSS_STATE_FILE), 'utf8'))
+    expect(state.pending).toBe(true)
+    // the request went out signed with the real key, not an erased one
+    expect(server.requests.at(-1).headers.authorization.slice(0, 66)).not.toMatch(/^0+$/)
+  })
+
+  test('the last upload error outlives the account', async () => {
+    const dataDir = fresh()
+    const account = backupWrites(await walletOf(dataDir).getAccount(), 'a')
+    server.afterPut = () => { throw new Error('connection reset') }
+    await expect(account.vssBackup()).rejects.toMatchObject({ code: 'VSS_NETWORK' })
+    managers.splice(0).forEach((manager) => manager.dispose())
+
+    const again = await walletOf(dataDir).getAccount()
+    expect((await again.vssBackupInfo({ offline: true })).lastBackupError).toMatch(/connection reset/)
+  })
+
+  test('removes stale temporary files, and keeps recent ones', async () => {
+    const dataDir = fresh()
+    const account = backupWrites(await walletOf(dataDir).getAccount(), 'a')
+    const old = join(dataDir, '.vss-backup-0011aabb.tmp')
+    const recent = join(dataDir, '.vss-restore-ccdd.tmp')
+    writeFileSync(old, 'x')
+    writeFileSync(recent, 'x')
+    const twoHoursAgo = (Date.now() - 2 * 3600_000) / 1000
+    utimesSync(old, twoHoursAgo, twoHoursAgo)
+    await account.vssBackup()
+    expect(existsSync(old)).toBe(false)
+    expect(existsSync(recent)).toBe(true)
+  })
+
+  test('refuses a signing key in the vss option, and its errors are WDK errors', () => {
+    expect(() => vssSettings({ url: 'https://x', signingKey: 'a'.repeat(64) })).toThrow(/derived from the seed/)
+    expect(new VssError('VSS_ERROR', 'x')).toBeInstanceOf(WdkError)
+  })
+
   test('a file restore forgets the server version that came inside the archive', async () => {
     const dataDir = fresh()
     fake.onRestore = (file, password, targetDir) => {
@@ -525,6 +664,11 @@ describe('VSS backup and restore', () => {
       network: 'regtest', dataDir: other, ...ENDPOINTS, backupFilePath: '/b.rgb', password: 'pw'
     })
     expect(existsSync(join(other, FINGERPRINT, VSS_STATE_FILE))).toBe(false)
+
+    // restoreFromBackup into another directory
+    const third = fresh()
+    account.restoreFromBackup({ backupFilePath: '/b.rgb', password: 'pw', dataDir: third })
+    expect(existsSync(join(third, FINGERPRINT, VSS_STATE_FILE))).toBe(false)
     account.dispose()
   })
 })

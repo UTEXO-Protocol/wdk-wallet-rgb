@@ -33,7 +33,7 @@ import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 
 import { VssBackupClient } from './client.js'
-import { fromHex, randomBytes, toHex } from './crypto.js'
+import { randomBytes, toHex } from './crypto.js'
 import { VssError } from './errors.js'
 import { parseVssState } from './state.js'
 
@@ -52,7 +52,6 @@ export const VSS_STATE_FILE = 'wdk-vss-state.json'
  * @typedef {Object} RgbVssConfig
  * @property {string} url - The VSS server's url (`http://` or `https://`), e.g. `https://vss.example.com/vss`.
  * @property {string} [storeId] - The store id (default: `wallet_<masterFingerprint>_<network>_taproot_wdk`).
- * @property {string} [signingKey] - The signing key, 64 hex characters (default: derived from the seed).
  * @property {import('./client.js').VssTransport} [transport] - Sends the requests (default: `fetch`).
  */
 
@@ -71,21 +70,22 @@ export const VSS_STATE_FILE = 'wdk-vss-state.json'
  */
 export function vssSettings (vss) {
   if (vss === undefined || vss === null) return null
-  if (typeof vss !== 'object') throw new ValueError('vss must be an object: { url, storeId?, signingKey? }.')
-  const { url, storeId, signingKey, transport } = vss
+  if (typeof vss !== 'object') throw new ValueError('vss must be an object: { url, storeId? }.')
+  const { url, storeId, transport } = vss
   if (typeof url !== 'string' || !/^https?:\/\/[^/\s]+/i.test(url)) {
     throw new ValueError('vss.url must be an http:// or https:// url.')
   }
   if (storeId !== undefined && (typeof storeId !== 'string' || storeId.length === 0)) {
     throw new ValueError('vss.storeId must be a non-empty string.')
   }
-  if (signingKey !== undefined && (typeof signingKey !== 'string' || !/^[0-9a-fA-F]{64}$/.test(signingKey))) {
-    throw new ValueError('vss.signingKey must be 64 hex characters (32 bytes).')
+  if ('signingKey' in vss) {
+    // The key comes from the seed only, so that the seed alone restores the backup.
+    throw new ValueError('vss.signingKey is not supported: the key is derived from the seed.')
   }
   if (transport !== undefined && typeof transport !== 'function') {
     throw new ValueError('vss.transport must be a function.')
   }
-  return Object.freeze({ url, storeId, signingKey, transport })
+  return Object.freeze({ url, storeId, transport })
 }
 
 /**
@@ -129,7 +129,7 @@ export function vssClientOf (settings, secrets, { masterFingerprint, network }) 
   const client = new VssBackupClient({
     serverUrl: settings.url,
     storeId: settings.storeId ?? vssStoreId(masterFingerprint, network),
-    signingKey: settings.signingKey ? fromHex(settings.signingKey, 32) : secrets.signingKey,
+    signingKey: secrets.signingKey,
     fingerprint: masterFingerprint,
     network
   }, { transport: settings.transport })
@@ -152,8 +152,29 @@ export function writeVssState (walletDir, state) {
   fs.mkdirSync(walletDir, { recursive: true })
   const file = join(walletDir, VSS_STATE_FILE)
   const temporary = `${file}.${toHex(randomBytes(6))}.tmp`
-  fs.writeFileSync(temporary, JSON.stringify(state))
+  // Synced before the rename, and the directory after it: the state must survive a power loss once written.
+  const fd = fs.openSync(temporary, 'w')
+  try {
+    fs.writeSync(fd, JSON.stringify(state))
+    fs.fsyncSync(fd)
+  } finally {
+    fs.closeSync(fd)
+  }
   fs.renameSync(temporary, file)
+  syncDirectory(walletDir)
+}
+
+/** Syncs a directory's entries, where the platform allows it. */
+export function syncDirectory (dir) {
+  let fd
+  try {
+    fd = fs.openSync(dir, 'r')
+    fs.fsyncSync(fd)
+  } catch {
+    // Some platforms cannot open or sync a directory.
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd)
+  }
 }
 
 /** Removes the VSS state of a wallet directory: the wallet then knows no server version. */
@@ -164,6 +185,57 @@ export function forgetVssState (walletDir) {
 /** A path for a temporary file in a directory. */
 export function temporaryPath (dir, name) {
   return join(dir, `.${name}-${toHex(randomBytes(8))}.tmp`)
+}
+
+// The files rgb-lib keeps in a wallet directory that holds no wallet: its lock, and the marker of an interrupted
+// restore (rgb-lib cleans that restore up on the next one).
+const WALLET_LOCK_FILE = 'wallet.lock'
+const WALLET_RESTORE_MARKER = 'restore.in_progress'
+
+/** The suffix of a wallet directory that a VSS restore is replacing. */
+export const RESTORING_SUFFIX = '.vss-restoring'
+
+/**
+ * Tells whether a directory holds a wallet. rgb-lib restores into a missing or empty directory, one holding only its
+ * lock, or one left by an interrupted restore.
+ *
+ * @param {string} walletDir - The wallet directory.
+ * @returns {boolean} True if the directory holds a wallet.
+ */
+export function holdsWallet (walletDir) {
+  if (!fs.existsSync(walletDir)) return false
+
+  const entries = fs.readdirSync(walletDir)
+
+  if (entries.includes(WALLET_RESTORE_MARKER)) return false
+
+  return entries.some((entry) => entry !== WALLET_LOCK_FILE)
+}
+
+// A temporary file older than this is left from a stopped process.
+const STALE_TEMPORARY_MS = 60 * 60_000
+
+/**
+ * Removes the temporary files a stopped process left in a directory: the archives of VSS backups and restores, and
+ * unfinished writes of the VSS state. Recent ones are kept, as another wallet may be using them.
+ *
+ * @param {string} dir - The directory.
+ */
+export function removeStaleTemporaryFiles (dir) {
+  let names
+  try {
+    names = fs.readdirSync(dir)
+  } catch {
+    return
+  }
+  const now = Date.now()
+  for (const name of names) {
+    if (!/^\.vss-(backup|restore)-[0-9a-f]+\.tmp$/.test(name) && !/^wdk-vss-state\.json\.[0-9a-f]+\.tmp$/.test(name)) continue
+    try {
+      const file = join(dir, name)
+      if (now - fs.statSync(file).mtimeMs > STALE_TEMPORARY_MS) fs.rmSync(file, { force: true })
+    } catch {}
+  }
 }
 
 /** True if an rgb-lib error says that a backup archive does not open (wrong password, damaged, other wallet). */

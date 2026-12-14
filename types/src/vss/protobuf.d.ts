@@ -10,9 +10,21 @@ export function encodePutObjectRequest(request: {
     transactionItems: KeyValue[];
     deleteItems: KeyValue[];
 }): Uint8Array<ArrayBuffer>;
+/** @param {{ storeId: string, keyPrefix: string, pageSize?: number, pageToken?: string }} request */
+export function encodeListKeyVersionsRequest(request: {
+    storeId: string;
+    keyPrefix: string;
+    pageSize?: number;
+    pageToken?: string;
+}): Uint8Array<ArrayBuffer>;
 /** @returns {{ value?: KeyValue }} */
 export function decodeGetObjectResponse(bytes: any): {
     value?: KeyValue;
+};
+/** @returns {{ keyVersions: KeyValue[], nextPageToken?: string }} */
+export function decodeListKeyVersionsResponse(bytes: any): {
+    keyVersions: KeyValue[];
+    nextPageToken?: string;
 };
 /** `PutObjectResponse` is empty; this only checks that the body is valid. */
 export function decodePutObjectResponse(bytes: any): void;

@@ -129,6 +129,17 @@ export function encodePutObjectRequest (request) {
   return w.finish()
 }
 
+/** @param {{ storeId: string, keyPrefix: string, pageSize?: number, pageToken?: string }} request */
+export function encodeListKeyVersionsRequest (request) {
+  const w = new Writer()
+  w.string(1, request.storeId)
+  // Optional fields: written whenever they are set.
+  w.bytes(2, utf8.encode(request.keyPrefix))
+  if (request.pageSize !== undefined) w.int64(3, request.pageSize, true)
+  if (request.pageToken !== undefined) w.bytes(4, utf8.encode(request.pageToken))
+  return w.finish()
+}
+
 function * fields (bytes) {
   let pos = 0
   const varint = () => {
@@ -204,6 +215,16 @@ export function decodeGetObjectResponse (bytes) {
   const response = {}
   for (const f of fields(bytes)) {
     if (f.field === 2 && f.wireType === LENGTH_DELIMITED) response.value = decodeKeyValue(f.value)
+  }
+  return response
+}
+
+/** @returns {{ keyVersions: KeyValue[], nextPageToken?: string }} */
+export function decodeListKeyVersionsResponse (bytes) {
+  const response = { keyVersions: [] }
+  for (const f of fields(bytes)) {
+    if (f.field === 1 && f.wireType === LENGTH_DELIMITED) response.keyVersions.push(decodeKeyValue(f.value))
+    else if (f.field === 2 && f.wireType === LENGTH_DELIMITED) response.nextPageToken = text(f.value)
   }
   return response
 }
