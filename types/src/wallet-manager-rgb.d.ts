@@ -1,51 +1,70 @@
 /** @typedef {import('@tetherto/wdk-wallet').FeeRates} FeeRates */
 /** @typedef {import('./wallet-account-read-only-rgb.js').RgbWalletConfig} RgbWalletConfig */
-/** @typedef {import('./wallet-account-rgb.js').RgbRestoreConfig} RgbRestoreConfig */
-/** @typedef {import('@utexo/rgb-sdk').GeneratedKeys} GeneratedKeys */
-export default class WalletManagerRgb extends WalletManager {
+/**
+ * @typedef {Object} RgbRestoreOptions
+ * @property {string} backupFilePath - The path of the encrypted backup file.
+ * @property {string} password - The backup's password.
+ */
+export default class WalletManagerRgb extends WalletManager<import("@tetherto/wdk-wallet").ISigner> {
     /**
-     * Creates a new wallet manager for the RGB.
+     * Creates a new wallet manager for RGB from a BIP-39 seed.
      *
-     * @param {string | Uint8Array} seed - The wallet's [BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki) seed phrase.
-     * @param {RgbWalletConfig} config - The configuration object (network and rgbNodeEndpoint are required).
+     * The manager keeps its own copy of the seed and erases it on {@link dispose}; a seed buffer passed by the caller is
+     * left intact.
+     *
+     * @param {string | Uint8Array} seed - A [BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki) mnemonic seed phrase, or a 64-byte BIP-39 seed.
+     * @param {RgbWalletConfig} config - The configuration object.
+     * @throws {ValueError} If the seed phrase is invalid, the network is not supported, or the data directory is missing.
      */
     constructor(seed: string | Uint8Array, config?: RgbWalletConfig);
-    /** @private */
-    private _network;
-    /** @private @type {GeneratedKeys | null} */
-    private _keys;
     /**
-     * Initializes the wallet keys from the seed phrase
-     * @private
-     */
-    private _initializeKeys;
-    /**
-     * Returns the account always at index 0 RGB does not support multiple BIP-44
+     * The wallet's network.
      *
-     * @param {number} [index] - The account index (must be 0 for RGB).
-     * @example
-     * const account = await wallet.getAccount();
+     * @private
+     * @type {import('./rgb-wallet.js').RgbNetwork}
+     */
+    private _network;
+    /**
+     * Returns the wallet account. RGB wallets have a single account (index 0).
+     *
+     * @param {number} [index] - The index of the account to get (must be 0).
      * @returns {Promise<WalletAccountRgb>} The account.
+     * @throws {ValueError} If the index is not 0.
+     * @throws {DisposalError} If the wallet manager has been disposed.
      */
     getAccount(index?: number): Promise<WalletAccountRgb>;
     /**
-     * Restores the account from a wallet backup.
+     * Returns the wallet account at a specific derivation path.
      *
-     * @param {RgbRestoreConfig} restoreConfig - Restore configuration containing backup details.
-     * @returns {Promise<WalletAccountRgb>} The restored account.
-     */
-    restoreAccountFromBackup(restoreConfig?: RgbRestoreConfig): Promise<WalletAccountRgb>;
-    /**
-     * Returns the wallet account at a specific BIP-44 derivation path.
-     *
-     * @param {string} path - The derivation path (e.g. "0'/0/0").
-     * @returns {Promise<never>} The account.
+     * @param {string} path - The derivation path.
+     * @returns {Promise<never>}
+     * @throws {UnsupportedOperationError} Always — RGB wallets use fixed BIP-86 derivation paths.
      */
     getAccountByPath(path: string): Promise<never>;
+    /**
+     * Restores the wallet's state from an encrypted backup into the data directory, then returns the wallet account.
+     * The data directory must not hold a wallet yet.
+     *
+     * @param {RgbRestoreOptions} options - The restore's options.
+     * @returns {Promise<WalletAccountRgb>} The account.
+     * @throws {ValueError} If the backup file's path or the password is missing.
+     * @throws {DisposalError} If the wallet manager has been disposed.
+     */
+    restoreAccountFromBackup(options?: RgbRestoreOptions): Promise<WalletAccountRgb>;
+    /** @private */
+    private _guardDisposed;
 }
 export type FeeRates = import("@tetherto/wdk-wallet").FeeRates;
 export type RgbWalletConfig = import("./wallet-account-read-only-rgb.js").RgbWalletConfig;
-export type RgbRestoreConfig = import("./wallet-account-rgb.js").RgbRestoreConfig;
-export type GeneratedKeys = import("@utexo/rgb-sdk").GeneratedKeys;
+export type RgbRestoreOptions = {
+    /**
+     * - The path of the encrypted backup file.
+     */
+    backupFilePath: string;
+    /**
+     * - The backup's password.
+     */
+    password: string;
+};
 import WalletManager from '@tetherto/wdk-wallet';
 import WalletAccountRgb from './wallet-account-rgb.js';
