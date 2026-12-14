@@ -3,6 +3,24 @@
 > **Note:** This guide covers the migration from v1 to v2 and uses the v2 API. v3 is a rewrite with a different API
 > (see the [CHANGELOG](CHANGELOG.md)); a guide for moving v2 wallet state to v3 is not available yet.
 
+## Upgrading 3.0.0-rc.4 to 3.0.0-rc.5: install the rgb-lib binding
+
+From 3.0.0-rc.5 the package no longer brings its native libraries: the rgb-lib binding of each runtime is an
+optional peer dependency (rc.4 depended on its own `@utexo/wdk-wallet-rgb-bare-*` and `-node-*` packages). Install
+the one your app runs on, next to the package:
+
+```bash
+# Bare (iOS, Android)
+npm install @utexo/wdk-wallet-rgb@3.0.0-rc.5 @utexo/rgb-lib-bare@0.4.0-beta.1
+
+# Node.js 22 or 23
+npm install @utexo/wdk-wallet-rgb@3.0.0-rc.5 rgb-lib@0.3.0-beta.8
+```
+
+The import does not change. See the [CHANGELOG](CHANGELOG.md) for the API changes of v3.
+
+---
+
 This guide explains how to migrate your RGB wallet state from `@utexo/wdk-wallet-rgb` v1 to v2.
 
 ## Overview

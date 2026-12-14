@@ -6,7 +6,7 @@ import { join } from 'path'
 import { AssertionError, DisposalError, MaximumFeeExceededError, NoSuchElementError, ValueError } from '@tetherto/wdk-wallet'
 import { base58, hex } from '@scure/base'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'fs'
-import { fake } from './__mocks__/fake-native.js'
+import { fake } from './__mocks__/fake-native.cjs'
 import WalletManagerRgb, { WalletAccountReadOnlyRgb, WalletAccountRgb } from '../index.js'
 import { buildPsbt, ENDPOINTS, isFinalized, MNEMONIC, RECIPIENT, RECIPIENT_SCRIPT, witnessRecipientId } from './helpers.js'
 

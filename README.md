@@ -14,17 +14,19 @@ The module wraps rgb-lib: [`@utexo/rgb-lib-bare`](https://github.com/UTEXO-Proto
 
 ## Installation
 
+The package runs on Bare and on Node.js, over a different rgb-lib binding on each. Both bindings are optional peer dependencies: install the one for your runtime next to the package, so an app only downloads the native libraries it runs.
+
 ### Bare
 
 ```bash
-npm install @utexo/wdk-wallet-rgb
+npm install @utexo/wdk-wallet-rgb @utexo/rgb-lib-bare@0.4.0-beta.1
 ```
 
-`@utexo/rgb-lib-bare` comes with the package. Import `@utexo/wdk-wallet-rgb` as usual: the `bare` export condition loads `bare.js`, which installs the WDK runtime for Bare.
+`@utexo/rgb-lib-bare` downloads its prebuilt addons (iOS, Android, macOS arm64) when it is installed; see its README to pick the platforms. Import `@utexo/wdk-wallet-rgb` as usual: the `bare` export condition loads `bare.js`, which installs the WDK runtime for Bare.
 
 ### Node.js
 
-Node.js 22 or 23 on Linux (x64, arm64), macOS (x64, arm64) or Windows (x64), the versions and platforms `rgb-lib` supports. Install `rgb-lib`, the optional peer dependency, next to the package:
+Node.js 22 or 23 on Linux (x64, arm64), macOS (x64, arm64) or Windows (x64), the versions and platforms `rgb-lib` supports (Windows is not verified yet on a real install).
 
 ```bash
 npm install @utexo/wdk-wallet-rgb rgb-lib@0.3.0-beta.8
@@ -36,6 +38,8 @@ npm install @utexo/wdk-wallet-rgb rgb-lib@0.3.0-beta.8
 npm install-scripts approve @rgb-tools/rgb-lib-darwin-arm64
 npm rebuild @rgb-tools/rgb-lib-darwin-arm64
 ```
+
+If `rgb-lib` is missing, has no build for the platform, or its addon is not built, importing the package throws an error that says which, and how to fix it.
 
 The API is the same on both runtimes, and so is the import: `import WalletManagerRgb from '@utexo/wdk-wallet-rgb'`. Internally the package imports rgb-lib through `#rgb-lib` (see `imports` in `package.json`), which resolves to `@utexo/rgb-lib-bare` under the `bare` condition and to `rgb-lib` everywhere else.
 
@@ -262,7 +266,9 @@ npm run lint
 npm test
 ```
 
-`npm test` runs every suite twice (jest projects `bare` and `node`): once over `@utexo/rgb-lib-bare`'s JavaScript layer and once over `rgb-lib`'s (the `wrapper.js` of its platform package), both on a fake native side (`tests/__mocks__`). No addon is loaded, so any Node.js version runs them, but the `node` project needs `rgb-lib`'s platform package in `node_modules`: install with Node.js 22 or 23.
+`npm test` runs every suite twice (jest projects `bare` and `node`): once over `@utexo/rgb-lib-bare`'s JavaScript layer and once over `rgb-lib`'s (the `wrapper.js` of its platform package), both on a fake native side (`tests/__mocks__`). No addon is loaded, so any Node.js version runs them, but the `node` project needs `rgb-lib`'s platform package in `node_modules`: install with Node.js 22 or 23. Both bindings are dev dependencies.
+
+`scripts/node-install-smoke.mjs` checks an install of the packed package on Node.js, as an app installs it; CI runs it on Linux, macOS and Windows (job `node-install`).
 
 The end-to-end scenarios against a regtest stack live in a separate suite, run with `bare run.mjs` and `node run.mjs`.
 

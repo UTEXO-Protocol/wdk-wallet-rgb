@@ -33,19 +33,23 @@
     "@scure/bip32": "2.4.0",
     "@scure/btc-signer": "2.4.1",
     "@tetherto/wdk-wallet": "1.0.0-beta.28",
-    "@utexo/rgb-lib-bare": "0.4.0-beta.1",
     "bare-wdk-runtime": "^3.0.2",
     "sodium-universal": "5.0.1"
   },
   "peerDependencies": {
+    "@utexo/rgb-lib-bare": "0.4.0-beta.1",
     "rgb-lib": "0.3.0-beta.8"
   },
   "peerDependenciesMeta": {
+    "@utexo/rgb-lib-bare": {
+      "optional": true
+    },
     "rgb-lib": {
       "optional": true
     }
   },
   "devDependencies": {
+    "@utexo/rgb-lib-bare": "0.4.0-beta.1",
     "cross-env": "10.1.0",
     "jest": "30.5.2",
     "rgb-lib": "0.3.0-beta.8",
@@ -99,7 +103,7 @@
         ],
         "moduleNameMapper": {
           "^#rgb-lib$": "<rootDir>/src/rgb-lib/node.js",
-          "^rgb-lib$": "<rootDir>/tests/__mocks__/rgb-lib.js"
+          "^rgb-lib$": "<rootDir>/tests/__mocks__/rgb-lib.cjs"
         }
       }
     ]

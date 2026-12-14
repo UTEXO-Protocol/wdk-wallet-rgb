@@ -1,7 +1,7 @@
 // Stand-in for @utexo/rgb-lib-bare in the tests (bare project): the native addon only loads in Bare, so this runs the
 // package's real JavaScript layer (its index.js, with every type, range and arity check) over the fake native side.
 
-import { fake, loadCommonJs, nativeCall, recordCalls } from './fake-native.js'
+import { fake, loadCommonJs, nativeCall, recordCalls } from './fake-native.cjs'
 
 export { fake }
 

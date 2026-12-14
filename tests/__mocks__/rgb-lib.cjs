@@ -1,14 +1,12 @@
-// Stand-in for rgb-lib (rgb-lib-nodejs) in the tests (node project): this runs the package's real JavaScript layer
-// (the wrapper.js of its platform package, with every check it makes) over the fake native side, in place of the
-// SWIG addon (rgblib_* functions) it is built for.
+// Stand-in for rgb-lib (rgb-lib-nodejs) in the tests (node project), in CommonJS as the package is (the facade
+// requires it): this runs the package's real JavaScript layer (the wrapper.js of its platform package, with every
+// check it makes) over the fake native side, in place of the SWIG addon (rgblib_* functions) it is built for.
 
-import { createRequire } from 'module'
-import { dirname } from 'path'
-import { fake, loadCommonJs, nativeCall, recordCalls } from './fake-native.js'
+'use strict'
 
-export { fake }
+const { dirname } = require('path')
+const { loadCommonJs, nativeCall, recordCalls } = require('./fake-native.cjs')
 
-const require = createRequire(import.meta.url)
 const platformPackage = `@rgb-tools/rgb-lib-${process.platform}-${process.arch}`
 
 let wrapperPath
@@ -31,4 +29,4 @@ const rgblib = loadCommonJs(wrapperPath, (id) => {
 
 recordCalls(rgblib.Wallet)
 
-export default rgblib
+module.exports = rgblib

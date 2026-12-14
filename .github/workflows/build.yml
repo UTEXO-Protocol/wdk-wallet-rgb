@@ -33,3 +33,40 @@ jobs:
       - name: Run tests
         run: npm test
 
+
+  # Installs the packed package as a Node.js app does (with rgb-lib, the optional peer dependency for Node.js) and
+  # opens a wallet on the real addon: install scripts run, and @utexo/rgb-lib-bare must not be installed.
+  node-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Pack
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+
+      - name: Install the package and rgb-lib in an empty app
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir app && cd app
+          npm init -y > /dev/null
+          npm install --foreground-scripts ../utexo-wdk-wallet-rgb-*.tgz rgb-lib@0.3.0-beta.8
+
+      - name: Open a wallet on Node.js
+        working-directory: ${{ runner.temp }}/app
+        run: |
+          cp "$GITHUB_WORKSPACE/scripts/node-install-smoke.mjs" .
+          node node-install-smoke.mjs

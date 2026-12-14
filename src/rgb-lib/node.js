@@ -24,7 +24,45 @@
 //   - Wallet#drop can be called again (rgb-lib-nodejs would free the wallet twice)
 //   - a dropped wallet throws instead of handing a null wallet to rgb-lib
 
-import rgblib from 'rgb-lib'
+import { createRequire } from 'module'
+
+const RGB_LIB = 'rgb-lib@0.3.0-beta.8'
+
+/**
+ * Loads rgb-lib, an optional peer dependency, explaining what to do when it is missing or its addon is not built.
+ *
+ * @param {(id: string) => any} require - The require to load it with.
+ * @param {{ platform: string, arch: string, version: string }} [runtime] - The platform, arch and Node.js version.
+ * @returns {any} rgb-lib's exports.
+ */
+export function loadRgbLib (require, runtime = process) {
+  try {
+    return require('rgb-lib')
+  } catch (error) {
+    const message = String(error?.message)
+    const platformPackage = `@rgb-tools/rgb-lib-${runtime.platform}-${runtime.arch}`
+
+    if (error?.code !== 'MODULE_NOT_FOUND') throw error
+
+    if (message.includes("'rgb-lib'")) {
+      throw new Error(`@utexo/wdk-wallet-rgb needs rgb-lib on Node.js, an optional peer dependency: npm install ${RGB_LIB}`,
+        { cause: error })
+    }
+    if (message.includes(`'${platformPackage}'`)) {
+      throw new Error(`rgb-lib has no build installed for ${runtime.platform}-${runtime.arch} (${platformPackage}). It ` +
+        'supports linux and darwin (x64, arm64) and win32 (x64): reinstall it on one of them, with optional ' +
+        'dependencies enabled.', { cause: error })
+    }
+    if (message.includes('build/Release/rgblib')) {
+      throw new Error(`rgb-lib's native addon is not built (${platformPackage}). It builds with node-gyp when it is ` +
+        `installed, on Node.js 22 or 23 (this is ${runtime.version}). If npm blocked the install script, approve it: ` +
+        `npm install-scripts approve ${platformPackage} && npm rebuild ${platformPackage}`, { cause: error })
+    }
+    throw error
+  }
+}
+
+const rgblib = loadRgbLib(createRequire(import.meta.url))
 
 const DROPPED = 'The wallet has been dropped'
 

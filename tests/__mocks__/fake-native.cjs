@@ -6,9 +6,11 @@
 // values (`wallet.calls`: `[methodName, ...args]`). A result can be a value, a function of the method's arguments, or
 // an Error to throw. Values go through JSON like the real binding's results, so their integers come back as BigInt.
 
-import { readFileSync } from 'fs'
+'use strict'
 
-export const fake = {
+const { readFileSync } = require('fs')
+
+const fake = {
   wallets: [],
   invoices: {},
   restored: [],
@@ -51,7 +53,7 @@ class FakeWalletState {
 let current = null
 
 // a call to the native side, by its name in camel case without the rgblib_ prefix (newWallet, goOnline, ...)
-export function nativeCall (fn, args) {
+function nativeCall (fn, args) {
   switch (fn) {
     case 'newWallet':
       return new FakeWalletState(parseLossless(args[0]), parseLossless(args[1]))
@@ -91,7 +93,7 @@ export function nativeCall (fn, args) {
 }
 
 // runs a CommonJS module's source with the given require, returning its exports
-export function loadCommonJs (path, require) {
+function loadCommonJs (path, require) {
   const source = readFileSync(path, 'utf8')
   const module = { exports: {} }
   // eslint-disable-next-line no-new-func
@@ -100,7 +102,7 @@ export function loadCommonJs (path, require) {
 }
 
 // records every public wallet method call as JavaScript values, before the real checks run
-export function recordCalls (Wallet) {
+function recordCalls (Wallet) {
   const proto = Wallet.prototype
   for (const name of Object.getOwnPropertyNames(proto)) {
     const descriptor = Object.getOwnPropertyDescriptor(proto, name)
@@ -120,3 +122,5 @@ export function recordCalls (Wallet) {
     }
   }
 }
+
+module.exports = { fake, nativeCall, loadCommonJs, recordCalls }

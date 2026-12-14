@@ -2,7 +2,8 @@
 // Node.js facade (src/rgb-lib/node.js). These cases pin what the facade aligns on @utexo/rgb-lib-bare.
 import { beforeEach, describe, expect, test } from '@jest/globals'
 import rgblib from '#rgb-lib'
-import { fake } from './__mocks__/fake-native.js'
+import { loadRgbLib } from '../src/rgb-lib/node.js'
+import { fake } from './__mocks__/fake-native.cjs'
 
 const KEYS = {
   accountXpubVanilla: 'tpubVanilla',
@@ -81,5 +82,43 @@ describe('rgb-lib (Node.js) facade', () => {
 
   test('integer arguments must be BigInt', () => {
     expect(() => wallet.getFeeEstimation(online, 1)).toThrow('blocks must be a BigInt in the u16 range')
+  })
+})
+
+describe('loading rgb-lib', () => {
+  const RUNTIME = { platform: 'darwin', arch: 'arm64', version: 'v22.23.3' }
+
+  const missing = (message) => () => {
+    throw Object.assign(new Error(message), { code: 'MODULE_NOT_FOUND' })
+  }
+
+  test('returns rgb-lib when it loads', () => {
+    expect(loadRgbLib(() => rgblib, RUNTIME)).toBe(rgblib)
+  })
+
+  test('rgb-lib not installed: tells how to install it', () => {
+    expect(() => loadRgbLib(missing("Cannot find module 'rgb-lib'"), RUNTIME))
+      .toThrow('@utexo/wdk-wallet-rgb needs rgb-lib on Node.js, an optional peer dependency: npm install rgb-lib@0.3.0-beta.8')
+  })
+
+  test('no build for the platform: names the platform package', () => {
+    expect(() => loadRgbLib(missing("Cannot find module '@rgb-tools/rgb-lib-darwin-arm64'"), RUNTIME))
+      .toThrow('rgb-lib has no build installed for darwin-arm64 (@rgb-tools/rgb-lib-darwin-arm64)')
+  })
+
+  test('addon not built: tells how to approve and rebuild it', () => {
+    let error
+    try {
+      loadRgbLib(missing("Cannot find module './build/Release/rgblib'"), RUNTIME)
+    } catch (e) { error = e }
+    expect(error.message).toContain('on Node.js 22 or 23 (this is v22.23.3)')
+    expect(error.message).toContain('npm install-scripts approve @rgb-tools/rgb-lib-darwin-arm64 && npm rebuild @rgb-tools/rgb-lib-darwin-arm64')
+    expect(error.cause.message).toContain('build/Release/rgblib')
+  })
+
+  test('other errors are rethrown as they are', () => {
+    const other = new Error('boom')
+    expect(() => loadRgbLib(() => { throw other }, RUNTIME)).toThrow(other)
+    expect(() => loadRgbLib(missing("Cannot find module 'bip39'"), RUNTIME)).toThrow("Cannot find module 'bip39'")
   })
 })
