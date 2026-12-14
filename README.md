@@ -10,13 +10,34 @@
 
 An RGB wallet module for WDK (Wallet Development Kit). It derives the RGB account (BIP-86 Taproot) of a BIP-39 seed and supports bitcoin and RGB asset balances, sending bitcoin, transferring, issuing, inflating and burning RGB assets, receive invoices, message signing, and encrypted backups.
 
-The module wraps [`@utexo/rgb-lib-bare`](https://github.com/UTEXO-Protocol/rgb-lib-bare). The rgb-lib wallet is watch-only: it holds the account xpubs and builds the transactions, and the account signs them in JavaScript after checking each PSBT against what the operation should do.
+The module wraps rgb-lib: [`@utexo/rgb-lib-bare`](https://github.com/UTEXO-Protocol/rgb-lib-bare) on Bare and [`rgb-lib`](https://github.com/RGB-Tools/rgb-lib-nodejs) (the official Node.js bindings) on Node.js, both on the same rgb-lib release. The rgb-lib wallet is watch-only: it holds the account xpubs and builds the transactions, and the account signs them in JavaScript after checking each PSBT against what the operation should do.
 
 ## Installation
+
+### Bare
 
 ```bash
 npm install @utexo/wdk-wallet-rgb
 ```
+
+`@utexo/rgb-lib-bare` comes with the package. Import `@utexo/wdk-wallet-rgb` as usual: the `bare` export condition loads `bare.js`, which installs the WDK runtime for Bare.
+
+### Node.js
+
+Node.js 22 or 23 on Linux (x64, arm64), macOS (x64, arm64) or Windows (x64), the versions and platforms `rgb-lib` supports. Install `rgb-lib`, the optional peer dependency, next to the package:
+
+```bash
+npm install @utexo/wdk-wallet-rgb rgb-lib@0.3.0-beta.8
+```
+
+`rgb-lib` builds its addon with `node-gyp` when it is installed (a C++ toolchain is needed). npm 12 and later block install scripts by default: approve the platform package's, e.g. on macOS arm64:
+
+```bash
+npm install-scripts approve @rgb-tools/rgb-lib-darwin-arm64
+npm rebuild @rgb-tools/rgb-lib-darwin-arm64
+```
+
+The API is the same on both runtimes, and so is the import: `import WalletManagerRgb from '@utexo/wdk-wallet-rgb'`. Internally the package imports rgb-lib through `#rgb-lib` (see `imports` in `package.json`), which resolves to `@utexo/rgb-lib-bare` under the `bare` condition and to `rgb-lib` everywhere else.
 
 ## Quick Start
 
@@ -93,7 +114,10 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 - **Networks**: Bitcoin mainnet, testnet, testnet4, signet, regtest, UTEXO (signet with UTEXO endpoints), and a custom signet (`signet_custom`)
 - **Address Types**: BIP-86 P2TR (Taproot)
 - **Indexers**: Electrum (`tcp://`, `ssl://`) and Esplora (`http://`, `https://`)
-- **Runtimes**: [Bare](https://github.com/holepunchto/bare) on Android and iOS, the platforms `@utexo/rgb-lib-bare` ships for (macOS arm64 too, for development and tests). Node.js is not supported: the native addon only loads in Bare.
+- **Runtimes**:
+  - [Bare](https://github.com/holepunchto/bare) on Android and iOS, the platforms `@utexo/rgb-lib-bare` ships for (macOS arm64 too, for development and tests).
+  - Node.js 22 and 23 on Linux and macOS (x64, arm64) and Windows (x64), through `rgb-lib` (see [Installation](#nodejs)).
+  - `getRgbWallet()` returns the binding's own wallet: an `@utexo/rgb-lib-bare` wallet on Bare, a `rgb-lib` wallet on Node.js. They take the same arguments and return the same values; argument checks throw a `TypeError` on Bare and an `Error` on Node.js.
 
 > **Production endpoints:** The default indexers and RGB proxies are provided for convenience. Configure services you operate or trust for production.
 
@@ -237,6 +261,10 @@ npm run build:types
 npm run lint
 npm test
 ```
+
+`npm test` runs every suite twice (jest projects `bare` and `node`): once over `@utexo/rgb-lib-bare`'s JavaScript layer and once over `rgb-lib`'s (the `wrapper.js` of its platform package), both on a fake native side (`tests/__mocks__`). No addon is loaded, so any Node.js version runs them, but the `node` project needs `rgb-lib`'s platform package in `node_modules`: install with Node.js 22 or 23.
+
+The end-to-end scenarios against a regtest stack live in a separate suite, run with `bare run.mjs` and `node run.mjs`.
 
 ## License
 

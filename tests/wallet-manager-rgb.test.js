@@ -3,7 +3,7 @@ import { mkdtempSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
-import { fake } from './__mocks__/rgb-lib-bare.js'
+import { fake } from './__mocks__/fake-native.js'
 import WalletManagerRgb, { checkIndexerUrl, WalletAccountRgb } from '../index.js'
 import { ENDPOINTS, MNEMONIC } from './helpers.js'
 

@@ -1,12 +1,14 @@
 {
   "name": "@utexo/wdk-wallet-rgb",
   "version": "3.0.0-rc.5",
-  "description": "WDK wallet module for RGB assets on Bitcoin, running on Bare via @utexo/rgb-lib-bare.",
+  "description": "WDK wallet module for RGB assets on Bitcoin, running on Bare (via @utexo/rgb-lib-bare) and Node.js (via rgb-lib).",
   "keywords": [
     "wdk",
     "wallet",
     "bip-32",
-    "rgb"
+    "rgb",
+    "bare",
+    "nodejs"
   ],
   "author": "UTEXO",
   "license": "Apache-2.0",
@@ -35,9 +37,18 @@
     "bare-wdk-runtime": "^3.0.2",
     "sodium-universal": "5.0.1"
   },
+  "peerDependencies": {
+    "rgb-lib": "0.3.0-beta.8"
+  },
+  "peerDependenciesMeta": {
+    "rgb-lib": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "cross-env": "10.1.0",
     "jest": "30.5.2",
+    "rgb-lib": "0.3.0-beta.8",
     "standard": "17.1.2",
     "typescript": "5.8.3"
   },
@@ -51,14 +62,47 @@
       "default": "./package.json"
     }
   },
+  "imports": {
+    "#rgb-lib": {
+      "bare": "./src/rgb-lib/bare.js",
+      "default": "./src/rgb-lib/node.js"
+    }
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "jest": {
-    "moduleNameMapper": {
-      "^@utexo/rgb-lib-bare$": "<rootDir>/tests/__mocks__/rgb-lib-bare.js"
-    }
+    "projects": [
+      {
+        "displayName": "bare",
+        "testMatch": [
+          "<rootDir>/tests/**/*.test.js"
+        ],
+        "testPathIgnorePatterns": [
+          "/node_modules/",
+          "<rootDir>/tests/rgb-lib-node-layer.test.js"
+        ],
+        "moduleNameMapper": {
+          "^#rgb-lib$": "<rootDir>/src/rgb-lib/bare.js",
+          "^@utexo/rgb-lib-bare$": "<rootDir>/tests/__mocks__/rgb-lib-bare.js"
+        }
+      },
+      {
+        "displayName": "node",
+        "testMatch": [
+          "<rootDir>/tests/**/*.test.js"
+        ],
+        "testPathIgnorePatterns": [
+          "/node_modules/",
+          "<rootDir>/tests/rgb-lib-bare-layer.test.js"
+        ],
+        "moduleNameMapper": {
+          "^#rgb-lib$": "<rootDir>/src/rgb-lib/node.js",
+          "^rgb-lib$": "<rootDir>/tests/__mocks__/rgb-lib.js"
+        }
+      }
+    ]
   },
   "standard": {
     "ignore": [

@@ -42,7 +42,7 @@ export function bitcoinNetworkOf(network: RgbNetwork): "mainnet" | "testnet" | "
  */
 export function rgbLibNetworkOf(network: RgbNetwork): string;
 /**
- * Converts an integer option to the BigInt rgb-lib-bare takes.
+ * Converts an integer option to the BigInt rgb-lib takes.
  *
  * @param {number | bigint | string} value - The value.
  * @param {string} name - The option's name, for the error's message.
@@ -170,7 +170,7 @@ export default class RgbWallet {
      */
     dataDir: string;
     /**
-     * The rgb-lib-bare wallet, or null once disposed.
+     * The rgb-lib wallet, or null once disposed.
      *
      * @type {any}
      */

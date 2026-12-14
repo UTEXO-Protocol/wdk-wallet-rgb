@@ -122,7 +122,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
     /** @private */
     private _fixedAddress;
     /**
-     * The rgb-lib-bare wallet.
+     * The rgb-lib wallet.
      *
      * @protected
      * @type {any}

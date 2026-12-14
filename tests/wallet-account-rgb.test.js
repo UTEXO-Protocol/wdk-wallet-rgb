@@ -6,7 +6,7 @@ import { join } from 'path'
 import { AssertionError, DisposalError, MaximumFeeExceededError, NoSuchElementError, ValueError } from '@tetherto/wdk-wallet'
 import { base58, hex } from '@scure/base'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'fs'
-import { fake } from './__mocks__/rgb-lib-bare.js'
+import { fake } from './__mocks__/fake-native.js'
 import WalletManagerRgb, { WalletAccountReadOnlyRgb, WalletAccountRgb } from '../index.js'
 import { buildPsbt, ENDPOINTS, isFinalized, MNEMONIC, RECIPIENT, RECIPIENT_SCRIPT, witnessRecipientId } from './helpers.js'
 
@@ -562,6 +562,7 @@ describe('WalletAccountRgb', () => {
         assetId: 'rgb:asset',
         network: 'Regtest',
         transportEndpoints: ['rpc://127.0.0.1:3000/json-rpc'],
+        encryption: 'Optional',
         expirationTimestamp: 2_000_000_000n
       }
     })

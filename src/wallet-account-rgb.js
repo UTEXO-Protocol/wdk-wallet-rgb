@@ -19,7 +19,7 @@ import { pbkdf2 } from '@noble/hashes/pbkdf2.js'
 import { sha512 } from '@noble/hashes/sha2.js'
 import { base58, hex } from '@scure/base'
 import { HDKey } from '@scure/bip32'
-import rgblib from '@utexo/rgb-lib-bare'
+import rgblib from '#rgb-lib'
 // eslint-disable-next-line camelcase
 import { sodium_memzero } from 'sodium-universal'
 
@@ -1063,7 +1063,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   sync (options) {
     const vanilla = options?.keychain?.Vanilla
 
-    // rgb-lib-bare takes the lookback as BigInt; the caller's object is left as is
+    // rgb-lib takes the lookback as BigInt; the caller's object is left as is
     const syncOptions = vanilla
       ? { ...options, keychain: { Vanilla: { ...vanilla, lookback: toInteger(vanilla.lookback, 'lookback') } } }
       : options
@@ -1120,11 +1120,11 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   // ==========================================================================
 
   /**
-   * Returns the rgb-lib-bare wallet, to reach rgb-lib methods the account does not wrap. Its methods follow
-   * `@utexo/rgb-lib-bare` (online session first, integers as BigInt). A psbt from one of its `*Begin` methods can be
-   * signed with `signPsbt`.
+   * Returns the rgb-lib wallet, to reach rgb-lib methods the account does not wrap: an `@utexo/rgb-lib-bare` wallet
+   * on Bare, an `rgb-lib` (rgb-lib-nodejs) wallet on Node.js. Both follow the same API (online session first,
+   * integers as BigInt). A psbt from one of its `*Begin` methods can be signed with `signPsbt`.
    *
-   * @returns {Object} The rgb-lib-bare wallet.
+   * @returns {Object} The rgb-lib wallet.
    * @throws {DisposalError} If the account has been disposed.
    */
   getRgbWallet () {
@@ -1132,8 +1132,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   }
 
   /**
-   * Returns the rgb-lib online session, connecting to the indexer on first use. Pass it to the rgb-lib-bare wallet's
-   * methods that need one.
+   * Returns the rgb-lib online session, connecting to the indexer on first use. Pass it to the rgb-lib wallet's methods
+   * that need one.
    *
    * @returns {Object} The online session.
    * @throws {DisposalError} If the account has been disposed.

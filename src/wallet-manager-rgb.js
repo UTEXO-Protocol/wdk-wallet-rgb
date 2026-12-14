@@ -15,7 +15,7 @@
 
 import WalletManager, { AssertionError, DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
 
-import rgblib from '@utexo/rgb-lib-bare'
+import rgblib from '#rgb-lib'
 
 import WalletAccountRgb from './wallet-account-rgb.js'
 import { normalizeNetwork } from './rgb-wallet.js'

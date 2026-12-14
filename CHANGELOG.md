@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.0-rc.5] — Unreleased
 
-Rewritten on rgb-lib 0.3.0-beta.8 through `@utexo/rgb-lib-bare` 0.4. The 2.x API is kept
+Rewritten on rgb-lib 0.3.0-beta.8 through `@utexo/rgb-lib-bare` 0.4 on Bare and `rgb-lib` on Node.js. The 2.x API is kept
 wherever rgb-lib still offers it; what changed or is gone is listed below.
 
 ### Changed
@@ -89,6 +89,11 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
   and `block` in `getTransaction` stay numbers.
 
 ### Added
+- Node.js support (22 and 23) through `rgb-lib` 0.3.0-beta.8, the official Node.js bindings (rgb-lib-nodejs), on the
+  same rgb-lib release as `@utexo/rgb-lib-bare`. `rgb-lib` is an optional peer dependency: install it next to the
+  package on Node.js. The package imports rgb-lib through `#rgb-lib` (`package.json` `imports`): `@utexo/rgb-lib-bare`
+  under the `bare` condition, `rgb-lib` otherwise. The API is the same on both runtimes; on Node.js the rgb-lib wallet's
+  `sync` returns `null`, `drop` can be called again and a dropped wallet throws, as on Bare.
 - `inspectPsbt(psbt, options)`: the signer's plan of a psbt (txid, fee, vsize, inputs and outputs with their role),
   checked as `signPsbt` checks it, without signing.
 - `burnBegin`/`burnEnd`, `inflateBegin`/`inflateEnd`, `drainToBegin`/`drainToEnd`.
