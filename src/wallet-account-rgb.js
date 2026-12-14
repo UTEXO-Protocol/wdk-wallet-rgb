@@ -170,8 +170,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     if (maxFeeSats < 0n) throw new ValueError('The maximum fee must not be negative.')
     const vss = vssSettings(config.vss)
 
-    const phrase = typeof seed === 'string' ? seed : null
-    const ownsSeed = phrase !== null
+    const ownsSeed = typeof seed === 'string'
     seed = seedOf(seed)
 
     if (!(seed instanceof Uint8Array) || seed.length !== 64) {
@@ -231,12 +230,12 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
       this._vss = vss
 
       /**
-       * The VSS secrets of the seed phrase; null if the account was opened with a seed or VSS is off.
+       * The VSS secrets of the seed; null if VSS is off.
        *
        * @private
        * @type {import('./vss/index.js').VssSecrets | null}
        */
-      this._vssSecrets = vss && phrase ? deriveVssSecrets(phrase) : null
+      this._vssSecrets = vss ? deriveVssSecrets(seed) : null
 
       /**
        * The tail of the queue that runs VSS operations one at a time.
@@ -1174,14 +1173,14 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
   /**
    * Uploads the wallet's state to the VSS server of the configuration's `vss` option: rgb-lib's encrypted backup
-   * archive, encrypted again with a key derived from the seed phrase.
+   * archive, encrypted again with a key derived from the seed.
    *
    * The upload replaces only the server version this wallet last uploaded or restored. If the server holds another
    * one (a backup this wallet has not restored, or a newer one from another install), it rejects with
    * `VSS_VERSION_CONFLICT` and the server copy stays: do not retry, restore it or keep working locally.
    *
    * @returns {Promise<{ version: number }>} The server version of the new backup.
-   * @throws {VssError} `VSS_DISABLED` without the `vss` option or a seed phrase; `VSS_VERSION_CONFLICT`, `VSS_AUTH`,
+   * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_VERSION_CONFLICT`, `VSS_AUTH`,
    *   `VSS_NETWORK` or `VSS_ERROR` if the upload fails.
    * @throws {DisposalError} If the account has been disposed.
    */
@@ -1233,7 +1232,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * @returns {Promise<{ backupExists: boolean, serverVersion: number | null, knownVersion: number | null,
    *   backupRequired: boolean, lastBackupError: string | null }>} `knownVersion` is the server version this wallet
    *   last uploaded or restored; an upload conflicts unless it equals `serverVersion`.
-   * @throws {VssError} `VSS_DISABLED` without the `vss` option or a seed phrase; `VSS_AUTH`, `VSS_NETWORK` or
+   * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_AUTH`, `VSS_NETWORK` or
    *   `VSS_ERROR` if the server can't be read.
    * @throws {DisposalError} If the account has been disposed.
    */
@@ -1267,18 +1266,6 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   /** @private */
   get _vssWallet () {
     return { masterFingerprint: this._activeSigner.identity.masterFingerprint, network: this._network }
-  }
-
-  /**
-   * Hands the account the VSS secrets of the manager's seed phrase (the manager passes the account the seed only).
-   *
-   * @private
-   * @param {import('./vss/index.js').VssSecrets | null} secrets - The secrets.
-   */
-  _setVssSecrets (secrets) {
-    if (this._vss && secrets && !this._vssSecrets) {
-      this._vssSecrets = { signingKey: Uint8Array.from(secrets.signingKey), password: secrets.password }
-    }
   }
 
   /**

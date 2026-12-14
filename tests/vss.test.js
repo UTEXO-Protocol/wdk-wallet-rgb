@@ -9,7 +9,11 @@ import { buildAuthToken } from '../src/vss/auth.js'
 import { decodeBackupBlob, encodeBackupBlob } from '../src/vss/blob.js'
 import { encodePutObjectRequest } from '../src/vss/protobuf.js'
 import { deriveVssSecrets, VSS_STATE_FILE, vssSettings } from '../src/vss/index.js'
+import { pbkdf2 } from '@noble/hashes/pbkdf2.js'
+import { sha512 } from '@noble/hashes/sha2.js'
 import { ENDPOINTS, MNEMONIC } from './helpers.js'
+
+const mnemonicToSeedSync = (phrase) => pbkdf2(sha512, phrase.normalize('NFKD'), 'mnemonic', { c: 2048, dkLen: 64 })
 
 const OTHER_MNEMONIC = 'legal winner thank year wave sausage worth useful legal winner thank yellow'
 const FINGERPRINT = '73c5da0a' // of MNEMONIC
@@ -18,10 +22,13 @@ const FINGERPRINT = '73c5da0a' // of MNEMONIC
 const RN_VECTORS = {
   blob: '010b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e83a8cdf2173c6186abd0f51a3f6489aed3f81d42678cb1d6fb2045f5fbf973d406d54c529f2bae0cacd914e28350e521700cc17c18f5389b59a9e11d602e065fba38c41a86f0300817eace487d5b4909e8c583b0af49a96157629ff3a16afd9b2d52f49cd83b704082e9108ab5f0a6cb78adf84ce80458f3ac892fc6ac6397a3c7827c6e7e87b5c4a6dee145f0a8cc1decbd4c78a74ef78537b98a2f8155b3b08675c5f7d0e1ccdc22258077ec0ec93a1bb7335ed724747bfb71542d019589a584e10a31baf776163f48ecfb16033a4d921dd160e719d7df5b14c5589be4ed449de25518b87a911c495d4610f8ee8cb569b2ad2ca11f05b6520b106803e5d536971dc40002fe8d9d2f49b4d33d7df815f725a77173a5494676e70353fafbeecc3dd98540f750c5a2bf001e23c28737c9dacdac5e3e88983a6fe1f310b4fe94968f2b557e57155841587aabf1faa3684b45df66f6bdca93aee6e3e2fa11d5c555e326b516bbfa733dd94e79a06b2c0a46',
   token: '0284bf7562262bbd6940085748f3be6afa52ae317155181ece31b66351ccffa4b08b2b511b1e3bbaa5002ebce9e8c4ad41ec03a69c0739938577105c883f2897d942803c36c06f808785ad273c1e5fa615f1fbf6142229a2b74f43a752b2f89dab1700000000',
-  put: '0a01731a0c0a016b10031a0500070e151c',
-  // rgb-sdk-core deriveVssSigningKeyFromMnemonic and rgb-lib-rn deriveVssBackupPassword of MNEMONIC
-  signingKey: 'e3b51053c130876d0672c8536fb9b9af4243c7af00c70317883322e56cb7ed59',
-  password: 'b37bbca081aa82717aa32d4323105a61f3191de471d03e70b7bc6daddc9697e8'
+  put: '0a01731a0c0a016b10031a0500070e151c'
+}
+
+// HMAC-SHA256 of the BIP-39 seed of MNEMONIC (computed apart, with Python's hashlib)
+const SEED_SECRETS = {
+  signingKey: 'be5145d6e89380b0dc21e9c95ed233bd3098705dea501cae4a81d61f4a8afcc9',
+  password: 'dc42284884d87421356e82a486c4161b5360e6dbb62927ff40c2ca300403fae4'
 }
 
 function vectorInputs () {
@@ -148,10 +155,12 @@ describe('VSS format', () => {
     expect(() => decodeBackupBlob(blob.subarray(0, 60), 'abcd1234', key)).toThrow(/truncated|Truncated/)
   })
 
-  test('derives the same secrets as rgb-sdk-core and the React Native SDK', () => {
-    const secrets = deriveVssSecrets(MNEMONIC)
-    expect(hex(secrets.signingKey)).toBe(RN_VECTORS.signingKey)
-    expect(secrets.password).toBe(RN_VECTORS.password)
+  test('derives the secrets from the 64-byte seed', () => {
+    const secrets = deriveVssSecrets(mnemonicToSeedSync(MNEMONIC))
+    expect(hex(secrets.signingKey)).toBe(SEED_SECRETS.signingKey)
+    expect(secrets.password).toBe(SEED_SECRETS.password)
+    expect(() => deriveVssSecrets(MNEMONIC)).toThrow(/64-byte seed/)
+    expect(() => deriveVssSecrets(new Uint8Array(32))).toThrow(/64-byte seed/)
   })
 
   test('checks the vss option', () => {
@@ -207,17 +216,23 @@ describe('VSS backup and restore', () => {
     for (const manager of managers.splice(0)) manager.dispose()
   })
 
-  test('is off without the vss option or without a seed phrase', async () => {
+  test('is off without the vss option', async () => {
     const off = await walletOf(fresh(), { vss: null }).getAccount()
     await expect(off.vssBackup()).rejects.toMatchObject({ code: 'VSS_DISABLED' })
+    await expect(walletOf(fresh(), { vss: null }).restoreAccountFromVss()).rejects.toMatchObject({ code: 'VSS_DISABLED' })
+  })
 
-    const seed = new WalletManagerRgb(new Uint8Array(64).fill(1), {
+  test('a wallet opened from the seed shares the backup of its seed phrase', async () => {
+    await backupWrites(await walletOf(fresh()).getAccount(), 'from-phrase').vssBackup()
+
+    const seed = new WalletManagerRgb(mnemonicToSeedSync(MNEMONIC), {
       network: 'regtest', dataDir: fresh(), ...ENDPOINTS, vss: { url: 'https://vss.test/vss', transport: server.transport }
     })
     managers.push(seed)
-    await expect(seed.restoreAccountFromVss()).rejects.toThrow(/seed phrase/)
-    const account = await seed.getAccount()
-    await expect(account.vssBackup()).rejects.toMatchObject({ code: 'VSS_DISABLED' })
+    restoreCreatesWallet()
+    const account = await seed.restoreAccountFromVss()
+    expect(fake.restored.at(-1).password).toBe(SEED_SECRETS.password)
+    expect(await backupWrites(account, 'from-seed').vssBackup()).toEqual({ version: 2 })
   })
 
   test('uploads rgb-lib\'s archive, then each new backup over the version it knows', async () => {
@@ -229,7 +244,7 @@ describe('VSS backup and restore', () => {
 
     const [[storeKey, entry]] = server.store
     expect(storeKey).toBe(`wallet_${FINGERPRINT}_regtest_taproot_wdk|backup/wallet/${FINGERPRINT}/regtest`)
-    const secrets = deriveVssSecrets(MNEMONIC)
+    const secrets = deriveVssSecrets(mnemonicToSeedSync(MNEMONIC))
     expect(Buffer.from(decodeBackupBlob(entry.value, FINGERPRINT, secrets.signingKey)).toString()).toBe('archive-1')
     // the archive is made with the derived password, in a temporary file that is removed
     const backupCall = fake.wallets.at(-1).calls.find(([name]) => name === 'backup')
@@ -254,7 +269,7 @@ describe('VSS backup and restore', () => {
     expect(error.code).toBe('VSS_VERSION_CONFLICT')
     expect((await other.vssBackupInfo()).lastBackupError).toMatch(/not restored/)
     const [[, entry]] = server.store
-    expect(Buffer.from(decodeBackupBlob(entry.value, FINGERPRINT, deriveVssSecrets(MNEMONIC).signingKey)).toString())
+    expect(Buffer.from(decodeBackupBlob(entry.value, FINGERPRINT, deriveVssSecrets(mnemonicToSeedSync(MNEMONIC)).signingKey)).toString())
       .toBe('first')
   })
 
@@ -276,7 +291,7 @@ describe('VSS backup and restore', () => {
     const account = await manager.restoreAccountFromVss()
 
     expect(account).toBe(await manager.getAccount())
-    expect(restored).toEqual([{ archive: 'wallet-state', password: deriveVssSecrets(MNEMONIC).password }])
+    expect(restored).toEqual([{ archive: 'wallet-state', password: deriveVssSecrets(mnemonicToSeedSync(MNEMONIC)).password }])
     // the temporary archive is gone; the state knows the restored version
     expect(fake.restored[0].targetDir).toBe(dataDir)
     expect(existsSync(fake.restored[0].backupPath)).toBe(false)

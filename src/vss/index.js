@@ -17,11 +17,13 @@
 // and stored on a VSS server (lightningdevkit vss-server API). rgb-lib master has no VSS: the client is JavaScript,
 // with the storage format of rgb-lib-wasm and the React Native SDK.
 //
-// Every secret comes from the seed phrase, so a backup restores with the phrase alone:
-// - signing key: HMAC-SHA256("rgb-lib-vss-backup-encryption-v1", phrase), as rgb-sdk-core's
-//   `deriveVssSigningKeyFromMnemonic`. It authenticates to the server and keys the VSS layer encryption;
-// - archive password: HMAC-SHA256("utexo-rn-vss-backup-password-v1", phrase), as the React Native SDK. A separate
-//   domain, so the server key alone does not open the archive.
+// Every secret comes from the 64-byte BIP-39 seed, so a backup restores with the seed (or its phrase) alone, and a
+// wallet opened from a seed has VSS too:
+// - signing key: HMAC-SHA256("utexo-vss-signing-key-v1", seed). It authenticates to the server and keys the VSS layer
+//   encryption;
+// - archive password: hex(HMAC-SHA256("utexo-vss-backup-password-v1", seed)). A separate domain, so the server key
+//   alone does not open the archive.
+// The web and React Native SDKs still derive theirs from the phrase; they are to move to these.
 
 import fs from 'fs'
 import { join } from 'path'
@@ -38,8 +40,8 @@ import { parseVssState } from './state.js'
 export { VssError } from './errors.js'
 export { restoredVssState, uploadBackup } from './state.js'
 
-const SIGNING_KEY_DOMAIN = 'rgb-lib-vss-backup-encryption-v1'
-const BACKUP_PASSWORD_DOMAIN = 'utexo-rn-vss-backup-password-v1'
+const SIGNING_KEY_DOMAIN = 'utexo-vss-signing-key-v1'
+const BACKUP_PASSWORD_DOMAIN = 'utexo-vss-backup-password-v1'
 
 /** The file of the VSS state, in the wallet directory. */
 export const VSS_STATE_FILE = 'wdk-vss-state.json'
@@ -50,7 +52,7 @@ export const VSS_STATE_FILE = 'wdk-vss-state.json'
  * @typedef {Object} RgbVssConfig
  * @property {string} url - The VSS server's url (`http://` or `https://`), e.g. `https://vss.example.com/vss`.
  * @property {string} [storeId] - The store id (default: `wallet_<masterFingerprint>_<network>_taproot_wdk`).
- * @property {string} [signingKey] - The signing key, 64 hex characters (default: derived from the seed phrase).
+ * @property {string} [signingKey] - The signing key, 64 hex characters (default: derived from the seed).
  * @property {import('./client.js').VssTransport} [transport] - Sends the requests (default: `fetch`).
  */
 
@@ -87,17 +89,19 @@ export function vssSettings (vss) {
 }
 
 /**
- * Derives the VSS secrets of a seed phrase.
+ * Derives the VSS secrets of a seed.
  *
- * @param {string} phrase - The BIP-39 seed phrase.
+ * @param {Uint8Array} seed - The 64-byte BIP-39 seed.
  * @returns {VssSecrets} The secrets.
  */
-export function deriveVssSecrets (phrase) {
+export function deriveVssSecrets (seed) {
+  if (!(seed instanceof Uint8Array) || seed.length !== 64) {
+    throw new ValueError('The VSS secrets need the 64-byte seed.')
+  }
   const encoder = new TextEncoder()
-  const message = encoder.encode(phrase.trim())
   return {
-    signingKey: hmac(sha256, encoder.encode(SIGNING_KEY_DOMAIN), message),
-    password: toHex(hmac(sha256, encoder.encode(BACKUP_PASSWORD_DOMAIN), message))
+    signingKey: hmac(sha256, encoder.encode(SIGNING_KEY_DOMAIN), seed),
+    password: toHex(hmac(sha256, encoder.encode(BACKUP_PASSWORD_DOMAIN), seed))
   }
 }
 
@@ -110,17 +114,17 @@ export function vssStoreId (masterFingerprint, network) {
  * Returns the client of a wallet's backup, and the archive password.
  *
  * @param {Readonly<RgbVssConfig> | null} settings - The VSS configuration.
- * @param {VssSecrets | null} secrets - The secrets of the seed phrase.
+ * @param {VssSecrets | null} secrets - The secrets of the seed.
  * @param {{ masterFingerprint: string, network: string }} wallet - The wallet.
  * @returns {{ client: VssBackupClient, password: string }} The client and the password.
- * @throws {VssError} With code `VSS_DISABLED` if VSS is not configured or the wallet was opened without a seed phrase.
+ * @throws {VssError} With code `VSS_DISABLED` if VSS is not configured.
  */
 export function vssClientOf (settings, secrets, { masterFingerprint, network }) {
   if (!settings) {
     throw new VssError('VSS_DISABLED', 'VSS backup is off: pass the vss option ({ url }) in the wallet configuration.')
   }
   if (!secrets) {
-    throw new VssError('VSS_DISABLED', 'VSS backup needs the seed phrase: the wallet was opened with a seed.')
+    throw new VssError('VSS_DISABLED', 'VSS backup needs the seed.')
   }
   const client = new VssBackupClient({
     serverUrl: settings.url,

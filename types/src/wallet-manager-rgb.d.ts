@@ -22,7 +22,7 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      */
     private _network;
     /**
-     * The VSS secrets of the seed phrase; null if the manager was created with a seed or VSS is off.
+     * The VSS secrets of the seed; null if VSS is off.
      *
      * @private
      * @type {import('./vss/index.js').VssSecrets | null}
@@ -64,8 +64,8 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      *
      * @param {RgbVssRestoreOptions} [options] - The restore's options.
      * @returns {Promise<WalletAccountRgb>} The account.
-     * @throws {VssError} `VSS_DISABLED` without the `vss` option or a seed phrase; `VSS_BACKUP_NOT_FOUND` if the server
-     *   has no backup of this wallet; `INVALID_BACKUP` if it does not open with this seed phrase; `VSS_AUTH`,
+     * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_BACKUP_NOT_FOUND` if the server
+     *   has no backup of this wallet; `INVALID_BACKUP` if it does not open with this seed; `VSS_AUTH`,
      *   `VSS_NETWORK` or `VSS_ERROR` if the download fails.
      * @throws {AssertionError} If the account is already open, or the data directory holds the wallet and `overwrite`
      *   is not true.

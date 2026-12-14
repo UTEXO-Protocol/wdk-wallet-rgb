@@ -4,7 +4,7 @@
  * @typedef {Object} RgbVssConfig
  * @property {string} url - The VSS server's url (`http://` or `https://`), e.g. `https://vss.example.com/vss`.
  * @property {string} [storeId] - The store id (default: `wallet_<masterFingerprint>_<network>_taproot_wdk`).
- * @property {string} [signingKey] - The signing key, 64 hex characters (default: derived from the seed phrase).
+ * @property {string} [signingKey] - The signing key, 64 hex characters (default: derived from the seed).
  * @property {import('./client.js').VssTransport} [transport] - Sends the requests (default: `fetch`).
  */
 /**
@@ -21,22 +21,22 @@
  */
 export function vssSettings(vss: RgbVssConfig | null | undefined): Readonly<RgbVssConfig> | null;
 /**
- * Derives the VSS secrets of a seed phrase.
+ * Derives the VSS secrets of a seed.
  *
- * @param {string} phrase - The BIP-39 seed phrase.
+ * @param {Uint8Array} seed - The 64-byte BIP-39 seed.
  * @returns {VssSecrets} The secrets.
  */
-export function deriveVssSecrets(phrase: string): VssSecrets;
+export function deriveVssSecrets(seed: Uint8Array): VssSecrets;
 /** The default store id of a wallet. The React Native SDK uses the same with `_rn`, the web SDK `wallet_<fp>`. */
 export function vssStoreId(masterFingerprint: any, network: any): string;
 /**
  * Returns the client of a wallet's backup, and the archive password.
  *
  * @param {Readonly<RgbVssConfig> | null} settings - The VSS configuration.
- * @param {VssSecrets | null} secrets - The secrets of the seed phrase.
+ * @param {VssSecrets | null} secrets - The secrets of the seed.
  * @param {{ masterFingerprint: string, network: string }} wallet - The wallet.
  * @returns {{ client: VssBackupClient, password: string }} The client and the password.
- * @throws {VssError} With code `VSS_DISABLED` if VSS is not configured or the wallet was opened without a seed phrase.
+ * @throws {VssError} With code `VSS_DISABLED` if VSS is not configured.
  */
 export function vssClientOf(settings: Readonly<RgbVssConfig> | null, secrets: VssSecrets | null, { masterFingerprint, network }: {
     masterFingerprint: string;
@@ -71,7 +71,7 @@ export type RgbVssConfig = {
      */
     storeId?: string;
     /**
-     * - The signing key, 64 hex characters (default: derived from the seed phrase).
+     * - The signing key, 64 hex characters (default: derived from the seed).
      */
     signingKey?: string;
     /**

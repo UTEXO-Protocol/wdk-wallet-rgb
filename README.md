@@ -90,7 +90,7 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 
 ### VSS Backup
 
-With the `vss` option, the account can keep its state on a [VSS](https://github.com/lightningdevkit/vss-server) (Versioned Storage Service) server, and a new install restores it with the seed phrase alone. rgb-lib has no VSS, so the client is part of this package: it uploads rgb-lib's encrypted backup archive, encrypted again with a key derived from the seed phrase, in the storage format of the RGB web and React Native SDKs.
+With the `vss` option, the account can keep its state on a [VSS](https://github.com/lightningdevkit/vss-server) (Versioned Storage Service) server, and a new install restores it with the seed (or its seed phrase) alone. rgb-lib has no VSS, so the client is part of this package: it uploads rgb-lib's encrypted backup archive, encrypted again with a key derived from the seed, in the storage format of the RGB web and React Native SDKs.
 
 ```javascript
 const wallet = new WalletManagerRgb(seedPhrase, {
@@ -109,7 +109,7 @@ await account.vssBackupInfo() // { backupExists, serverVersion, knownVersion, ba
 
 - **One writer per backup.** An upload replaces only the server version this wallet last uploaded or restored. A new install, or one behind the server, gets `VSS_VERSION_CONFLICT` and the server copy stays. Do not retry: restore the backup (`restoreAccountFromVss({ overwrite: true })` replaces the local wallet) or keep working locally without cloud backup. This protects the backup; it does not make one wallet safe to use on two devices at once.
 - **Restore** is allowed only before `getAccount()`. If `dataDir` already holds the wallet, it is refused unless `overwrite` is true (a directory left with only rgb-lib's lock, or by an interrupted restore, holds no wallet). Overwrite fails with `WalletAlreadyOpen` while another wallet manager has the wallet open: dispose it first. A backup that does not open (`INVALID_BACKUP`) leaves the local wallet as it was. A restore from a backup file (`restoreAccountFromBackup`) forgets the server version, so the next upload conflicts until a VSS restore.
-- **Secrets:** the server key is `HMAC-SHA256("rgb-lib-vss-backup-encryption-v1", phrase)`, as rgb-sdk-core's `deriveVssSigningKeyFromMnemonic`; the archive password `HMAC-SHA256("utexo-rn-vss-backup-password-v1", phrase)`, as the React Native SDK. A manager created from a 64-byte seed cannot derive them: its VSS methods throw `VSS_DISABLED`.
+- **Secrets** come from the 64-byte BIP-39 seed, so a manager created from the seed phrase and one created from its seed share the backup: the server key is `HMAC-SHA256("utexo-vss-signing-key-v1", seed)`, the archive password the hex of `HMAC-SHA256("utexo-vss-backup-password-v1", seed)`. The web and React Native SDKs still derive theirs from the phrase.
 - **Store:** `wallet_<masterFingerprint>_<network>_taproot_wdk` by default, key `backup/wallet/<masterFingerprint>/<network>`. The React Native SDK writes the same format to its own store (`…_rn`), but its archive comes from another rgb-lib build: restoring it here (`vss.storeId`) is not supported.
 - **Errors** are `VssError` with `code`: `VSS_DISABLED`, `VSS_BACKUP_NOT_FOUND`, `VSS_VERSION_CONFLICT`, `VSS_AUTH`, `VSS_NETWORK`, `VSS_ERROR`, `INVALID_BACKUP`.
 
@@ -141,7 +141,7 @@ await account.vssBackupInfo() // { backupExists, serverVersion, knownVersion, ba
 | `transactionMaxFee` | no | `number \| bigint` | The maximum fee of bitcoin sends and drains (`sendTransaction`, `signTransaction`, `drainTo`, and `signPsbt` of such a psbt), in satoshis. A higher fee throws `MaximumFeeExceededError` before signing. |
 | `transferMaxFee` | no | `number \| bigint` | The maximum fee of RGB operations (`transfer`, `burn`, `inflate`, and `signPsbt` of such a psbt), in satoshis. A higher fee throws `MaximumFeeExceededError` before signing. |
 | `maxFeeSats` | no | `number \| bigint` | The maximum fee of any transaction the account signs (in satoshis). Default: `1000000`. |
-| `vss` | no | `{ url, storeId?, signingKey?, transport? }` | The VSS server to back the wallet state up to (see VSS Backup). `url` is `http://` or `https://`; `storeId` and `signingKey` (64 hex characters) override the defaults derived from the seed phrase; `transport` replaces `fetch`. Default: none, VSS is off. |
+| `vss` | no | `{ url, storeId?, signingKey?, transport? }` | The VSS server to back the wallet state up to (see VSS Backup). `url` is `http://` or `https://`; `storeId` and `signingKey` (64 hex characters) override the defaults derived from the seed; `transport` replaces `fetch`. Default: none, VSS is off. |
 
 | Network | Default indexer | Default RGB proxy |
 | --- | --- | --- |
@@ -255,7 +255,7 @@ The module throws the WDK errors from `@tetherto/wdk-wallet`: `ValueError` for i
 - **No stale reservations:** Bitcoin sends, UTXO creation and drains are built as dry runs, so a refused PSBT leaves no reserved inputs.
 - **Local storage:** The wallet state is stored in `dataDir`. Ensure app-private file permissions and a backup strategy that covers this directory.
 - **Backups:** Backup files are encrypted but still sensitive. Store them and their password securely.
-- **VSS:** Anyone with the seed phrase can read and replace the VSS backup. The server sees the store id, key and size, not the content. Use a VSS server you operate or trust; there is no default server.
+- **VSS:** Anyone with the seed or its phrase can read and replace the VSS backup. The server sees the store id, key and size, not the content. Use a VSS server you operate or trust; there is no default server.
 - **Invoices:** Invoices are single-use; pay each one exactly once.
 
 ## Development

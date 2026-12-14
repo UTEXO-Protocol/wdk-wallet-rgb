@@ -115,12 +115,12 @@ export default class WalletManagerRgb extends WalletManager {
     this._network = normalizeNetwork(config.network)
 
     /**
-     * The VSS secrets of the seed phrase; null if the manager was created with a seed or VSS is off.
+     * The VSS secrets of the seed; null if VSS is off.
      *
      * @private
      * @type {import('./vss/index.js').VssSecrets | null}
      */
-    this._vssSecrets = vssSettings(config.vss) && typeof seed === 'string' ? deriveVssSecrets(seed) : null
+    this._vssSecrets = vssSettings(config.vss) ? deriveVssSecrets(this.seed) : null
   }
 
   /**
@@ -141,8 +141,6 @@ export default class WalletManagerRgb extends WalletManager {
     // The account is created synchronously, so concurrent calls share one account and one rgb-lib wallet.
     if (!this._accounts[0]) {
       const account = new WalletAccountRgb(this.seed, { ...this._config, network: this._network })
-
-      account._setVssSecrets(this._vssSecrets)
 
       this._accounts[0] = account
     }
@@ -200,8 +198,8 @@ export default class WalletManagerRgb extends WalletManager {
    *
    * @param {RgbVssRestoreOptions} [options] - The restore's options.
    * @returns {Promise<WalletAccountRgb>} The account.
-   * @throws {VssError} `VSS_DISABLED` without the `vss` option or a seed phrase; `VSS_BACKUP_NOT_FOUND` if the server
-   *   has no backup of this wallet; `INVALID_BACKUP` if it does not open with this seed phrase; `VSS_AUTH`,
+   * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_BACKUP_NOT_FOUND` if the server
+   *   has no backup of this wallet; `INVALID_BACKUP` if it does not open with this seed; `VSS_AUTH`,
    *   `VSS_NETWORK` or `VSS_ERROR` if the download fails.
    * @throws {AssertionError} If the account is already open, or the data directory holds the wallet and `overwrite`
    *   is not true.

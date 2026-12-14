@@ -109,8 +109,9 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
   refuses IFA and BFA on mainnet unless `allowRecklessSchemas` is set.
 - VSS backup again, without rgb-lib: the `vss: { url }` option, `vssBackup()`, `vssBackupInfo()` and
   `restoreAccountFromVss({ overwrite })`, and `VssError`. A JavaScript client uploads rgb-lib's backup archive in
-  the storage format of the RGB web and React Native SDKs, with secrets derived from the seed phrase. Uploads run
-  only when asked, and replace only the server version the wallet knows (`VSS_VERSION_CONFLICT` otherwise).
+  the storage format of the RGB web and React Native SDKs, with secrets derived from the 64-byte seed (a seed
+  phrase or the seed itself). Uploads run only when asked, and replace only the server version the wallet knows
+  (`VSS_VERSION_CONFLICT` otherwise).
   The 2.x VSS API (`configureVssBackup`, automatic uploads) and its server data are not supported.
 
 ### Removed

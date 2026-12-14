@@ -54,7 +54,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      */
     private _vss;
     /**
-     * The VSS secrets of the seed phrase; null if the account was opened with a seed or VSS is off.
+     * The VSS secrets of the seed; null if VSS is off.
      *
      * @private
      * @type {import('./vss/index.js').VssSecrets | null}
@@ -533,14 +533,14 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     backupInfo(): boolean;
     /**
      * Uploads the wallet's state to the VSS server of the configuration's `vss` option: rgb-lib's encrypted backup
-     * archive, encrypted again with a key derived from the seed phrase.
+     * archive, encrypted again with a key derived from the seed.
      *
      * The upload replaces only the server version this wallet last uploaded or restored. If the server holds another
      * one (a backup this wallet has not restored, or a newer one from another install), it rejects with
      * `VSS_VERSION_CONFLICT` and the server copy stays: do not retry, restore it or keep working locally.
      *
      * @returns {Promise<{ version: number }>} The server version of the new backup.
-     * @throws {VssError} `VSS_DISABLED` without the `vss` option or a seed phrase; `VSS_VERSION_CONFLICT`, `VSS_AUTH`,
+     * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_VERSION_CONFLICT`, `VSS_AUTH`,
      *   `VSS_NETWORK` or `VSS_ERROR` if the upload fails.
      * @throws {DisposalError} If the account has been disposed.
      */
@@ -553,7 +553,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * @returns {Promise<{ backupExists: boolean, serverVersion: number | null, knownVersion: number | null,
      *   backupRequired: boolean, lastBackupError: string | null }>} `knownVersion` is the server version this wallet
      *   last uploaded or restored; an upload conflicts unless it equals `serverVersion`.
-     * @throws {VssError} `VSS_DISABLED` without the `vss` option or a seed phrase; `VSS_AUTH`, `VSS_NETWORK` or
+     * @throws {VssError} `VSS_DISABLED` without the `vss` option; `VSS_AUTH`, `VSS_NETWORK` or
      *   `VSS_ERROR` if the server can't be read.
      * @throws {DisposalError} If the account has been disposed.
      */
@@ -573,13 +573,6 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     private get _walletDir();
     /** @private */
     private get _vssWallet();
-    /**
-     * Hands the account the VSS secrets of the manager's seed phrase (the manager passes the account the seed only).
-     *
-     * @private
-     * @param {import('./vss/index.js').VssSecrets | null} secrets - The secrets.
-     */
-    private _setVssSecrets;
     /**
      * Runs VSS operations one at a time.
      *
