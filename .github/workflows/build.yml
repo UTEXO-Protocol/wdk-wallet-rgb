@@ -40,7 +40,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # windows-2022, as rgb-lib's own CI: the node-gyp of Node.js 22's npm does not support Visual Studio 2026,
+        # which windows-latest (windows-2025) moves to, so rgb-lib's addon does not build there
+        os: [ubuntu-latest, macos-latest, windows-2022]
     runs-on: ${{ matrix.os }}
     defaults:
       run:

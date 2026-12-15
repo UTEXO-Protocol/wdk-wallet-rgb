@@ -32,13 +32,13 @@ npm rebuild @utexo/rgb-lib-bare
 
 ### Node.js
 
-Node.js 22 or 23 on Linux (x64, arm64), macOS (x64, arm64) or Windows (x64), the versions and platforms `rgb-lib` supports. Node.js 24 and later are not supported: `rgb-lib` declares `node >=22 <24`, and its addon does not build on Node.js 26. The package's CI installs it on Node.js 22 on Linux x64, macOS arm64 and Windows x64 (see Development); the other combinations are not checked.
+Node.js 22 or 23 on Linux (x64, arm64), macOS (x64, arm64) or Windows (x64), the versions and platforms `rgb-lib` supports. Node.js 24 and later are not supported: `rgb-lib` declares `node >=22 <24`, and its addon does not build on Node.js 26. The package's CI installs it on Node.js 22 on Linux x64, macOS arm64 and Windows x64 with Visual Studio 2022 (see Development); the other combinations are not checked.
 
 ```bash
 npm install @utexo/wdk-wallet-rgb rgb-lib@0.3.0-beta.8
 ```
 
-`rgb-lib` builds its addon with `node-gyp` when it is installed (a C++ toolchain is needed). npm 12 and later block install scripts by default: approve the platform package's, e.g. on macOS arm64:
+`rgb-lib` builds its addon with `node-gyp` when it is installed (a C++ toolchain is needed). On Windows that is Visual Studio 2022 (or its Build Tools) with the C++ workload: the `node-gyp` of Node.js 22's npm does not support Visual Studio 2026, and the build fails there (npm then removes `rgb-lib`'s platform package). npm 12 and later block install scripts by default: approve the platform package's, e.g. on macOS arm64:
 
 ```bash
 npm install-scripts approve @rgb-tools/rgb-lib-darwin-arm64
@@ -322,7 +322,7 @@ npm run test:bare
 
 `npm run test:bare` runs VSS backup and restore on Bare (1.37 or later, on the `PATH`) with the native addon, against a VSS server in memory. `npm run test:vss-server -- http://127.0.0.1:8282/vss` runs the same cases end to end against a running [vss-server](https://github.com/lightningdevkit/vss-server) built with `--features sigs`.
 
-`scripts/node-install-smoke.mjs` checks an install of the packed package on Node.js, as an app installs it; CI runs it on Node.js 22 on Linux x64, macOS arm64 and Windows x64 (job `node-install`). `tests/package-imports.test.js` keeps the jest mappings of `#rgb-lib` in step with `package.json` `imports`.
+`scripts/node-install-smoke.mjs` checks an install of the packed package on Node.js, as an app installs it; CI runs it on Node.js 22 on Linux x64, macOS arm64 and Windows x64 (`windows-2022`, job `node-install`). `tests/package-imports.test.js` keeps the jest mappings of `#rgb-lib` in step with `package.json` `imports`.
 
 The end-to-end scenarios against a regtest stack live in a separate suite, run with `bare run.mjs` and `node run.mjs`.
 
