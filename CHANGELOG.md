@@ -119,10 +119,20 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
 - `supportedSchemas`, `allowRecklessSchemas` and `evmChains` options, passed to rgb-lib as is.
   BFA is supported. By default a mainnet wallet supports NIA, CFA and UDA only, as rgb-lib
   refuses IFA and BFA on mainnet unless `allowRecklessSchemas` is set.
+- VSS backup again, without rgb-lib: the `vss: { url }` option, `vssBackup({ replaceVersion })`,
+  `vssBackupInfo({ offline })` and `restoreAccountFromVss({ overwrite })`, and `VssError`. A JavaScript client
+  uploads rgb-lib's backup archive in the blob format of the RGB web and React Native SDKs, with secrets derived from
+  the 64-byte seed (a seed phrase or the seed itself), so their phrase-derived backups do not open here. Uploads run
+  only when asked, and replace only the server version the wallet knows (`VSS_VERSION_CONFLICT` otherwise, with
+  `replaceVersion` as the way out for the wallet to keep). An overwriting restore keeps the replaced wallet aside.
+  VSS is on by default with `DEFAULT_VSS_SERVER_URL` (UTEXO's development server, as in the React Native and
+  web SDKs), except on regtest and signet_custom; `vss: null` turns it off.
+  The 2.x VSS API (`configureVssBackup`, automatic uploads) and its server data are not supported.
 
 ### Removed
 - `@utexo/rgb-sdk`, `@utexo/rgb-sdk-core`, `bip39`, `@scure/bip32` 1.x dependencies.
-- VSS backup, gone from rgb-lib master.
+- The 2.x VSS backup (rgb-lib's `VssBackupClient`, `configureVssBackup`, automatic uploads), gone from rgb-lib
+  master; see Added for its replacement.
 - `rotateVanillaAddress`/`rotateColoredAddress`, gone from rgb-lib: with `reuseAddress: false`,
   `getAddress()` returns a new address on every call.
 - Node.js runtime: the module runs on Bare only (Android and iOS; macOS arm64 for development).

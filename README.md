@@ -8,7 +8,7 @@
 
 **Note**: This package is currently in beta. Please test thoroughly in development environments before using in production.
 
-An RGB wallet module for WDK (Wallet Development Kit). It derives the RGB account (BIP-86 Taproot) of a BIP-39 seed and supports bitcoin and RGB asset balances, sending bitcoin, transferring, issuing, inflating and burning RGB assets, receive invoices, message signing, and encrypted backups.
+An RGB wallet module for WDK (Wallet Development Kit). It derives the RGB account (BIP-86 Taproot) of a BIP-39 seed and supports bitcoin and RGB asset balances, sending bitcoin, transferring, issuing, inflating and burning RGB assets, receive invoices, message signing, and encrypted backups (local files or a VSS server).
 
 The module wraps rgb-lib: [`@utexo/rgb-lib-bare`](https://github.com/UTEXO-Protocol/rgb-lib-bare) on Bare and [`rgb-lib`](https://github.com/RGB-Tools/rgb-lib-nodejs) (the official Node.js bindings) on Node.js, both on the same rgb-lib release. The rgb-lib wallet is watch-only: it holds the account xpubs and builds the transactions, and the account signs them in JavaScript after checking each PSBT against what the operation should do.
 
@@ -119,6 +119,47 @@ const restoredWallet = new WalletManagerRgb(seedPhrase, {
 const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath: '/path/to/backup.rgb', password })
 ```
 
+### VSS Backup
+
+The account can keep its state on a [VSS](https://github.com/lightningdevkit/vss-server) (Versioned Storage Service) server, and a new install restores it with the seed (or its seed phrase) alone. rgb-lib has no VSS, so the client is part of this package: it uploads rgb-lib's encrypted backup archive, encrypted again with a key derived from the seed. The blob, its encryption, the key layout and the authentication are those of the RGB web and React Native SDKs, but they derive their keys from the seed phrase, so their backups and these do not open each other.
+
+```javascript
+const wallet = new WalletManagerRgb(seedPhrase, {
+  network: 'signet',
+  dataDir: '/path/to/wallet'
+  // VSS is on, with the default server; vss: { url } picks another, vss: null turns it off
+})
+
+// a new install: restore before opening the account
+const account = await wallet.restoreAccountFromVss() // VssError VSS_BACKUP_NOT_FOUND if there is none
+
+// after each change of the wallet's state (uploads only when asked)
+await account.vssBackup() // { version }
+await account.vssBackupInfo() // { backupExists, serverVersion, knownVersion, backupRequired, lastBackupError }
+await account.vssBackupInfo({ offline: true }) // the local part only, without the server
+```
+
+- **A new device restores first.** Call `restoreAccountFromVss()` before `getAccount()`. A wallet opened first is a new, empty one: it does not know the RGB assets of the seed's UTXOs, and could spend them as plain bitcoin or use them as seals.
+- **When to upload.** The seed recovers keys and bitcoin, not RGB state: blinding secrets of receive invoices, outgoing transitions (change), received and issued contracts live only in the wallet. Upload after each operation that changes them: `receiveAsset` (blind or witness receive), `issueAsset*`, `inflate`, `burn`, `transfer`/`sendEnd`, `refresh`/`refreshWallet` and `createUtxos`, and whenever `vssBackupInfo()` says `backupRequired`. An upload sends the whole archive, so batch operations where you can. rgb-lib also counts `getAddress()` as a change, even when it returns the same address, so `backupRequired` is often true after it.
+- **One writer per backup.** An upload replaces only the server version this wallet last uploaded or restored; any other gets `VSS_VERSION_CONFLICT`, and the server copy stays. On a conflict, decide which state to keep:
+  - another install holds newer state: restore it with `restoreAccountFromVss({ overwrite: true })`. The local wallet is not deleted: it is kept as `<dataDir>/<masterFingerprint>.vss-replaced-<time>`; remove it once the restored wallet is checked;
+  - this wallet is the one to keep (its only install lost track of the server version, e.g. after a restore from a backup file or a lost `wdk-vss-state.json`): read `serverVersion` with `vssBackupInfo()` and call `vssBackup({ replaceVersion: serverVersion })`. It still conflicts if the server moved on meanwhile.
+
+  This protects the backup; it does not make one wallet safe to use on two devices at once.
+- **Restore** is allowed only before `getAccount()`. If `dataDir` already holds the wallet, it is refused unless `overwrite` is true (a directory left with only rgb-lib's lock, or by an interrupted restore, holds no wallet). Overwrite fails with `WalletAlreadyOpen` while another wallet manager or process has the wallet open: dispose it first. rgb-lib leaves a log of each restore, `restore_<time>`, in `dataDir`. A backup that does not open (`INVALID_BACKUP`) leaves the local wallet as it was. If the process stops while a wallet is being replaced, the next `getAccount()` or restore puts it back (or keeps it aside, if the restore had completed). A restore from a backup file (`restoreAccountFromBackup`, `fromBackup`, `restoreFromBackup`) forgets the server version.
+- **`backupRequired`** is true when the server has no copy, holds one this wallet did not upload or restore, or the wallet changed since its last VSS upload. A file backup (`createBackup`) does not clear it; a backup made directly on the rgb-lib wallet (`getRgbWallet()`) bypasses this tracking. The other way round, `vssBackup()` clears rgb-lib's own `backupInfo()` flag: that flag no longer says whether a file backup is due. `lastBackupError` is kept in the wallet directory, across restarts.
+- **Secrets** come from the 64-byte BIP-39 seed, so a manager created from the seed phrase and one created from its seed share the backup: the server key is `HMAC-SHA256("utexo-vss-signing-key-v1", seed)`, the archive password the hex of `HMAC-SHA256("utexo-vss-backup-password-v1", seed)`. They cannot be set in the configuration: the seed alone must restore the backup.
+- **Servers.** By default the wallet uses `DEFAULT_VSS_SERVER_URL`, UTEXO's development server, as the React Native and web SDKs do, on every network but `regtest` and `signet_custom`: there VSS is off unless `vss.url` names a server. `vss: null` turns VSS off. VSS never uploads by itself, so the default only matters once the app calls `vssBackup()` or `restoreAccountFromVss()`.
+
+  | Server | URL | Use |
+  |--------|-----|-----|
+  | UTEXO development (default) | `https://dev.vss-server.mint.utexo.com/vss` | The default on every network but regtest and signet_custom, until a production server exists. No guarantee that its data is kept. |
+  | Local | `http://127.0.0.1:8282/vss` | A [vss-server](https://github.com/lightningdevkit/vss-server) you run, built with `--features sigs` (see Development). |
+
+  A production server is not available yet.
+- **Store:** `wallet_<masterFingerprint>_<network>_taproot_wdk` by default, key `backup/wallet/<masterFingerprint>/<network>`.
+- **Errors** are `VssError` (a `WdkError`) with `code`: `VSS_DISABLED`, `VSS_BACKUP_NOT_FOUND`, `VSS_VERSION_CONFLICT`, `VSS_AUTH`, `VSS_NETWORK`, `VSS_ERROR`, `INVALID_BACKUP`.
+
 ## Compatibility
 
 - **Networks**: Bitcoin mainnet, testnet, testnet4, signet, regtest, UTEXO (signet with UTEXO endpoints), and a custom signet (`signet_custom`)
@@ -150,6 +191,7 @@ const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath:
 | `transactionMaxFee` | no | `number \| bigint` | The maximum fee of bitcoin sends and drains (`sendTransaction`, `signTransaction`, `drainTo`, and `signPsbt` of such a psbt), in satoshis. A higher fee throws `MaximumFeeExceededError` before signing. |
 | `transferMaxFee` | no | `number \| bigint` | The maximum fee of RGB operations (`transfer`, `burn`, `inflate`, and `signPsbt` of such a psbt), in satoshis. A higher fee throws `MaximumFeeExceededError` before signing. |
 | `maxFeeSats` | no | `number \| bigint` | The maximum fee of any transaction the account signs (in satoshis). Default: `1000000`. |
+| `vss` | no | `{ url?, storeId?, transport? }` or `null` | The VSS server to back the wallet state up to (see VSS Backup). `url` is `http://` or `https://`; `storeId` overrides the default store; `transport` replaces `fetch`; `null` turns VSS off. Default: `DEFAULT_VSS_SERVER_URL`, except on regtest and signet_custom, where VSS is off unless `url` is given. |
 
 | Network | Default indexer | Default RGB proxy |
 | --- | --- | --- |
@@ -170,6 +212,7 @@ Wallets and backups created with the previous default (`false`) must be opened w
 | `constructor(seed, config)` | Creates the manager from a BIP-39 seed phrase or a 64-byte seed. Throws `ValueError` if the network is not supported or `dataDir` is missing. |
 | `getAccount(index?)` | Returns the account. RGB wallets have a single account: any index other than 0 throws `ValueError`. |
 | `restoreAccountFromBackup({ backupFilePath, password })` | Restores a backup into `dataDir`, then returns the account. |
+| `restoreAccountFromVss({ overwrite? })` | Restores the VSS backup into `dataDir`, then returns the account. Before `getAccount()` only; replaces a local wallet only with `overwrite: true`, and keeps it as `<masterFingerprint>.vss-replaced-<time>`. |
 | `getFeeRates()` | Returns `{ normal, fast }` (in sat/vB), estimated by the indexer for 6 and 1 blocks. |
 | `dispose()` | Disposes the account and erases the manager's copy of the seed. A seed buffer passed by the caller is left intact. |
 
@@ -202,6 +245,7 @@ Wallets and backups created with the previous default (`false`) must be opened w
 | `decodeRgbInvoice(invoice)` | Decodes an RGB invoice. |
 | `getFeeRate(blocks?)` | Returns the indexer's fee rate estimate (in sat/vB). |
 | `createBackup({ backupPath, password })` / `backupInfo()` | Writes an encrypted backup / returns whether a new backup is needed. |
+| `vssBackup({ replaceVersion? })` / `vssBackupInfo({ offline? })` | Uploads the wallet state to the VSS server and returns `{ version }`; `replaceVersion` replaces that server version after a conflict / returns `{ backupExists, serverVersion, knownVersion, backupRequired, lastBackupError }`, asking the server for the version only, or nothing with `offline`. |
 | `signPsbt(psbt, { approvedOutputs?, maxFee? })` | Signs a psbt after checking it (see Security). A psbt from one of the account's `*Begin` methods is checked against what that call requested; any other only against what its outputs say. `approvedOutputs: [{ address, amount }]` names the only output that may pay outside the wallet (at most one); `maxFee` lowers the fee limit. |
 | `inspectPsbt(psbt, options?)` | Checks a psbt as `signPsbt` does, without signing, and returns the signer's plan: `txid`, `feeSats`, `vsize`, and the inputs and outputs with their role (`approved` for the payment outside the wallet, `rgb-commitment`, `vanilla`, `colored`). Show it before signing. |
 | `sendBegin(...)` / `sendEnd({ signedPsbt })` | See below. `sendEnd`, `burnEnd` and `inflateEnd` return `{ txid, batchTransferIdx, entropy }`. |
@@ -261,6 +305,7 @@ The module throws the WDK errors from `@tetherto/wdk-wallet`: `ValueError` for i
 - **No stale reservations:** Bitcoin sends, UTXO creation and drains are built as dry runs, so a refused PSBT leaves no reserved inputs.
 - **Local storage:** The wallet state is stored in `dataDir`. Ensure app-private file permissions and a backup strategy that covers this directory.
 - **Backups:** Backup files are encrypted but still sensitive. Store them and their password securely.
+- **VSS:** Anyone with the seed or its phrase can read and replace the VSS backup. The server sees the store id, key and size, not the content. The default server is UTEXO's development server, with no guarantee that its data is kept: for production, pass a server you operate or trust, or `vss: null`.
 - **Invoices:** Invoices are single-use; pay each one exactly once.
 
 ## Development
@@ -270,9 +315,12 @@ npm install
 npm run build:types
 npm run lint
 npm test
+npm run test:bare
 ```
 
-`npm test` runs every suite twice (jest projects `bare` and `node`): once over `@utexo/rgb-lib-bare`'s JavaScript layer and once over `rgb-lib`'s (the `wrapper.js` of its platform package), both on a fake native side (`tests/__mocks__`). No addon is loaded, so any Node.js version runs them, but the `node` project needs `rgb-lib`'s platform package in `node_modules`: install with Node.js 22 or 23. Both bindings are dev dependencies.
+`npm test` runs every suite twice (jest projects `bare` and `node`): once over `@utexo/rgb-lib-bare`'s JavaScript layer and once over `rgb-lib`'s (the `wrapper.js` of its platform package), both on a fake native side (`tests/__mocks__`). No addon or network is used, so any Node.js version runs them, but the `node` project needs `rgb-lib`'s platform package in `node_modules`: install with Node.js 22 or 23. Both bindings are dev dependencies.
+
+`npm run test:bare` runs VSS backup and restore on Bare (1.37 or later, on the `PATH`) with the native addon, against a VSS server in memory. `npm run test:vss-server -- http://127.0.0.1:8282/vss` runs the same cases end to end against a running [vss-server](https://github.com/lightningdevkit/vss-server) built with `--features sigs`.
 
 `scripts/node-install-smoke.mjs` checks an install of the packed package on Node.js, as an app installs it; CI runs it on Node.js 22 on Linux x64, macOS arm64 and Windows x64 (job `node-install`). `tests/package-imports.test.js` keeps the jest mappings of `#rgb-lib` in step with `package.json` `imports`.
 
