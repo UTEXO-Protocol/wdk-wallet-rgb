@@ -1,4 +1,4 @@
-// VSS backup and restore on Bare with the native rgb-lib-bare, against a VSS server in memory. Not run by Jest (it needs
+// VSS backup and restore on Bare with the native rgb-lib bindings (@rgb-tools/rgb-lib-bare), against a VSS server in memory. Not run by Jest (it needs
 // the native addon): `npm run test:bare`, with Bare 1.37 or later on the PATH.
 import 'bare-wdk-runtime/global'
 import fs from 'bare-fs'
@@ -174,7 +174,7 @@ try {
   // after a file restore: conflict, then replaceVersion
   const G = dir('g')
   const backupFile = path.join(root, 'file.rgb')
-  a2.createBackup({ backupPath: backupFile, password: 'pw' })
+  await a2.createBackup({ backupPath: backupFile, password: 'pw' })
   const g = await manager(G).restoreAccountFromBackup({ backupFilePath: backupFile, password: 'pw' })
   ok(await code(g.vssBackup()) === 'VSS_VERSION_CONFLICT', 'after a file restore an upload conflicts')
   const { serverVersion } = await g.vssBackupInfo()

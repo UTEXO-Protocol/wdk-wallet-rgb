@@ -5,6 +5,42 @@ All notable changes to `@utexo/wdk-wallet-rgb` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-rc.7] — Unreleased
+
+Moved to rgb-lib's napi bindings from RGB-Tools, built from one crate (`rgb-lib/bindings/napi`) for Bare and
+Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI with JSON).
+
+### Added
+- Node.js 20.3+ support through `rgb-lib` (rgb-lib-nodejs), next to Bare 1.37+ through `@rgb-tools/rgb-lib-bare`.
+  The package picks them with its `#rgb-lib` import (`bare` condition, `default`). Both are optional peer
+  dependencies: install the one of the runtime (and, in mobile apps, `@rgb-tools/rgb-lib-bare-android` / `-ios`).
+- rgb-lib errors carry the rgb-lib error's name as `code` (e.g. `InsufficientBitcoins`, `WalletAlreadyOpen`,
+  `SendCancelled`); the message is its description.
+
+### Changed
+- **Breaking:** every method that reaches rgb-lib returns a `Promise`. Newly async: `listAssets`,
+  `getAssetBalance`, `getAssetMetadata`, `listTransfers`, `listTransactions`, `listUnspents`, `decodeRgbInvoice`,
+  `decodeRGBInvoice`, `getConsignmentPath`, `getConsignment`, `inspectConsignment` (also on
+  `WalletAccountReadOnlyRgb`), and on `WalletAccountRgb` `issueAssetNia`/`Cfa`/`Uda`/`Ifa`, `refresh`, `sync`,
+  `failTransfers`, `deleteTransfers`, `createBackup`, `backupInfo`, `importContract`, `exportContract`,
+  `getReceivedMint`, `getTransfers`, `refreshWallet`, `syncWallet`, `restoreFromBackup`, `getRgbWallet`,
+  `getRgbOnline`. rgb-lib runs off the event loop; the calls on one wallet run in order.
+- **Breaking:** `getRgbWallet()` returns the napi wallet: async methods, `issueAssetNia` etc. (were
+  `issueAssetNIA`), errors with `code`. Don't close it: `dispose()` does.
+- **Breaking:** errors from rgb-lib no longer read `RgbLib(Variant ...)`: match `error.code` instead of the message.
+- `getReceivedMint` returns an array (empty if none), `sync` resolves to nothing, as rgb-lib does.
+- The rgb-lib wallet opens on first use; `getAccount()`, `WalletAccountRgb.at` and `fromBackup` open it before
+  returning, so `WalletAlreadyOpen` still comes from them.
+- `dispose()` closes the rgb-lib wallet once the calls already made on it are done. A wallet opened again in the
+  same process waits for that close instead of failing with `WalletAlreadyOpen`. `dispose()` on the manager and the
+  accounts returns a promise that resolves once the wallet is closed (it never rejects); await it before another
+  process opens the same `dataDir`. The keys and the seed are still erased before it returns.
+- `sendTransaction`, `transfer`, `createUtxos`, `drainTo`, `inflate` and `burn` run one after the other on an
+  account, so their rgb-lib calls don't interleave (two sends no longer build psbts from the same inputs).
+
+### Removed
+- The `@utexo/rgb-lib-bare` dependency.
+
 ## [3.0.0-rc.6] — 2026-12-17
 
 ### Changed

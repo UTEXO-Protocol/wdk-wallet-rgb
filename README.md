@@ -10,13 +10,24 @@
 
 An RGB wallet module for WDK (Wallet Development Kit). It derives the RGB account (BIP-86 Taproot) of a BIP-39 seed and supports bitcoin and RGB asset balances, sending bitcoin, transferring, issuing, inflating and burning RGB assets, receive invoices, message signing, and encrypted backups (local files or a VSS server).
 
-The module wraps [`@utexo/rgb-lib-bare`](https://github.com/UTEXO-Protocol/rgb-lib-bare). The rgb-lib wallet is watch-only: it holds the account xpubs and builds the transactions, and the account signs them in JavaScript after checking each PSBT against what the operation should do.
+The module wraps rgb-lib's napi bindings from RGB-Tools: [`@rgb-tools/rgb-lib-bare`](https://github.com/RGB-Tools/rgb-lib-bare) on Bare and [`rgb-lib`](https://github.com/RGB-Tools/rgb-lib-nodejs) on Node.js, built from the same crate with the same API. The rgb-lib wallet is watch-only: it holds the account xpubs and builds the transactions, and the account signs them in JavaScript after checking each PSBT against what the operation should do.
 
 ## Installation
 
 ```bash
 npm install @utexo/wdk-wallet-rgb
+# and the rgb-lib bindings of the runtime (optional peer dependencies):
+npm install @rgb-tools/rgb-lib-bare   # Bare
+npm install rgb-lib                   # Node.js
 ```
+
+The package loads the bindings through its `#rgb-lib` import: `@rgb-tools/rgb-lib-bare` under Bare's `bare` condition, `rgb-lib` elsewhere. Mobile apps also install the device packages and link them with `bare-link`, as the [rgb-lib-bare README](https://github.com/RGB-Tools/rgb-lib-bare#mobile-apps) explains:
+
+```bash
+npm install @rgb-tools/rgb-lib-bare-android @rgb-tools/rgb-lib-bare-ios
+```
+
+> **Not published yet:** the napi bindings are still in review (`@rgb-tools/rgb-lib-bare` is not on npm, and `rgb-lib` 0.3.0-beta.8 on npm is the earlier SWIG package, which this version does not run on). Until they are released, build them from source.
 
 ## Quick Start
 
@@ -157,7 +168,7 @@ Transfers, drains, inflations, burns and the `*End` methods always sync: rgb-lib
 - **Networks**: Bitcoin mainnet, testnet, testnet4, signet, regtest, UTEXO (signet with UTEXO endpoints), and a custom signet (`signet_custom`)
 - **Address Types**: BIP-86 P2TR (Taproot)
 - **Indexers**: Electrum (`tcp://`, `ssl://`) and Esplora (`http://`, `https://`)
-- **Runtimes**: [Bare](https://github.com/holepunchto/bare) on Android and iOS, the platforms `@utexo/rgb-lib-bare` ships for (macOS arm64 too, for development and tests). Node.js is not supported: the native addon only loads in Bare.
+- **Runtimes**: [Bare](https://github.com/holepunchto/bare) 1.37 or later (Linux x64/arm64, macOS, Windows x64, Android 10+ and iOS 15+, the hosts `@rgb-tools/rgb-lib-bare` ships for) and Node.js 20.3 or later (Linux, macOS and Windows x64, with `rgb-lib`).
 
 > **Production endpoints:** The default indexers and RGB proxies are provided for convenience. Configure services you operate or trust for production.
 
@@ -203,7 +214,7 @@ Without `reuseAddress`, an existing wallet opens with the setting it was created
 | `restoreAccountFromBackup({ backupFilePath, password })` | Restores a backup into `dataDir`, then returns the account. |
 | `restoreAccountFromVss({ overwrite? })` | Restores the VSS backup into `dataDir`, then returns the account. Before `getAccount()` only; replaces a local wallet only with `overwrite: true`, and keeps it as `<masterFingerprint>.vss-replaced-<time>`. |
 | `getFeeRates()` | Returns `{ normal, fast }` (in sat/vB), estimated by the indexer for 6 and 1 blocks. |
-| `dispose()` | Disposes the account and erases the manager's copy of the seed. A seed buffer passed by the caller is left intact. |
+| `dispose()` | Disposes the account and erases the manager's copy of the seed. A seed buffer passed by the caller is left intact. Returns a promise that resolves once the rgb-lib wallet is closed. |
 
 ### `WalletAccountRgb`
 
@@ -219,7 +230,7 @@ Without `reuseAddress`, an existing wallet opens with the setting it was created
 | `transfer({ token, recipient, amount, feeRate?, minConfirmations?, witnessAmountSat?, witnessData? })` | Transfers an RGB asset to an invoice and returns `{ hash, fee, batchTransferIdx }`. The transfer expires after 30 minutes, or 11 minutes before the invoice does if sooner. |
 | `getTransaction(hash)` / `getTransactionReceipt(hash, { skipSync? })` | Returns the receipt / rgb-lib's record of a wallet transaction. |
 | `toReadOnlyAccount()` | Returns a read-only account over the same wallet. |
-| `dispose()` | Erases the private keys and frees the rgb-lib wallet. |
+| `dispose()` | Erases the private keys and closes the rgb-lib wallet, once the calls already made on it are done. Returns a promise that resolves once it is closed. |
 | `createUtxos({ num?, size?, feeRate?, upTo?, skipSync? })` | Creates up to `num` (default: 5) UTXOs of `size` sats (default: 1000) that can hold RGB allocations; with `upTo`, only the missing ones. |
 | `receiveAsset({ assetId?, amount?, witness?, durationSeconds?, expirationTimestamp?, minConfirmations?, transportEndpoints? })` | Creates a blind (default) or witness invoice. It expires after 24 hours unless `durationSeconds` or `expirationTimestamp` say otherwise; `minConfirmations` defaults to 1. |
 | `issueAssetNia` / `issueAssetCfa` / `issueAssetUda` / `issueAssetIfa` | Issues an asset. No transaction is needed. |
@@ -242,7 +253,7 @@ Without `reuseAddress`, an existing wallet opens with the setting it was created
 | `inflateBegin({ assetId, amounts, feeRate?, minConfirmations? })` / `inflateEnd({ signedPsbt })` | The same for an inflation. |
 | `drainToBegin({ address, destroyAssets?, feeRate? })` / `drainToEnd({ signedPsbt })` | Builds a drain psbt (no input reserved) / broadcasts it. Only a psbt from `drainToBegin` with `destroyAssets: true` may spend UTXOs that can hold RGB allocations. |
 | `importContract({ contractPath, mediaFilePaths? })` / `exportContract({ assetId, destinationDir })` | Imports an asset's contract / exports it to a directory. |
-| `getReceivedMint(recipientId)` | Returns the mints the transfer received for a recipient id pays, or `null`. |
+| `getReceivedMint(recipientId)` | Returns the mints the transfer received for a recipient id pays (an empty array if none). |
 | `getConsignmentPath(assetId, txid)` / `getConsignment(assetId, txid)` | The consignment rgb-lib saved for an operation of the wallet (e.g. the proof of a burn): its path, or its bytes in base64. Throws `NoSuchElementError` if there is no single one. |
 | `inspectConsignment({ assetId, txid, bundleFilter? } \| { consignmentPath, bundleFilter? })` | rgb-lib's inspection of a consignment (the wallet's one for `assetId` and `txid`, or a file): the asset and the operations of the selected bundles (default: the bundle of `txid`, or `'Terminals'`). It does not validate the consignment. |
 | `keyPair` / `path` / `coloredPath` | The key at `path` (`m/86'/coin'/0'/0/0`), with `accountXpubVanilla`, `accountXpubColored` (base58 bytes) and `masterFingerprint` (4 bytes): encoded back to strings, they are the `keys` of a `WalletAccountReadOnlyRgb`. |
@@ -262,13 +273,15 @@ Without `reuseAddress`, an existing wallet opens with the setting it was created
 | `refreshWallet()` / `syncWallet()` | Refreshes every pending transfer / syncs both keychains. |
 | `decodeRGBInvoice({ invoice })` | Same as `decodeRgbInvoice(invoice)`. |
 | `restoreFromBackup({ backupFilePath, password, dataDir })` | Restores a backup into a directory. |
-| `getRgbWallet()` / `getRgbOnline()` | The `@utexo/rgb-lib-bare` wallet and its online session, for the rgb-lib methods the account does not wrap. |
+| `getRgbWallet()` / `getRgbOnline()` | The rgb-lib wallet (napi bindings) and its online session, for the rgb-lib methods the account does not wrap. Their methods are async; don't close the wallet, `dispose()` does. |
 
 `issueAssetIfa` also takes the 2.x `rejectListUrlOpt`, and `failTransfers` a batch transfer index alone.
 
+Every method that reaches rgb-lib is async and returns a `Promise`, also the ones that only read (`listAssets`, `getAssetBalance`, `listTransfers`, `decodeRgbInvoice`, `getConsignment`, ...) and the issuances: rgb-lib runs on a thread of its own, without blocking the event loop. The calls on one wallet run one at a time, in the order they were made; an operation that builds, signs and broadcasts a psbt (`sendTransaction`, `transfer`, `createUtxos`, `drainTo`, `inflate`, `burn`) runs after the ones started before it.
+
 Integer options (amounts, precision, sizes, confirmations, durations) take a `number`, a `bigint` or a decimal string, and must be integers. Values returned as read from rgb-lib (balances, assets, transfers, UTXOs, transactions, invoices) carry their integers as `bigint`.
 
-rgb-lib 0.3.0-beta.8 allows one open wallet per wallet directory. Dispose its owner before reopening or restoring it; `toReadOnlyAccount()` shares the existing wallet. A competing open fails with `WalletAlreadyOpen`. If opening reports `WalletRestoreIncomplete`, restore the backup again before reopening.
+rgb-lib allows one open wallet per wallet directory. The account opens its wallet on first use (`getAccount()` and `WalletAccountRgb.at` open it before returning). `dispose()` closes it asynchronously and returns a promise that resolves once it is closed: a wallet opened again in the same process waits for the close; another process gets `WalletAlreadyOpen` until it is done, so await `dispose()` before handing the directory over. `toReadOnlyAccount()` shares the existing wallet. If opening reports `WalletRestoreIncomplete`, restore the backup again before reopening.
 
 Receive invoices accept at most one transport endpoint (an empty list enables out-of-band delivery). Invalid endpoints are rejected by rgb-lib. Each WDK send uses one invoice, so it cannot mix proxy and out-of-band recipients.
 
@@ -285,6 +298,8 @@ Offers the read methods of `WalletAccountRgb` (balances, quotes, transactions, a
 | `checkIndexerUrl(indexerUrl, { network })` | Checks that an indexer is an Electrum or Esplora server of the network with what rgb-lib needs, before configuring it. Returns `'Electrum'` or `'Esplora'`; throws `ValueError` otherwise. |
 
 ### Errors
+
+rgb-lib's errors come through as they are, with the rgb-lib error's name as `code` (e.g. `error.code === 'InsufficientBitcoins'`, `'WalletAlreadyOpen'`, `'SendCancelled'`) and its description as `message`.
 
 The module throws the WDK errors from `@tetherto/wdk-wallet`: `ValueError` for invalid options or invoices, `MaximumFeeExceededError` when a fee exceeds a configured limit, `AssertionError` when a transaction built by rgb-lib does not do what was requested, `DisposalError` after `dispose()`, `NoSuchElementError` and `UnsupportedOperationError`. When the signer refuses a psbt it throws `OnchainSigningError`, an `AssertionError` with a `code`. If cleaning up a refused transfer fails as well, that error is attached to the thrown one as `cleanupError`.
 
@@ -307,7 +322,7 @@ npm test
 npm run test:bare
 ```
 
-`npm test` runs Jest with a mock of `@utexo/rgb-lib-bare`, without the native addon or network. `npm run test:bare` runs VSS backup and restore on Bare (1.37 or later, on the `PATH`) with the native addon, against a VSS server in memory. `npm run test:vss-server -- http://127.0.0.1:8282/vss` runs the same cases end to end against a running [vss-server](https://github.com/lightningdevkit/vss-server) built with `--features sigs`.
+`npm test` runs Jest with a stand-in for rgb-lib's napi bindings (`tests/__mocks__/rgb-lib.js`, which follows their contract: async calls run in order per wallet, `close()`, one open wallet per directory, BigInt integers, error codes), without the native addon or network. `npm run test:bare` runs VSS backup and restore on Bare (1.37 or later, on the `PATH`) with the native addon, against a VSS server in memory. `npm run test:vss-server -- http://127.0.0.1:8282/vss` runs the same cases end to end against a running [vss-server](https://github.com/lightningdevkit/vss-server) built with `--features sigs`.
 
 ## License
 

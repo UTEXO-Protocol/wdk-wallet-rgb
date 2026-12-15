@@ -5,10 +5,19 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @param {string | Uint8Array} seed - The BIP-39 seed phrase, or the 64-byte seed.
      * @param {RgbWalletConfig} config - The configuration object.
-     * @returns {Promise<WalletAccountRgb>} The wallet account.
+     * @returns {Promise<WalletAccountRgb>} The wallet account, with its rgb-lib wallet open.
      * @throws {ValueError} If the seed is not valid, the network is not supported, or the data directory is missing.
+     * @throws {Error} rgb-lib's error if the wallet does not open (e.g. `WalletAlreadyOpen`, as `code`).
      */
     static at(seed: string | Uint8Array, config?: RgbWalletConfig): Promise<WalletAccountRgb>;
+    /**
+     * Opens an account's rgb-lib wallet, disposing the account if it does not open.
+     *
+     * @private
+     * @param {WalletAccountRgb} account - The account.
+     * @returns {Promise<WalletAccountRgb>} The account.
+     */
+    private static _opened;
     /**
      * Restores an encrypted backup into the configuration's data directory, then opens the account there.
      *
@@ -25,7 +34,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     /** @private */
     private static _accountKey;
     /**
-     * Creates the RGB wallet account of a seed. RGB wallets have a single account (index 0).
+     * Creates the RGB wallet account of a seed. RGB wallets have a single account (index 0). The rgb-lib wallet is
+     * opened on first use; `WalletAccountRgb.at` opens it before returning the account.
      *
      * @param {string | Uint8Array} seed - The BIP-39 seed phrase, or the 64-byte seed.
      * @param {RgbWalletConfig} config - The configuration object.
@@ -370,20 +380,20 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @param {{ ticker: string, name: string, precision: number | bigint | string, amounts: Array<number | bigint | string> }} options - The
      *   asset's ticker, name and precision, and the amounts to issue.
-     * @returns {Object} The issued asset.
+     * @returns {Promise<Object>} The issued asset.
      */
     issueAssetNia(options: {
         ticker: string;
         name: string;
         precision: number | bigint | string;
         amounts: Array<number | bigint | string>;
-    }): any;
+    }): Promise<any>;
     /**
      * Issues a collectible fungible asset (CFA).
      *
      * @param {{ name: string, details?: string, precision: number | bigint | string, amounts: Array<number | bigint | string>, filePath?: string }} options -
      *   The asset's name, details and precision, the amounts to issue, and an optional media file.
-     * @returns {Object} The issued asset.
+     * @returns {Promise<Object>} The issued asset.
      */
     issueAssetCfa(options: {
         name: string;
@@ -391,13 +401,13 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         precision: number | bigint | string;
         amounts: Array<number | bigint | string>;
         filePath?: string;
-    }): any;
+    }): Promise<any>;
     /**
      * Issues a unique digital asset (UDA).
      *
      * @param {{ ticker: string, name: string, details?: string, precision: number | bigint | string, mediaFilePath?: string, attachmentsFilePaths?: string[] }} options -
      *   The asset's ticker, name, details and precision, and its media and attachment files.
-     * @returns {Object} The issued asset.
+     * @returns {Promise<Object>} The issued asset.
      */
     issueAssetUda(options: {
         ticker: string;
@@ -406,14 +416,14 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         precision: number | bigint | string;
         mediaFilePath?: string;
         attachmentsFilePaths?: string[];
-    }): any;
+    }): Promise<any>;
     /**
      * Issues an inflatable fungible asset (IFA).
      *
      * @param {{ ticker: string, name: string, precision: number | bigint | string, amounts: Array<number | bigint | string>, inflationAmounts?: Array<number | bigint | string>, rejectListUrl?: string, rejectListUrlOpt?: string }} options -
      *   The asset's ticker, name and precision, the amounts to issue, the inflation rights, and an optional reject list
      *   (`rejectListUrlOpt` is the 2.x name of `rejectListUrl`).
-     * @returns {Object} The issued asset.
+     * @returns {Promise<Object>} The issued asset.
      */
     issueAssetIfa(options: {
         ticker: string;
@@ -423,7 +433,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         inflationAmounts?: Array<number | bigint | string>;
         rejectListUrl?: string;
         rejectListUrlOpt?: string;
-    }): any;
+    }): Promise<any>;
     /**
      * Inflates an inflatable fungible asset (IFA).
      *
@@ -481,59 +491,60 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * @param {Object} [options] - The refresh's options.
      * @param {boolean} [options.skipSync] - If true, does not sync the wallet with the indexer before checking incoming
      *   witness transfers (default: false). The refresh still needs the indexer and the RGB proxy.
-     * @returns {Object} The refresh's result, per transfer.
+     * @returns {Promise<Object>} The refresh's result, per transfer.
      */
     refresh(assetId?: string, options?: {
         skipSync?: boolean;
-    }): any;
+    }): Promise<any>;
     /**
      * Syncs the wallet with the indexer.
      *
      * @param {Object} options - rgb-lib's sync options (e.g. `{ keychain: 'Colored', strategy: 'FullSync' }`, or
      *   `{ keychain: { Vanilla: { lookback: 20 } }, strategy: 'FullSync' }`).
-     * @returns {Object} The sync's result.
+     * @returns {Promise<void>}
      * @throws {ValueError} If the vanilla keychain's lookback is not an integer.
      */
-    sync(options: any): any;
+    sync(options: any): Promise<void>;
     /**
      * Fails pending transfers, releasing their allocations.
      *
      * @param {{ batchTransferIdx?: number | bigint | string, noAssetOnly?: boolean, skipSync?: boolean } | number | bigint | string} [options] -
      *   The transfer to fail, or just its batch transfer index. If not set, all eligible transfers. If `skipSync` is
      *   true, the wallet is not synced with the indexer first (default: false).
-     * @returns {boolean} True if any transfer was failed.
+     * @returns {Promise<boolean>} True if any transfer was failed.
      */
     failTransfers(options?: {
         batchTransferIdx?: number | bigint | string;
         noAssetOnly?: boolean;
         skipSync?: boolean;
-    } | number | bigint | string): boolean;
+    } | number | bigint | string): Promise<boolean>;
     /**
      * Deletes failed transfers.
      *
      * @param {{ batchTransferIdx?: number | bigint | string, noAssetOnly?: boolean }} [options] - The transfer to delete. If not set, all
      *   failed transfers.
-     * @returns {boolean} True if any transfer was deleted.
+     * @returns {Promise<boolean>} True if any transfer was deleted.
      */
     deleteTransfers(options?: {
         batchTransferIdx?: number | bigint | string;
         noAssetOnly?: boolean;
-    }): boolean;
+    }): Promise<boolean>;
     /**
      * Writes an encrypted backup of the wallet's state.
      *
      * @param {{ backupPath: string, password: string }} options - The backup file's path and password.
+     * @returns {Promise<void>}
      */
     createBackup(options: {
         backupPath: string;
         password: string;
-    }): void;
+    }): Promise<void>;
     /**
      * Returns whether the wallet's state changed since the last backup.
      *
-     * @returns {boolean} True if a new backup is needed.
+     * @returns {Promise<boolean>} True if a new backup is needed.
      */
-    backupInfo(): boolean;
+    backupInfo(): Promise<boolean>;
     /**
      * Uploads the wallet's state to the VSS server of the configuration's `vss` option: rgb-lib's encrypted backup
      * archive, encrypted again with a key derived from the seed.
@@ -580,6 +591,17 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         lastBackupError: string | null;
     }>;
     /**
+     * Runs an operation of several rgb-lib calls (build a psbt, sign it, broadcast it) after the account's other such
+     * operations, so their calls don't interleave (e.g. two sends picking the same inputs from dry runs).
+     *
+     * @private
+     * @template T
+     * @param {() => Promise<T>} operation - The operation.
+     * @returns {Promise<T>} The operation's result.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    private _exclusive;
+    /**
      * Throws if the account has been disposed.
      *
      * @private
@@ -608,22 +630,23 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      */
     private _vssOperation;
     /**
-     * Returns the rgb-lib-bare wallet, to reach rgb-lib methods the account does not wrap. Its methods follow
-     * `@utexo/rgb-lib-bare` (online session first, integers as BigInt). A psbt from one of its `*Begin` methods can be
-     * signed with `signPsbt`.
+     * Returns the rgb-lib wallet, to reach rgb-lib methods the account does not wrap. Its methods follow rgb-lib's
+     * napi bindings (`@rgb-tools/rgb-lib-bare` on Bare, `rgb-lib` on Node.js): they are async, take the online session
+     * first and integers as BigInt, and their errors carry rgb-lib's error name as `code`. A psbt from one of its
+     * `*Begin` methods can be signed with `signPsbt`. Don't close it: `dispose()` does.
      *
-     * @returns {Object} The rgb-lib-bare wallet.
+     * @returns {Promise<Object>} The rgb-lib wallet.
      * @throws {DisposalError} If the account has been disposed.
      */
-    getRgbWallet(): any;
+    getRgbWallet(): Promise<any>;
     /**
-     * Returns the rgb-lib online session, connecting to the indexer on first use. Pass it to the rgb-lib-bare wallet's
+     * Returns the rgb-lib online session, connecting to the indexer on first use. Pass it to the rgb-lib wallet's
      * methods that need one.
      *
-     * @returns {Object} The online session.
+     * @returns {Promise<Object>} The online session.
      * @throws {DisposalError} If the account has been disposed.
      */
-    getRgbOnline(): any;
+    getRgbOnline(): Promise<any>;
     /**
      * Returns a page of the account's RGB transfers.
      *
@@ -631,13 +654,13 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * @param {string} [options.assetId] - If set, only the transfers of this asset.
      * @param {number} [options.limit] - The number of transfers to return (default: 10).
      * @param {number} [options.skip] - The number of transfers to skip (default: 0).
-     * @returns {Array<Object>} The transfers.
+     * @returns {Promise<Array<Object>>} The transfers.
      */
     getTransfers(options?: {
         assetId?: string;
         limit?: number;
         skip?: number;
-    }): Array<any>;
+    }): Promise<Array<any>>;
     /**
      * Estimates the fee rate for a transaction to confirm within a number of blocks (same as `getFeeRate`).
      *
@@ -648,13 +671,13 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     /**
      * Refreshes all the pending transfers (same as `refresh()`).
      *
-     * @returns {Object} The refresh's result, per transfer.
+     * @returns {Promise<Object>} The refresh's result, per transfer.
      */
-    refreshWallet(): any;
+    refreshWallet(): Promise<any>;
     /**
      * Syncs both keychains of the wallet with the indexer: the colored one, then the vanilla one.
      */
-    syncWallet(): void;
+    syncWallet(): Promise<void>;
     /**
      * Returns the account's address and bitcoin balance.
      *
@@ -673,13 +696,14 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @param {{ backupFilePath: string, password: string, dataDir: string }} params - The backup file's path, its password
      *   and the directory to restore into.
+     * @returns {Promise<void>}
      * @throws {ValueError} If a parameter is missing.
      */
     restoreFromBackup(params?: {
         backupFilePath: string;
         password: string;
         dataDir: string;
-    }): any;
+    }): Promise<void>;
     /**
      * Starts an RGB transfer: builds its psbt and reserves its allocations. Sign it with `signPsbt` and finish it with
      * `sendEnd`, or release it with `failTransfers`.
@@ -882,28 +906,29 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @param {{ contractPath: string, mediaFilePaths?: string[] }} options - The contract file's path and the paths of
      *   its media files.
+     * @returns {Promise<void>}
      */
     importContract(options: {
         contractPath: string;
         mediaFilePaths?: string[];
-    }): void;
+    }): Promise<void>;
     /**
      * Exports an asset's contract to a directory.
      *
      * @param {{ assetId: string, destinationDir: string }} options - The asset's id and the directory.
-     * @returns {string} The exported contract file's path.
+     * @returns {Promise<string>} The exported contract file's path.
      */
     exportContract(options: {
         assetId: string;
         destinationDir: string;
-    }): string;
+    }): Promise<string>;
     /**
      * Returns the mints that the transfer received for a recipient id pays.
      *
      * @param {string} recipientId - The recipient id of a `receiveAsset` invoice.
-     * @returns {Object | null} rgb-lib's mints, or null if the transfer pays none.
+     * @returns {Promise<Object[]>} rgb-lib's received mints (empty if the transfer pays none).
      */
-    getReceivedMint(recipientId: string): any | null;
+    getReceivedMint(recipientId: string): Promise<any[]>;
 }
 export type IWalletAccount = import("@tetherto/wdk-wallet").IWalletAccount;
 export type KeyPair = import("@tetherto/wdk-wallet").KeyPair;

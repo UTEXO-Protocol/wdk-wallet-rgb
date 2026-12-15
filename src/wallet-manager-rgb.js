@@ -18,12 +18,12 @@ import path from 'path'
 
 import WalletManager, { AssertionError, DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
 
-import rgblib from '@utexo/rgb-lib-bare'
+import rgblib from '#rgb-lib'
 // eslint-disable-next-line camelcase
 import { sodium_memzero } from 'sodium-universal'
 
 import WalletAccountRgb from './wallet-account-rgb.js'
-import { bitcoinNetworkOf, normalizeNetwork } from './rgb-wallet.js'
+import { bitcoinNetworkOf, hasRgbLibCode, normalizeNetwork } from './rgb-wallet.js'
 import { deriveOnchainSigner } from './signer.js'
 import {
   deriveVssSecrets,
@@ -57,8 +57,20 @@ import {
  * @param {unknown} error - The error.
  * @returns {boolean} True for `WalletAlreadyOpen` and `WalletDirAlreadyExists`.
  */
+/**
+ * Disposes an account and waits until its rgb-lib wallet is closed, and its data directory released.
+ *
+ * @param {WalletAccountRgb | null | undefined} account - The account.
+ * @returns {Promise<void>}
+ */
+async function closeAccount (account) {
+  if (!account) return
+
+  await account.dispose()
+}
+
 function isOpenElsewhere (error) {
-  return /\b(WalletAlreadyOpen|WalletDirAlreadyExists)\b/.test(String(error?.message ?? error))
+  return hasRgbLibCode(error, 'WalletAlreadyOpen', 'WalletDirAlreadyExists')
 }
 
 /**
@@ -120,26 +132,53 @@ export default class WalletManagerRgb extends WalletManager {
       throw new ValueError('RGB wallets only support the account at index 0.')
     }
 
-    if (!this._accounts[0]) {
-      this._recoverVssRestore()
+    if (!this._accountOpening) {
+      // One opening at a time, so concurrent calls share one account and one rgb-lib wallet.
+      const opening = (async () => {
+        if (!this._accounts[0]) {
+          await this._recoverVssRestore()
+        }
+
+        return this._openAccount()
+      })()
+
+      this._accountOpening = opening
+
+      opening.catch(() => {
+        if (this._accountOpening === opening) this._accountOpening = null
+      })
     }
 
-    return this._openAccount()
+    return this._accountOpening
   }
 
   /**
-   * Opens the account, or returns the open one.
+   * Opens the account and its rgb-lib wallet, or returns the open one. If the wallet does not open, the account is
+   * disposed.
    *
    * @private
-   * @returns {WalletAccountRgb} The account.
+   * @returns {Promise<WalletAccountRgb>} The account.
    */
-  _openAccount () {
-    // The account is created synchronously, so concurrent calls share one account and one rgb-lib wallet.
+  async _openAccount () {
     if (!this._accounts[0]) {
       this._accounts[0] = new WalletAccountRgb(this.seed, { ...this._config, network: this._network })
     }
 
-    return this._accounts[0]
+    const account = this._accounts[0]
+
+    try {
+      await account._wallet()
+    } catch (error) {
+      if (this._accounts[0] === account) {
+        delete this._accounts[0]
+      }
+
+      await closeAccount(account)
+
+      throw error
+    }
+
+    return account
   }
 
   /**
@@ -169,15 +208,13 @@ export default class WalletManagerRgb extends WalletManager {
 
     this._guardDisposed()
 
-    if (this._accounts[0]) {
-      throw new AssertionError('The account is already open: restore the backup before calling getAccount().')
-    }
+    this._assertNoAccount()
 
-    this._recoverVssRestore()
+    await this._recoverVssRestore()
 
-    rgblib.restoreBackup(options.backupFilePath, options.password, this._config.dataDir)
+    await rgblib.restoreBackup(options.backupFilePath, options.password, this._config.dataDir)
 
-    const account = this._openAccount()
+    const account = await this._openAccount()
 
     // The archive's VSS state is that of the wallet it was made from: a file restore knows no server version.
     forgetVssState(account._walletDir)
@@ -222,7 +259,7 @@ export default class WalletManagerRgb extends WalletManager {
     const { client, password } = vssClientOf(vssSettings(this._config.vss, this._network), this._vssSecrets,
       { masterFingerprint, network: this._network })
 
-    this._recoverVssRestore()
+    await this._recoverVssRestore()
 
     const assertReplaceable = () => {
       if (holdsWallet(walletDir) && !options.overwrite) {
@@ -258,7 +295,7 @@ export default class WalletManagerRgb extends WalletManager {
       if (options.overwrite && holdsWallet(walletDir)) {
         replaced = restoring
 
-        this._moveClosedWallet(walletDir, replaced)
+        await this._moveClosedWallet(walletDir, replaced)
 
         syncDirectory(dataDir)
       }
@@ -266,16 +303,19 @@ export default class WalletManagerRgb extends WalletManager {
       let account
 
       try {
-        rgblib.restoreBackup(file, password, dataDir)
+        await rgblib.restoreBackup(file, password, dataDir)
 
         // Installed with the wallet: it is the server copy at `version`.
         writeVssState(walletDir, restoredVssState(client.target, version))
 
-        account = this._openAccount()
+        account = await this._openAccount()
       } catch (error) {
-        this._accounts[0]?.dispose()
+        const opened = this._accounts[0]
 
         delete this._accounts[0]
+
+        // Closed before its directory is removed: rgb-lib holds the directory until then.
+        await closeAccount(opened)
 
         if (isOpenElsewhere(error)) {
           // Another manager opened a wallet here after the move: leave it, and keep the replaced wallet aside.
@@ -329,15 +369,18 @@ export default class WalletManagerRgb extends WalletManager {
   /**
    * Disposes the wallet manager and its account, erasing the seed and the private keys from the memory. The manager
    * cannot be used afterwards.
+   *
+   * @returns {Promise<void>} Resolves once the account's rgb-lib wallet is closed and its data directory released; it
+   *   never rejects. The seed and the keys are erased before it returns.
    */
   dispose () {
-    if (this.disposed) return
+    if (this.disposed) return this._closed ?? Promise.resolve()
 
-    for (const account of Object.values(this._accounts)) {
-      account.dispose()
-    }
+    const closing = Object.values(this._accounts).map(account => account.dispose())
 
     this._accounts = Object.create(null)
+
+    this._accountOpening = null
 
     super.dispose()
 
@@ -352,6 +395,10 @@ export default class WalletManagerRgb extends WalletManager {
 
       this._vssSecrets = null
     }
+
+    this._closed = Promise.all(closing).then(() => undefined)
+
+    return this._closed
   }
 
   /**
@@ -378,11 +425,11 @@ export default class WalletManagerRgb extends WalletManager {
    * @param {string} destination - Where to move it.
    * @throws {Error} rgb-lib's `WalletAlreadyOpen` if another wallet manager has the wallet open.
    */
-  _moveClosedWallet (walletDir, destination) {
+  async _moveClosedWallet (walletDir, destination) {
     let probe = null
 
     try {
-      probe = new WalletAccountRgb(this.seed, { ...this._config, network: this._network })
+      probe = await this._probe()
     } catch (error) {
       // A wallet that does not open (damaged, or from another rgb-lib) is still replaced; an open one is not.
       if (isOpenElsewhere(error)) throw error
@@ -392,8 +439,18 @@ export default class WalletManagerRgb extends WalletManager {
       // Moved while the probe holds the lock, so no other manager can open it in between.
       fs.renameSync(walletDir, destination)
     } finally {
-      probe?.dispose()
+      await closeAccount(probe)
     }
+  }
+
+  /**
+   * Opens the wallet in the data directory with an account of its own, to hold rgb-lib's lock on it.
+   *
+   * @private
+   * @returns {Promise<WalletAccountRgb>} The account; close it with `closeAccount`.
+   */
+  async _probe () {
+    return WalletAccountRgb._opened(new WalletAccountRgb(this.seed, { ...this._config, network: this._network }))
   }
 
   /**
@@ -402,7 +459,7 @@ export default class WalletManagerRgb extends WalletManager {
    *
    * @private
    */
-  _recoverVssRestore () {
+  async _recoverVssRestore () {
     const walletDir = path.join(this._config.dataDir, this._masterFingerprint())
     const restoring = `${walletDir}${RESTORING_SUFFIX}`
 
@@ -414,7 +471,7 @@ export default class WalletManagerRgb extends WalletManager {
       let probe = null
 
       try {
-        probe = new WalletAccountRgb(this.seed, { ...this._config, network: this._network })
+        probe = await this._probe()
       } catch (error) {
         // Another process holds the directory (a restore of its own, say): recover once it is done.
         if (isOpenElsewhere(error)) return
@@ -425,7 +482,7 @@ export default class WalletManagerRgb extends WalletManager {
         fs.rmSync(walletDir, { recursive: true, force: true })
         fs.renameSync(restoring, walletDir)
       } finally {
-        probe?.dispose()
+        await closeAccount(probe)
       }
     }
 
@@ -434,7 +491,7 @@ export default class WalletManagerRgb extends WalletManager {
 
   /** @private */
   _assertNoAccount () {
-    if (this._accounts[0]) {
+    if (this._accounts[0] || this._accountOpening) {
       throw new AssertionError('The account is already open: restore the backup before calling getAccount().')
     }
   }

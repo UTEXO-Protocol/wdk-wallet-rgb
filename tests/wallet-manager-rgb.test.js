@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
-import { fake } from './__mocks__/rgb-lib-bare.js'
+import { fake } from './__mocks__/rgb-lib.js'
 import WalletManagerRgb, { checkIndexerUrl, WalletAccountRgb } from '../index.js'
 import { ENDPOINTS, MNEMONIC } from './helpers.js'
 
@@ -52,7 +52,7 @@ describe('WalletManagerRgb', () => {
   test('checkIndexerUrl returns the protocol for a network, ValueError otherwise', async () => {
     expect(await checkIndexerUrl('tcp://127.0.0.1:50001', { network: 'utexo' })).toBe('Electrum')
     expect(fake.checkedIndexers.at(-1)).toEqual({ url: 'tcp://127.0.0.1:50001', bitcoindAuth: null, network: 'Signet' })
-    await expect(checkIndexerUrl('tcp://wrong:1', { network: 'regtest' })).rejects.toThrow(/not usable for regtest.*InvalidIndexer/)
+    await expect(checkIndexerUrl('tcp://wrong:1', { network: 'regtest' })).rejects.toThrow(/not usable for regtest: Invalid indexer/)
     await expect(checkIndexerUrl('ftp://x', { network: 'regtest' })).rejects.toThrow(ValueError)
     await expect(checkIndexerUrl('tcp://x:1', { network: 'nope' })).rejects.toThrow(ValueError)
     expect(fake.checkedIndexers).toHaveLength(2)
@@ -197,7 +197,7 @@ describe('WalletManagerRgb', () => {
     const account = await m.getAccount()
     fake.wallets.at(-1).results.getBtcBalance = { vanilla: { settled: 0n } }
     await account.getBalance()
-    // rgb-lib-bare takes the lock bounds as BigInt
+    // rgb-lib takes the lock bounds as BigInt
     expect(fake.wallets.at(-1).online.options.evmChains).toEqual({
       421614: { rpcUrl: 'http://127.0.0.1:8545', minMintLockBlocks: 2n, maxMintLockBlocks: 100n }
     })
@@ -237,14 +237,34 @@ describe('WalletManagerRgb', () => {
     await expect(manager.restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })).rejects.toThrow(/already open/)
   })
 
+  test('getAccount fails, and can be retried, while another wallet manager has the wallet open', async () => {
+    const other = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir, ...ENDPOINTS })
+    const account = await other.getAccount()
+    await expect(manager.getAccount()).rejects.toMatchObject({ code: 'WalletAlreadyOpen' })
+    other.dispose()
+    await account._closing
+    expect(await manager.getAccount()).toBeDefined()
+  })
+
+  test('the package maps #rgb-lib to the napi bindings of each runtime', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    expect(pkg.imports['#rgb-lib']).toEqual({ bare: '@rgb-tools/rgb-lib-bare', default: 'rgb-lib' })
+    for (const name of ['@rgb-tools/rgb-lib-bare', 'rgb-lib']) {
+      expect(pkg.peerDependenciesMeta[name]).toEqual({ optional: true })
+    }
+  })
+
   test('dispose frees the wallet and erases the key and the seed', async () => {
     const account = await manager.getAccount()
     const seed = manager.seed
-    manager.dispose()
-    expect(fake.wallets[0].dropped).toBe(true)
+    const closed = manager.dispose()
     expect(account.keyPair.privateKey).toBeNull()
     expect(seed.every(byte => byte === 0)).toBe(true)
     expect(manager.seed).toBeUndefined()
+    expect(fake.wallets[0].closed).toBe(false)
+    await expect(closed).resolves.toBeUndefined()
+    expect(fake.wallets[0].closed).toBe(true)
+    await expect(manager.dispose()).resolves.toBeUndefined()
   })
 
   test('dispose leaves a seed buffer owned by the caller intact', async () => {

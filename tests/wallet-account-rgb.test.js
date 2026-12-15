@@ -6,7 +6,7 @@ import { join } from 'path'
 import { AssertionError, DisposalError, MaximumFeeExceededError, NoSuchElementError, ValueError } from '@tetherto/wdk-wallet'
 import { base58, hex } from '@scure/base'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'fs'
-import { fake } from './__mocks__/rgb-lib-bare.js'
+import { fake, rgbLibError } from './__mocks__/rgb-lib.js'
 import WalletManagerRgb, { WalletAccountReadOnlyRgb, WalletAccountRgb } from '../index.js'
 import { buildPsbt, ENDPOINTS, isFinalized, MNEMONIC, RECIPIENT, RECIPIENT_SCRIPT, witnessRecipientId } from './helpers.js'
 
@@ -41,7 +41,7 @@ describe('WalletAccountRgb', () => {
     expect(fake.wallets).toHaveLength(count)
   })
 
-  test('constructor failure after opening drops the native wallet and destroys the signer', () => {
+  test('constructor failure opens no native wallet and destroys the signer', () => {
     let failedAccount
     const originalDispose = WalletAccountRgb.prototype.dispose
     const dispose = jest.spyOn(WalletAccountRgb.prototype, 'dispose').mockImplementationOnce(function () {
@@ -53,9 +53,10 @@ describe('WalletAccountRgb', () => {
     })
     const copy = Uint8Array.from(seed)
     try {
+      const count = fake.wallets.length
       expect(() => new WalletAccountRgb(seed, { network: 'regtest', dataDir, ...ENDPOINTS }))
         .toThrow('key derivation failed')
-      expect(fake.wallets.at(-1).dropped).toBe(true)
+      expect(fake.wallets).toHaveLength(count)
       expect(failedAccount._signer).toBe(null)
       expect(seed).toEqual(copy)
     } finally {
@@ -86,8 +87,8 @@ describe('WalletAccountRgb', () => {
   })
 
   test('sendEnd propagates cancellation and retryable errors without automatically failing the batch', async () => {
-    for (const message of ['RgbLib(SendCancelled)', 'RgbLib(ProxyError)']) {
-      const error = new Error(message)
+    for (const code of ['SendCancelled', 'Proxy']) {
+      const error = rgbLibError(code)
       wallet.results.sendEnd = error
       await expect(account.sendEnd({ signedPsbt: 'signed' })).rejects.toBe(error)
     }
@@ -158,16 +159,16 @@ describe('WalletAccountRgb', () => {
       await account.getBalance()
       expect(last('getBtcBalance').slice(1)).toEqual([{ id: 1n }, false])
       await account.getTransactionReceipt('a')
-      account.listTransactions()
+      await account.listTransactions()
       expect(wallet.calls.filter(c => c[0] === 'listTransactions').map(c => c.slice(1)))
         .toEqual([[{ id: 1n }, false], [{ id: 1n }, false]])
-      account.listUnspents(true)
+      await account.listUnspents(true)
       expect(last('listUnspents').slice(1)).toEqual([{ id: 1n }, true, false])
       await account.registerWallet()
       expect(last('getBtcBalance').slice(1)).toEqual([{ id: 1n }, false])
-      account.refresh('rgb:asset')
+      await account.refresh('rgb:asset')
       expect(last('refresh').slice(1)).toEqual([{ id: 1n }, 'rgb:asset', [], false])
-      account.failTransfers({ batchTransferIdx: 3 })
+      await account.failTransfers({ batchTransferIdx: 3 })
       expect(last('failTransfers').slice(1)).toEqual([{ id: 1n }, 3n, false, false])
     })
 
@@ -175,19 +176,19 @@ describe('WalletAccountRgb', () => {
       expect(await account.getBalance({ skipSync: true })).toBe(7n)
       expect(last('getBtcBalance').slice(1)).toEqual([null, true])
       expect(await account.getTransactionReceipt('a', { skipSync: true })).toEqual({ txid: 'a' })
-      expect(account.listTransactions({ skipSync: true })).toEqual([{ txid: 'a' }])
+      expect(await account.listTransactions({ skipSync: true })).toEqual([{ txid: 'a' }])
       expect(last('listTransactions').slice(1)).toEqual([null, true])
-      account.listUnspents(false, { skipSync: true })
+      await account.listUnspents(false, { skipSync: true })
       expect(last('listUnspents').slice(1)).toEqual([null, false, true])
       expect((await account.registerWallet({ skipSync: true })).btcBalance).toEqual({ vanilla: { settled: 7n } })
       expect(last('getBtcBalance').slice(1)).toEqual([null, true])
       expect(wallet.calls.some(c => c[0] === 'goOnline')).toBe(false)
     })
 
-    test('refresh and failTransfers pass skipSync, still online', () => {
-      account.refresh(undefined, { skipSync: true })
+    test('refresh and failTransfers pass skipSync, still online', async () => {
+      await account.refresh(undefined, { skipSync: true })
       expect(last('refresh').slice(1)).toEqual([{ id: 1n }, null, [], true])
-      account.failTransfers({ batchTransferIdx: 3, skipSync: true })
+      await account.failTransfers({ batchTransferIdx: 3, skipSync: true })
       expect(last('failTransfers').slice(1)).toEqual([{ id: 1n }, 3n, false, true])
     })
 
@@ -208,10 +209,10 @@ describe('WalletAccountRgb', () => {
 
     test('a non-boolean skipSync is refused', async () => {
       await expect(account.getBalance({ skipSync: 'yes' })).rejects.toThrow(ValueError)
-      expect(() => account.listTransactions({ skipSync: 1 })).toThrow(ValueError)
-      expect(() => account.refresh(null, { skipSync: 'false' })).toThrow(ValueError)
-      expect(() => account.listUnspents(false, { skipSync: null })).toThrow(ValueError)
-      expect(() => account.failTransfers({ skipSync: 'true' })).toThrow(ValueError)
+      await expect(account.listTransactions({ skipSync: 1 })).rejects.toThrow(ValueError)
+      await expect(account.refresh(null, { skipSync: 'false' })).rejects.toThrow(ValueError)
+      await expect(account.listUnspents(false, { skipSync: null })).rejects.toThrow(ValueError)
+      await expect(account.failTransfers({ skipSync: 'true' })).rejects.toThrow(ValueError)
       await expect(account.sendBtcBegin({ to: RECIPIENT, value: 1000, feeRate: 1, skipSync: 1 })).rejects.toThrow(ValueError)
       await expect(account.createUtxos({ feeRate: 1, skipSync: 0 })).rejects.toThrow(ValueError)
       // refused before going online
@@ -321,10 +322,10 @@ describe('WalletAccountRgb', () => {
 
     test('attaches a failed cleanup to the original error', async () => {
       wallet.results.sendBegin = { psbt: rgbPsbt(6000n), batchTransferIdx: 8n, details: {} }
-      wallet.results.failTransfers = new Error('RgbLib(Proxy)')
+      wallet.results.failTransfers = rgbLibError('Proxy', 'Proxy error')
       const error = await account.transfer({ token: 'rgb:asset', recipient: invoice, amount: 10, feeRate: 3 }).catch(e => e)
       expect(error).toBeInstanceOf(MaximumFeeExceededError)
-      expect(error.cleanupError.message).toBe('RgbLib(Proxy)')
+      expect(error.cleanupError.code).toBe('Proxy')
     })
 
     describe('witness invoice', () => {
@@ -415,38 +416,39 @@ describe('WalletAccountRgb', () => {
     await expect(account.receiveAsset({ amount: 1.5 })).rejects.toThrow(ValueError)
     await expect(account.createUtxos({ size: 999.5, feeRate: 1 })).rejects.toThrow(ValueError)
     await expect(account.burn({ assetId: 'rgb:asset', amount: '1e3', feeRate: 1 })).rejects.toThrow(ValueError)
-    expect(() => account.issueAssetNia({ ticker: 'T', name: 'T', precision: 0, amounts: [0.5] })).toThrow(ValueError)
+    await expect(account.issueAssetNia({ ticker: 'T', name: 'T', precision: 0, amounts: [0.5] })).rejects.toThrow(ValueError)
   })
 
   test('issuance and burn pass BigInt to rgb-lib', async () => {
-    wallet.results.issueAssetNIA = { assetId: 'rgb:new' }
-    account.issueAssetNia({ ticker: 'T', name: 'Token', precision: 2, amounts: [100, 2n ** 64n - 1n] })
-    expect(wallet.calls.find(c => c[0] === 'issueAssetNIA').slice(1)).toEqual(['T', 'Token', 2n, [100n, 2n ** 64n - 1n]])
-    wallet.results.issueAssetIFA = { assetId: 'rgb:ifa' }
-    account.issueAssetIfa({ ticker: 'I', name: 'Ifa', precision: 0, amounts: [10], inflationAmounts: [5] })
-    expect(wallet.calls.find(c => c[0] === 'issueAssetIFA').slice(1))
+    wallet.results.issueAssetNia = { assetId: 'rgb:new' }
+    expect(await account.issueAssetNia({ ticker: 'T', name: 'Token', precision: 2, amounts: [100, 2n ** 64n - 1n] }))
+      .toEqual({ assetId: 'rgb:new' })
+    expect(wallet.calls.find(c => c[0] === 'issueAssetNia').slice(1)).toEqual(['T', 'Token', 2n, [100n, 2n ** 64n - 1n]])
+    wallet.results.issueAssetIfa = { assetId: 'rgb:ifa' }
+    await account.issueAssetIfa({ ticker: 'I', name: 'Ifa', precision: 0, amounts: [10], inflationAmounts: [5] })
+    expect(wallet.calls.find(c => c[0] === 'issueAssetIfa').slice(1))
       .toEqual(['I', 'Ifa', 0n, [10n], [5n], null, false, null, false])
-    wallet.results.burnBegin = new Error('RgbLib(UnsupportedBurn)')
-    await expect(account.burn({ assetId: 'rgb:asset', amount: 7, reason: 'ab'.repeat(32), feeRate: 2 })).rejects.toThrow(/UnsupportedBurn/)
+    wallet.results.burnBegin = rgbLibError('UnsupportedBurn')
+    await expect(account.burn({ assetId: 'rgb:asset', amount: 7, reason: 'ab'.repeat(32), feeRate: 2 })).rejects.toMatchObject({ code: 'UnsupportedBurn' })
     expect(wallet.calls.find(c => c[0] === 'burnBegin').slice(2)).toEqual(['rgb:asset', 7n, 'ab'.repeat(32), 2n, 1n, false])
   })
 
   test('sync passes a vanilla lookback as BigInt and leaves the caller\'s options as they are', async () => {
     for (const lookback of [20, 20n, '20']) {
       const options = { keychain: { Vanilla: { lookback } }, strategy: 'FullSync' }
-      account.sync(options)
+      await account.sync(options)
       expect(wallet.calls.at(-1)[2]).toEqual({ keychain: { Vanilla: { lookback: 20n } }, strategy: 'FullSync' })
       expect(options.keychain.Vanilla.lookback).toBe(lookback)
     }
-    account.sync({ keychain: 'Colored', strategy: 'FastSync' })
+    await account.sync({ keychain: 'Colored', strategy: 'FastSync' })
     expect(wallet.calls.at(-1)[2]).toEqual({ keychain: 'Colored', strategy: 'FastSync' })
-    expect(() => account.sync({ keychain: { Vanilla: { lookback: 1.5 } }, strategy: 'FullSync' })).toThrow(ValueError)
+    await expect(account.sync({ keychain: { Vanilla: { lookback: 1.5 } }, strategy: 'FullSync' })).rejects.toThrow(ValueError)
   })
 
   test('createUtxos takes the number of utxos as number, bigint or string, between 1 and 255', async () => {
-    wallet.results.createUtxosBegin = new Error('RgbLib(InsufficientBitcoins)')
+    wallet.results.createUtxosBegin = rgbLibError('InsufficientBitcoins')
     for (const num of [5, 5n, '5']) {
-      await expect(account.createUtxos({ num, size: 1000n, feeRate: 1 })).rejects.toThrow(/InsufficientBitcoins/)
+      await expect(account.createUtxos({ num, size: 1000n, feeRate: 1 })).rejects.toMatchObject({ code: 'InsufficientBitcoins' })
       expect(wallet.calls.at(-1).slice(2, 4)).toEqual([false, 5n])
     }
     for (const num of [0, 256n, 1.5, 'five']) {
@@ -458,6 +460,42 @@ describe('WalletAccountRgb', () => {
     await expect(account.burn({ assetId: 'rgb:asset', amount: 1, reason: 'not hex' })).rejects.toThrow(ValueError)
     await expect(account.burn({ assetId: 'rgb:asset', amount: 1, reason: 'ab'.repeat(31) })).rejects.toThrow(ValueError)
     expect(wallet.calls.some(c => c[0] === 'burnBegin')).toBe(false)
+  })
+
+  test('the operations that build, sign and broadcast a psbt run one after the other', async () => {
+    const psbt = buildPsbt(seed, {
+      inputs: [{ coin: 1, index: 3, amount: 100_000n }],
+      outputs: [{ script: RECIPIENT_SCRIPT, amount: 30_000n }, { coin: 1, index: 4, amount: 69_000n }]
+    })
+    wallet.results.sendBtcBegin = psbt
+    let sent = 0
+    wallet.results.sendBtcEnd = () => `txid${sent++}`
+    const results = await Promise.all([
+      account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 }),
+      account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 })
+    ])
+    expect(results.map(r => r.hash)).toEqual(['txid0', 'txid1'])
+    expect(wallet.calls.map(c => c[0]).filter(name => name.startsWith('sendBtc')))
+      .toEqual(['sendBtcBegin', 'sendBtcEnd', 'sendBtcBegin', 'sendBtcEnd'])
+  })
+
+  test('a wallet opened again right after dispose waits for rgb-lib to release it', async () => {
+    account.dispose()
+    const again = await WalletAccountRgb.at(seed, { network: 'regtest', dataDir, ...ENDPOINTS })
+    expect(fake.wallets).toHaveLength(2)
+    expect(fake.wallets[0].closed).toBe(true)
+    await again.dispose()
+  })
+
+  test('dispose resolves once rgb-lib has closed the wallet, and a shared wallet stays open', async () => {
+    const readOnly = await account.toReadOnlyAccount()
+    await expect(readOnly.dispose()).resolves.toBeUndefined()
+    expect(wallet.closed).toBe(false)
+    const closed = account.dispose()
+    expect(wallet.closed).toBe(false)
+    await closed
+    expect(wallet.closed).toBe(true)
+    expect(account.dispose()).toBe(closed)
   })
 
   test('a disposed account refuses to work', async () => {
@@ -473,7 +511,8 @@ describe('WalletAccountRgb', () => {
     expect(wallet.calls.some(c => c[0] === 'getAddress')).toBe(false)
     expect(await readOnly.getAddress()).toBe('bcrt1paddress')
     readOnly.dispose()
-    expect(wallet.dropped).toBe(false)
+    expect(wallet.closed).toBe(false)
+    expect(await account.getAddress()).toBe('bcrt1paddress')
   })
 
   describe('signTransaction and signPsbt', () => {
@@ -606,33 +645,33 @@ describe('WalletAccountRgb', () => {
       expect(await account.drainToEnd({ signedPsbt: signed })).toBe('txid-drain')
     })
 
-    test('importContract, exportContract and getReceivedMint call rgb-lib', () => {
-      account.importContract({ contractPath: '/c.rgb' })
+    test('importContract, exportContract and getReceivedMint call rgb-lib', async () => {
+      await account.importContract({ contractPath: '/c.rgb' })
       expect(wallet.calls.at(-1)).toEqual(['importContract', '/c.rgb', []])
       wallet.results.exportContract = '/out/c.rgb'
-      expect(account.exportContract({ assetId: 'rgb:asset', destinationDir: '/out' })).toBe('/out/c.rgb')
-      wallet.results.getReceivedMint = null
-      expect(account.getReceivedMint('utxob:abc')).toBe(null)
+      expect(await account.exportContract({ assetId: 'rgb:asset', destinationDir: '/out' })).toBe('/out/c.rgb')
+      wallet.results.getReceivedMint = []
+      expect(await account.getReceivedMint('utxob:abc')).toEqual([])
       expect(wallet.calls.at(-1)).toEqual(['getReceivedMint', 'utxob:abc'])
     })
 
-    test('getConsignment reads the consignment of a transfer inside the data directory', () => {
+    test('getConsignment reads the consignment of a transfer inside the data directory', async () => {
       const dir = join(dataDir, 'transfers', 'x')
       mkdirSync(dir, { recursive: true })
       const file = join(dir, 'consignment_out')
       writeFileSync(file, Uint8Array.from([1, 2, 3]))
       wallet.results.listTransfers = [{ txid: 'aa', consignmentPath: file }, { txid: 'aa', consignmentPath: file }]
-      expect(account.getConsignmentPath('rgb:asset', 'aa')).toBe(realpathSync(file))
+      expect(await account.getConsignmentPath('rgb:asset', 'aa')).toBe(realpathSync(file))
       expect(wallet.calls.at(-1).slice(1)).toEqual([{ Id: 'rgb:asset' }, { Txid: 'aa' }])
-      expect(account.getConsignment('rgb:asset', 'aa')).toBe('AQID')
-      expect(account.inspectConsignment({ assetId: 'rgb:asset', txid: 'aa' })).toEqual({ assetId: 'rgb:asset' })
+      expect(await account.getConsignment('rgb:asset', 'aa')).toBe('AQID')
+      expect(await account.inspectConsignment({ assetId: 'rgb:asset', txid: 'aa' })).toEqual({ assetId: 'rgb:asset' })
       expect(fake.inspected.at(-1)).toEqual({ path: realpathSync(file), bundleFilter: { Witness: 'aa' } })
-      account.inspectConsignment({ consignmentPath: '/elsewhere.rgb' })
+      await account.inspectConsignment({ consignmentPath: '/elsewhere.rgb' })
       expect(fake.inspected.at(-1)).toEqual({ path: '/elsewhere.rgb', bundleFilter: 'Terminals' })
       wallet.results.listTransfers = [{ txid: 'aa', consignmentPath: tmpdir() }]
-      expect(() => account.getConsignmentPath('rgb:asset', 'aa')).toThrow(ValueError)
+      await expect(account.getConsignmentPath('rgb:asset', 'aa')).rejects.toThrow(ValueError)
       wallet.results.listTransfers = []
-      expect(() => account.getConsignment('rgb:asset', 'aa')).toThrow(NoSuchElementError)
+      await expect(account.getConsignment('rgb:asset', 'aa')).rejects.toThrow(NoSuchElementError)
     })
   })
 
@@ -689,41 +728,44 @@ describe('WalletAccountRgb', () => {
 
     test('reads: getTransfers pages, getTransferReceipt, decodeRGBInvoice, estimateFeeRate, registerWallet', async () => {
       wallet.results.listTransfers = [{ txid: 'a' }, { txid: 'b' }, { txid: 'c' }]
-      expect(account.getTransfers({ limit: 1, skip: 1 })).toEqual([{ txid: 'b' }])
+      expect(await account.getTransfers({ limit: 1, skip: 1 })).toEqual([{ txid: 'b' }])
       expect(await account.getTransferReceipt('c')).toEqual({ txid: 'c' })
       expect(await account.getTransferReceipt('z')).toBe(null)
-      expect(account.decodeRGBInvoice({ invoice }).recipientId).toBe('bcrt:utxob:abc')
+      expect((await account.decodeRGBInvoice({ invoice })).recipientId).toBe('bcrt:utxob:abc')
+      await expect(account.decodeRgbInvoice('rgb:nope')).rejects.toMatchObject({ code: 'InvalidInvoice' })
       expect(await account.estimateFeeRate(1)).toBe(2)
       wallet.results.getBtcBalance = { vanilla: { settled: 5n } }
       expect(await account.registerWallet()).toEqual({ address: 'bcrt1paddress', btcBalance: { vanilla: { settled: 5n } } })
-      expect(account.getRgbWallet()).toBe(account._wallet)
+      const rgbWallet = await account.getRgbWallet()
+      expect(await rgbWallet.getAddress()).toBe('bcrt1paddress')
+      expect((await account.getRgbOnline()).id).toBe(1n)
     })
 
     test('refreshWallet, syncWallet, failTransfers by index, receive expiration, IFA reject list, createUtxos upTo', async () => {
-      account.refreshWallet()
+      await account.refreshWallet()
       expect(wallet.calls.at(-1)[0]).toBe('refresh')
-      account.syncWallet()
+      await account.syncWallet()
       expect(wallet.calls.slice(-2).map(c => c[2])).toEqual([
         { keychain: 'Colored', strategy: 'FullSync' },
         { keychain: { Vanilla: { lookback: 0n } }, strategy: 'FullSync' }
       ])
-      account.failTransfers('7')
+      await account.failTransfers('7')
       expect(wallet.calls.at(-1).slice(2)).toEqual([7n, false, false])
       wallet.results.blindReceive = { invoice: 'rgb:blind' }
       await account.receiveAsset({ expirationTimestamp: 1_900_000_000 })
       expect(wallet.calls.at(-1)[5]).toBe(1_900_000_000n)
-      wallet.results.issueAssetIFA = { assetId: 'rgb:ifa' }
-      account.issueAssetIfa({ ticker: 'I', name: 'Ifa', precision: 0, amounts: [1], rejectListUrlOpt: 'https://rl' })
+      wallet.results.issueAssetIfa = { assetId: 'rgb:ifa' }
+      await account.issueAssetIfa({ ticker: 'I', name: 'Ifa', precision: 0, amounts: [1], rejectListUrlOpt: 'https://rl' })
       expect(wallet.calls.at(-1)[6]).toBe('https://rl')
       wallet.results.createUtxosBegin = new Error('stop')
       await expect(account.createUtxos({ upTo: true, feeRate: 1 })).rejects.toThrow('stop')
       expect(wallet.calls.at(-1)[2]).toBe(true)
     })
 
-    test('restoreFromBackup restores into a directory', () => {
-      account.restoreFromBackup({ backupFilePath: '/b.rgb', password: 'pw', dataDir: '/restore' })
+    test('restoreFromBackup restores into a directory', async () => {
+      await account.restoreFromBackup({ backupFilePath: '/b.rgb', password: 'pw', dataDir: '/restore' })
       expect(fake.restored).toEqual([{ backupPath: '/b.rgb', password: 'pw', targetDir: '/restore' }])
-      expect(() => account.restoreFromBackup({ backupFilePath: '/b.rgb' })).toThrow(ValueError)
+      await expect(account.restoreFromBackup({ backupFilePath: '/b.rgb' })).rejects.toThrow(ValueError)
     })
   })
 

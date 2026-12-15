@@ -36,6 +36,7 @@ import { VssBackupClient } from './client.js'
 import { randomBytes, toHex } from './crypto.js'
 import { VssError } from './errors.js'
 import { parseVssState } from './state.js'
+import { hasRgbLibCode } from '../rgb-wallet.js'
 
 export { VssError } from './errors.js'
 export { restoredVssState, uploadBackup } from './state.js'
@@ -258,6 +259,5 @@ export function removeStaleTemporaryFiles (dir) {
 
 /** True if an rgb-lib error says that a backup archive does not open (wrong password, damaged, other wallet). */
 export function isBackupRejection (error) {
-  return /RgbLib\((WrongPassword|UnsupportedBackupVersion|InvalidFilePath|FingerprintMismatch)\b/
-    .test(String(error?.message ?? error))
+  return hasRgbLibCode(error, 'WrongPassword', 'UnsupportedBackupVersion', 'InvalidFilePath', 'FingerprintMismatch')
 }

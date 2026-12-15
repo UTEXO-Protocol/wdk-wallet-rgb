@@ -1,4 +1,4 @@
-// VSS backup and restore end to end on Bare: the native rgb-lib-bare against a real vss-server (lightningdevkit, sigs
+// VSS backup and restore end to end on Bare: the native rgb-lib bindings against a real vss-server (lightningdevkit, sigs
 // auth). Not run by Jest: start a vss-server, then `npm run test:vss-server -- http://127.0.0.1:8282/vss`, with
 // Bare 1.37 or later on the PATH. Every run uses fresh random mnemonics, so it can run against the same server again.
 import 'bare-wdk-runtime/global'
@@ -97,7 +97,7 @@ try {
 
   // --- 6. file restore, then the way out of the conflict ---
   const backupFile = path.join(root, 'file.rgb')
-  a2.createBackup({ backupPath: backupFile, password: 'pw' })
+  await a2.createBackup({ backupPath: backupFile, password: 'pw' })
   const g = await manager(PHRASE, dir('g')).restoreAccountFromBackup({ backupFilePath: backupFile, password: 'pw' })
   ok(await code(g.vssBackup()) === 'VSS_VERSION_CONFLICT', 'after a file restore an upload conflicts')
   ok(await code(g.vssBackup({ replaceVersion: 1 })) === 'VSS_VERSION_CONFLICT', 'replaceVersion with a stale version still conflicts')

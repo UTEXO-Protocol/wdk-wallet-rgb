@@ -37,11 +37,13 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      * @throws {DisposalError} If the wallet manager has been disposed.
      */
     getAccount(index?: number): Promise<WalletAccountRgb>;
+    _accountOpening: Promise<WalletAccountRgb>;
     /**
-     * Opens the account, or returns the open one.
+     * Opens the account and its rgb-lib wallet, or returns the open one. If the wallet does not open, the account is
+     * disposed.
      *
      * @private
-     * @returns {WalletAccountRgb} The account.
+     * @returns {Promise<WalletAccountRgb>} The account.
      */
     private _openAccount;
     /**
@@ -82,6 +84,15 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      */
     restoreAccountFromVss(options?: RgbVssRestoreOptions): Promise<WalletAccountRgb>;
     /**
+     * Disposes the wallet manager and its account, erasing the seed and the private keys from the memory. The manager
+     * cannot be used afterwards.
+     *
+     * @returns {Promise<void>} Resolves once the account's rgb-lib wallet is closed and its data directory released; it
+     *   never rejects. The seed and the keys are erased before it returns.
+     */
+    dispose(): Promise<void>;
+    _closed: Promise<any>;
+    /**
      * The master key fingerprint of the seed (hex): the name of the rgb-lib wallet's directory.
      *
      * @private
@@ -97,6 +108,13 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      * @throws {Error} rgb-lib's `WalletAlreadyOpen` if another wallet manager has the wallet open.
      */
     private _moveClosedWallet;
+    /**
+     * Opens the wallet in the data directory with an account of its own, to hold rgb-lib's lock on it.
+     *
+     * @private
+     * @returns {Promise<WalletAccountRgb>} The account; close it with `closeAccount`.
+     */
+    private _probe;
     /**
      * Finishes a VSS restore that a stopped process left halfway: the replaced wallet is put back if the restore did
      * not complete, and kept aside as `.vss-replaced-<time>` if it did.

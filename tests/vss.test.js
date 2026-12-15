@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSy
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { AssertionError, ValueError, WdkError } from '@tetherto/wdk-wallet'
-import { fake } from './__mocks__/rgb-lib-bare.js'
+import { fake, rgbLibError } from './__mocks__/rgb-lib.js'
 import WalletManagerRgb, { VssError, WalletAccountRgb } from '../index.js'
 import { buildAuthToken } from '../src/vss/auth.js'
 import { fetchTransport, VssBackupClient } from '../src/vss/client.js'
@@ -138,7 +138,7 @@ function vssServer () {
       if (server.afterPut) {
         const hook = server.afterPut
         server.afterPut = null
-        hook()
+        await hook()
       }
       return { status: 200, body: new Uint8Array(0) }
     }
@@ -368,7 +368,7 @@ describe('VSS backup and restore', () => {
 
     // only a file backup: the server has nothing
     wallet.results.backupInfo = true
-    account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
+    await account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
     wallet.results.backupInfo = false
     expect(await account.vssBackupInfo()).toMatchObject({ backupExists: false, knownVersion: null, backupRequired: true })
 
@@ -377,7 +377,7 @@ describe('VSS backup and restore', () => {
 
     // the wallet changes, then a file backup clears rgb-lib's flag: the server copy is still behind
     wallet.results.backupInfo = true
-    account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
+    await account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
     wallet.results.backupInfo = false
     expect(await account.vssBackupInfo()).toMatchObject({ serverVersion: 1, knownVersion: 1, backupRequired: true })
 
@@ -391,9 +391,9 @@ describe('VSS backup and restore', () => {
     wallet.results.backupInfo = false
 
     // while the upload is on the wire, the wallet changes and a file backup is made
-    server.afterPut = () => {
+    server.afterPut = async () => {
       wallet.results.backupInfo = true
-      account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
+      await account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
       wallet.results.backupInfo = false
     }
     expect(await account.vssBackup()).toEqual({ version: 1 })
@@ -420,7 +420,7 @@ describe('VSS backup and restore', () => {
 
   test('a lost response does not turn into a conflict with ourselves', async () => {
     const account = backupWrites(await walletOf(fresh()).getAccount(), 'a')
-    server.afterPut = () => { throw new Error('connection reset') }
+    server.afterPut = async () => { throw new Error('connection reset') }
     await expect(account.vssBackup()).rejects.toMatchObject({ code: 'VSS_NETWORK' })
     expect((await account.vssBackupInfo()).backupRequired).toBe(true)
     expect(await account.vssBackup()).toEqual({ version: 2 })
@@ -507,9 +507,9 @@ describe('VSS backup and restore', () => {
     mkdirSync(join(dataDir, FINGERPRINT))
     writeFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'local')
     restoreCreatesWallet()
-    fake.onOpen = () => { throw new Error(`RgbLib(WalletAlreadyOpen { path: "${dataDir}" })`) }
+    fake.onOpen = () => { throw rgbLibError('WalletAlreadyOpen', `Wallet in ${dataDir} is already open`) }
 
-    await expect(walletOf(dataDir).restoreAccountFromVss({ overwrite: true })).rejects.toThrow(/WalletAlreadyOpen/)
+    await expect(walletOf(dataDir).restoreAccountFromVss({ overwrite: true })).rejects.toMatchObject({ code: 'WalletAlreadyOpen' })
     expect(readFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('local')
     expect(fake.restored).toHaveLength(0)
   })
@@ -522,7 +522,7 @@ describe('VSS backup and restore', () => {
     writeFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'local')
     fake.onRestore = (file, password, targetDir) => {
       mkdirSync(join(targetDir, FINGERPRINT))
-      throw new Error('RgbLib(WrongPassword)')
+      throw rgbLibError('WrongPassword')
     }
 
     const manager = walletOf(dataDir)
@@ -602,8 +602,8 @@ describe('VSS backup and restore', () => {
     mkdirSync(join(busy, `${FINGERPRINT}.vss-restoring`))
     mkdirSync(join(busy, FINGERPRINT))
     writeFileSync(join(busy, FINGERPRINT, 'restore.in_progress'), '')
-    fake.onOpen = () => { throw new Error(`RgbLib(WalletAlreadyOpen { path: "${busy}" })`) }
-    await expect(walletOf(busy).restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })).rejects.toThrow(/WalletAlreadyOpen/)
+    fake.onOpen = () => { throw rgbLibError('WalletAlreadyOpen', `Wallet in ${busy} is already open`) }
+    await expect(walletOf(busy).restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })).rejects.toMatchObject({ code: 'WalletAlreadyOpen' })
     expect(readdirSync(join(busy, FINGERPRINT))).toEqual(['restore.in_progress'])
     expect(existsSync(join(busy, `${FINGERPRINT}.vss-restoring`))).toBe(true)
     fake.onOpen = null
@@ -658,7 +658,7 @@ describe('VSS backup and restore', () => {
   test('the last upload error outlives the account', async () => {
     const dataDir = fresh()
     const account = backupWrites(await walletOf(dataDir).getAccount(), 'a')
-    server.afterPut = () => { throw new Error('connection reset') }
+    server.afterPut = async () => { throw new Error('connection reset') }
     await expect(account.vssBackup()).rejects.toMatchObject({ code: 'VSS_NETWORK' })
     managers.splice(0).forEach((manager) => manager.dispose())
 

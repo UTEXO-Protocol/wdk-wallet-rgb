@@ -13,11 +13,12 @@
 // limitations under the License.
 'use strict'
 
-import { ValueError } from '@tetherto/wdk-wallet'
+import { DisposalError, ValueError } from '@tetherto/wdk-wallet'
 
-import rgblib from '@utexo/rgb-lib-bare'
 import fs from 'fs'
 import path from 'path'
+
+import rgblib from '#rgb-lib'
 
 /**
  * @typedef {'mainnet' | 'testnet' | 'testnet4' | 'signet' | 'regtest' | 'utexo' | 'signet_custom'} RgbNetwork
@@ -120,7 +121,7 @@ export function rgbLibNetworkOf (network) {
 }
 
 /**
- * Converts an integer option to the BigInt rgb-lib-bare takes.
+ * Converts an integer option to the BigInt rgb-lib takes.
  *
  * @param {number | bigint | string} value - The value.
  * @param {string} name - The option's name, for the error's message.
@@ -225,7 +226,7 @@ export async function checkIndexerUrl (indexerUrl, options = {}) {
   indexerConfig(indexerUrl)
 
   try {
-    return rgblib.checkIndexerUrl(indexerUrl, null, BITCOIN_NETWORKS[network])
+    return await rgblib.checkIndexerUrl(indexerUrl, null, BITCOIN_NETWORKS[network])
   } catch (error) {
     throw new ValueError(`The indexer is not usable for ${network}: ${error.message}`, { cause: error })
   }
@@ -256,13 +257,34 @@ export function storedReuseAddress (dataDir, masterFingerprint) {
  * @property {string} masterFingerprint - The master key fingerprint (hex).
  */
 
+// The closings of rgb-lib wallets in this process, by wallet directory: rgb-lib releases a wallet's directory once
+// its asynchronous close is done, so a wallet opened there meanwhile waits for it instead of failing with
+// `WalletAlreadyOpen`.
+const closings = new Map()
+
+/**
+ * Returns true if an rgb-lib error has one of the given codes (the rgb-lib error variant name, e.g.
+ * `'WalletAlreadyOpen'`).
+ *
+ * @param {unknown} error - The error.
+ * @param {...string} codes - The codes.
+ * @returns {boolean} True if the error has one of the codes.
+ */
+export function hasRgbLibCode (error, ...codes) {
+  return typeof error?.code === 'string' && codes.includes(error.code)
+}
+
 /**
  * A watch-only rgb-lib wallet and its online session. The wallet never holds private keys: the psbts it builds are
  * signed by the account's signer.
+ *
+ * rgb-lib's wallet is opened on first use (`open()`), as its bindings open it asynchronously. Every rgb-lib call is
+ * asynchronous; rgb-lib runs the calls on one wallet one at a time, in the order they were made.
  */
 export default class RgbWallet {
   /**
-   * Opens the rgb-lib wallet in the data directory, creating it if needed.
+   * Checks the options of an rgb-lib wallet. The wallet is opened in the data directory, and created there if needed,
+   * on first use.
    *
    * @param {Object} options - The options.
    * @param {RgbNetwork} options.network - The network.
@@ -310,8 +332,6 @@ export default class RgbWallet {
 
     const allowRecklessSchemas = !!options.allowRecklessSchemas
 
-    fs.mkdirSync(dataDir, { recursive: true })
-
     /**
      * The directory of the wallet state.
      *
@@ -319,62 +339,182 @@ export default class RgbWallet {
      */
     this.dataDir = dataDir
 
-    /**
-     * The rgb-lib-bare wallet, or null once disposed.
-     *
-     * @type {any}
-     */
-    this.wallet = new rgblib.Wallet(
-      {
-        dataDir,
-        bitcoinNetwork: BITCOIN_NETWORKS[this.network],
-        databaseType: rgblib.DatabaseType.Sqlite,
-        maxAllocationsPerUtxo: toInteger(options.maxAllocationsPerUtxo ?? 1, 'maximum allocations per utxo'),
-        supportedSchemas: options.supportedSchemas ?? defaultSchemas(this.network, allowRecklessSchemas),
-        allowRecklessSchemas,
-        addressReuseVanilla: options.reuseAddress ?? storedReuseAddress(dataDir, keys.masterFingerprint) ?? false
-      },
-      {
-        accountXpubVanilla: keys.accountXpubVanilla,
-        accountXpubColored: keys.accountXpubColored,
-        vanillaKeychain: null,
-        masterFingerprint: keys.masterFingerprint,
-        mnemonic: null,
-        witnessVersion: 'Taproot'
-      }
-    )
+    /** @private */
+    this._walletData = {
+      dataDir,
+      bitcoinNetwork: BITCOIN_NETWORKS[this.network],
+      databaseType: 'Sqlite',
+      maxAllocationsPerUtxo: toInteger(options.maxAllocationsPerUtxo ?? 1, 'maximum allocations per utxo'),
+      supportedSchemas: options.supportedSchemas ?? defaultSchemas(this.network, allowRecklessSchemas),
+      allowRecklessSchemas,
+      addressReuseVanilla: options.reuseAddress ?? storedReuseAddress(dataDir, keys.masterFingerprint) ?? false,
+      // Required by the napi bindings (rgb-lib's serde default is false).
+      addressReuseColoredAuto: false
+    }
 
     /** @private */
+    this._keys = {
+      accountXpubVanilla: keys.accountXpubVanilla,
+      accountXpubColored: keys.accountXpubColored,
+      vanillaKeychain: null,
+      masterFingerprint: keys.masterFingerprint,
+      mnemonic: null,
+      witnessVersion: 'Taproot'
+    }
+
+    /**
+     * The opening of the rgb-lib wallet, once started.
+     *
+     * @private
+     * @type {Promise<any> | null}
+     */
+    this._opening = null
+
+    /**
+     * The online session, once requested.
+     *
+     * @private
+     * @type {Promise<Object> | null}
+     */
     this._online = null
+
+    /**
+     * The tail of the queue of exclusive operations.
+     *
+     * @private
+     * @type {Promise<unknown>}
+     */
+    this._queue = Promise.resolve()
+
+    /**
+     * Resolves once the rgb-lib wallet is closed, after `dispose()`; null until then.
+     *
+     * @type {Promise<void> | null}
+     */
+    this.closed = null
   }
 
   /**
-   * Returns the online session, connecting to the indexer on first use.
+   * The directory rgb-lib keeps the wallet in.
    *
-   * @returns {Object} The online session.
+   * @private
+   * @type {string}
+   */
+  get _walletDir () {
+    return path.resolve(this.dataDir, this._keys.masterFingerprint)
+  }
+
+  /**
+   * True once the wallet is disposed.
+   *
+   * @type {boolean}
+   */
+  get disposed () {
+    return this.closed !== null
+  }
+
+  /**
+   * Returns the rgb-lib wallet, opening it (and creating it, if the data directory has none) on first use. If opening
+   * fails, the next call tries again.
+   *
+   * @returns {Promise<any>} The rgb-lib wallet.
+   * @throws {Error} rgb-lib's error if the wallet can't be opened (e.g. `WalletAlreadyOpen` if another wallet holds
+   *   the data directory).
+   */
+  open () {
+    if (this.disposed) {
+      return Promise.reject(new DisposalError('The wallet account has been disposed.'))
+    }
+
+    if (!this._opening) {
+      const opening = (async () => {
+        await closings.get(this._walletDir)
+
+        fs.mkdirSync(this.dataDir, { recursive: true })
+
+        return rgblib.Wallet.create(this._walletData, this._keys)
+      })()
+
+      this._opening = opening
+
+      opening.catch(() => {
+        if (this._opening === opening) this._opening = null
+      })
+    }
+
+    return this._opening
+  }
+
+  /**
+   * Returns the online session, connecting to the indexer on first use. If connecting fails, the next call tries
+   * again.
+   *
+   * @returns {Promise<Object>} The online session.
    */
   online () {
     if (!this._online) {
-      this._online = this.wallet.goOnline({
+      const online = this.open().then(wallet => wallet.goOnline({
         indexerConfig: indexerConfig(this.indexerUrl),
         skipConsistencyCheck: this._skipConsistencyCheck,
         vanillaSyncLookback: 0n,
         failedWitnessReceiveGraceSecs: 0n,
         proxyAuthKeys: {},
         evmChains: this._evmChains
+      }))
+
+      this._online = online
+
+      online.catch(() => {
+        if (this._online === online) this._online = null
       })
     }
+
     return this._online
   }
 
   /**
-   * Frees the rgb-lib wallet.
+   * Runs an operation made of several rgb-lib calls (e.g. a psbt built, signed, then broadcast) after the operations
+   * run before it, so their calls don't interleave.
+   *
+   * @template T
+   * @param {() => Promise<T>} operation - The operation.
+   * @returns {Promise<T>} The operation's result.
+   */
+  exclusive (operation) {
+    const run = this._queue.then(() => operation())
+
+    this._queue = run.catch(() => undefined)
+
+    return run
+  }
+
+  /**
+   * Closes the rgb-lib wallet, once the calls already made on it are done, and releases its data directory. The
+   * closing completes asynchronously: `closed` resolves once it is done.
+   *
+   * @returns {Promise<void>} The closing (`closed`).
    */
   dispose () {
-    this._online = null
-    if (this.wallet) {
-      this.wallet.drop()
-      this.wallet = null
+    if (!this.closed) {
+      const opening = this._opening
+
+      this._opening = null
+      this._online = null
+
+      if (!opening) {
+        this.closed = Promise.resolve()
+      } else {
+        const dir = this._walletDir
+        const closed = opening.then(wallet => wallet.close(), () => undefined).catch(() => undefined)
+
+        closings.set(dir, closed)
+
+        this.closed = closed.then(() => {
+          if (closings.get(dir) === closed) closings.delete(dir)
+        })
+      }
     }
+
+    return this.closed
   }
 }

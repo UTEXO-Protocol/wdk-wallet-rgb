@@ -133,30 +133,37 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
     /** @private */
     private _fixedAddress;
     /**
-     * The rgb-lib-bare wallet.
+     * Returns the rgb-lib wallet, opening it on first use.
      *
      * @protected
-     * @type {any}
+     * @returns {Promise<any>} The rgb-lib wallet.
      * @throws {DisposalError} If the account has been disposed.
      */
-    protected get _wallet(): any;
+    protected _wallet(): Promise<any>;
+    /**
+     * Throws if the account has been disposed, or the account it shares the wallet with has.
+     *
+     * @protected
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    protected _assertNotDisposed(): void;
     /**
      * Returns the wallet's online session, connecting to the indexer on first use.
      *
      * @protected
-     * @returns {Object} The online session.
+     * @returns {Promise<Object>} The online session.
      * @throws {DisposalError} If the account has been disposed.
      */
-    protected _online(): any;
+    protected _online(): Promise<any>;
     /**
      * Returns the online session for a read: none when the read skips the sync, as rgb-lib then needs no connection.
      *
      * @protected
      * @param {boolean} skipSync - Whether the read skips the sync.
-     * @returns {Object | null} The online session, or null.
+     * @returns {Promise<Object | null>} The online session, or null.
      * @throws {DisposalError} If the account has been disposed.
      */
-    protected _readOnline(skipSync: boolean): any | null;
+    protected _readOnline(skipSync: boolean): Promise<any | null>;
     /**
      * The address the account signs messages with (BIP-322).
      *
@@ -222,50 +229,50 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
      * Lists the wallet's RGB assets, grouped by schema.
      *
      * @param {string[]} [schemas] - The schemas to list (default: all).
-     * @returns {Object} The assets.
+     * @returns {Promise<Object>} The assets.
      */
-    listAssets(schemas?: string[]): any;
+    listAssets(schemas?: string[]): Promise<any>;
     /**
      * Returns the full balance of an RGB asset.
      *
      * @param {string} assetId - The asset's id.
-     * @returns {{ settled: number | bigint, future: number | bigint, spendable: number | bigint }} The balance.
+     * @returns {Promise<{ settled: bigint, future: bigint, spendable: bigint }>} The balance.
      */
-    getAssetBalance(assetId: string): {
-        settled: number | bigint;
-        future: number | bigint;
-        spendable: number | bigint;
-    };
+    getAssetBalance(assetId: string): Promise<{
+        settled: bigint;
+        future: bigint;
+        spendable: bigint;
+    }>;
     /**
      * Returns the metadata of an RGB asset.
      *
      * @param {string} assetId - The asset's id.
-     * @returns {Object} The asset's metadata (name, ticker, precision, supply, ...).
+     * @returns {Promise<Object>} The asset's metadata (name, ticker, precision, supply, ...).
      */
-    getAssetMetadata(assetId: string): any;
+    getAssetMetadata(assetId: string): Promise<any>;
     /**
      * Returns the path of the consignment of an RGB operation of the wallet (a transfer, a burn, an issuance's
      * inflation...), as rgb-lib saved it in the data directory.
      *
      * @param {string} assetId - The asset's id.
      * @param {string} txid - The operation's transaction id.
-     * @returns {string} The consignment file's path.
+     * @returns {Promise<string>} The consignment file's path.
      * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
      * @throws {ValueError} If the consignment is not a file inside the wallet's data directory.
      * @throws {DisposalError} If the account has been disposed.
      */
-    getConsignmentPath(assetId: string, txid: string): string;
+    getConsignmentPath(assetId: string, txid: string): Promise<string>;
     /**
      * Returns the consignment of an RGB operation of the wallet (e.g. the proof of a burn), as base64.
      *
      * @param {string} assetId - The asset's id.
      * @param {string} txid - The operation's transaction id.
-     * @returns {string} The consignment file's bytes, in base64.
+     * @returns {Promise<string>} The consignment file's bytes, in base64.
      * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
      * @throws {ValueError} If the consignment is not a file inside the wallet's data directory.
      * @throws {DisposalError} If the account has been disposed.
      */
-    getConsignment(assetId: string, txid: string): string;
+    getConsignment(assetId: string, txid: string): Promise<string>;
     /**
      * Inspects a consignment: the asset, and the operations committed by the selected bundles' witness transactions,
      * with their inputs and outputs. It does not validate the consignment.
@@ -277,7 +284,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
      * @param {string} [options.txid] - The operation's transaction id, to find the wallet's consignment.
      * @param {'All' | 'Terminals' | { Witness: string }} [options.bundleFilter] - The bundles to inspect (default: the
      *   bundle of `txid` if set, otherwise `'Terminals'`, the bundles nothing in the consignment builds on).
-     * @returns {Object} rgb-lib's consignment inspection.
+     * @returns {Promise<Object>} rgb-lib's consignment inspection.
      * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
      * @throws {ValueError} If neither a consignment path nor an asset and a transaction are given.
      * @throws {DisposalError} If the account has been disposed.
@@ -289,45 +296,46 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
         bundleFilter?: "All" | "Terminals" | {
             Witness: string;
         };
-    }): any;
+    }): Promise<any>;
     /**
      * Lists the wallet's RGB transfers.
      *
      * @param {string} [assetId] - If set, only lists the transfers of this asset.
-     * @returns {Object[]} The transfers.
+     * @returns {Promise<Object[]>} The transfers.
      */
-    listTransfers(assetId?: string): any[];
+    listTransfers(assetId?: string): Promise<any[]>;
     /**
      * Lists the wallet's bitcoin transactions.
      *
      * @param {RgbReadOptions} [options] - The read's options.
-     * @returns {Object[]} The transactions.
+     * @returns {Promise<Object[]>} The transactions.
      */
-    listTransactions(options?: RgbReadOptions): any[];
+    listTransactions(options?: RgbReadOptions): Promise<any[]>;
     /**
      * Lists the wallet's utxos with their RGB allocations.
      *
      * @param {boolean} [settledOnly] - If true, only lists settled allocations (default: false).
      * @param {RgbReadOptions} [options] - The read's options.
-     * @returns {Object[]} The utxos.
+     * @returns {Promise<Object[]>} The utxos.
      */
-    listUnspents(settledOnly?: boolean, options?: RgbReadOptions): any[];
+    listUnspents(settledOnly?: boolean, options?: RgbReadOptions): Promise<any[]>;
     /**
      * Decodes an RGB invoice.
      *
      * @param {string} invoice - The invoice.
-     * @returns {Object} The invoice's data.
+     * @returns {Promise<Object>} The invoice's data.
+     * @throws {Error} rgb-lib's `InvalidInvoice` (as `code`) if the invoice is not valid.
      */
-    decodeRgbInvoice(invoice: string): any;
+    decodeRgbInvoice(invoice: string): Promise<any>;
     /**
      * Decodes an RGB invoice (the 2.x form of `decodeRgbInvoice`).
      *
      * @param {{ invoice: string } | string} options - The invoice, or an object carrying it.
-     * @returns {Object} rgb-lib's invoice data.
+     * @returns {Promise<Object>} rgb-lib's invoice data.
      */
     decodeRGBInvoice(options: {
         invoice: string;
-    } | string): any;
+    } | string): Promise<any>;
     /**
      * Returns the RGB transfer a bitcoin transaction made.
      *
@@ -336,9 +344,20 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
      */
     getTransferReceipt(hash: string): Promise<any | null>;
     /**
-     * Disposes the account, freeing the native wallet unless it belongs to the account this one was created from.
+     * Disposes the account, closing the rgb-lib wallet unless it belongs to the account this one was created from. The
+     * wallet closes once the calls already made on it are done, and releases its data directory then.
+     *
+     * @returns {Promise<void>} Resolves once that wallet is closed and its data directory released; it never rejects.
+     *   Await it before another process, or another wallet, opens the same data directory.
      */
-    dispose(): void;
+    dispose(): Promise<void>;
+    /**
+     * Resolves once the rgb-lib wallet this account owned is closed and its data directory released.
+     *
+     * @protected
+     * @type {Promise<void> | undefined}
+     */
+    protected _closing: Promise<void> | undefined;
 }
 export type IWalletAccountReadOnly = import("@tetherto/wdk-wallet").IWalletAccountReadOnly;
 export type TransactionReceipt = import("@tetherto/wdk-wallet").TransactionReceipt;
