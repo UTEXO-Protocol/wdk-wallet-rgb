@@ -48,6 +48,26 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      */
     private _built;
     /**
+     * The VSS configuration, or null when VSS backup is off.
+     *
+     * @private
+     */
+    private _vss;
+    /**
+     * The VSS secrets of the seed; null if VSS is off.
+     *
+     * @private
+     * @type {import('./vss/index.js').VssSecrets | null}
+     */
+    private _vssSecrets;
+    /**
+     * The tail of the queue that runs VSS operations one at a time.
+     *
+     * @private
+     * @type {Promise<unknown>}
+     */
+    private _vssQueue;
+    /**
      * The account's index (always 0).
      *
      * @type {number}
@@ -504,6 +524,79 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * @returns {boolean} True if a new backup is needed.
      */
     backupInfo(): boolean;
+    /**
+     * Uploads the wallet's state to the VSS server of the configuration's `vss` option: rgb-lib's encrypted backup
+     * archive, encrypted again with a key derived from the seed.
+     *
+     * The upload replaces only the server version this wallet last uploaded or restored. If the server holds another
+     * one, it rejects with `VSS_VERSION_CONFLICT` and the server copy stays. If this wallet's state is the one to keep
+     * (it is the only install, and lost track of the server version, e.g. after a restore from a backup file), read the
+     * server version with `vssBackupInfo()` and upload over it with `replaceVersion`. If another install holds the newer
+     * state, restore it with `WalletManagerRgb#restoreAccountFromVss({ overwrite: true })` instead.
+     *
+     * @param {{ replaceVersion?: number }} [options] - `replaceVersion`: the server version to replace, as
+     *   `vssBackupInfo()` returned it; the upload still conflicts if the server holds another one.
+     * @returns {Promise<{ version: number }>} The server version of the new backup.
+     * @throws {VssError} `VSS_DISABLED` if VSS is off (`vss: null`, or regtest and signet_custom without `vss.url`); `VSS_VERSION_CONFLICT`, `VSS_AUTH`,
+     *   `VSS_NETWORK` or `VSS_ERROR` if the upload fails.
+     * @throws {ValueError} If `replaceVersion` is not a positive integer.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    vssBackup(options?: {
+        replaceVersion?: number;
+    }): Promise<{
+        version: number;
+    }>;
+    /**
+     * Returns what the VSS server holds for this wallet, and whether the local state needs a new upload. The server is
+     * asked for its version only, not the backup.
+     *
+     * @param {{ offline?: boolean }} [options] - `offline`: answer from the local state only, without the server
+     *   (`backupExists` and `serverVersion` are then null).
+     * @returns {Promise<{ backupExists: boolean | null, serverVersion: number | null, knownVersion: number | null,
+     *   backupRequired: boolean, lastBackupError: string | null }>} `knownVersion` is the server version this wallet
+     *   last uploaded or restored; an upload conflicts unless it equals `serverVersion`.
+     * @throws {VssError} `VSS_DISABLED` if VSS is off (`vss: null`, or regtest and signet_custom without `vss.url`); `VSS_AUTH`, `VSS_NETWORK` or
+     *   `VSS_ERROR` if the server can't be read.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    vssBackupInfo(options?: {
+        offline?: boolean;
+    }): Promise<{
+        backupExists: boolean | null;
+        serverVersion: number | null;
+        knownVersion: number | null;
+        backupRequired: boolean;
+        lastBackupError: string | null;
+    }>;
+    /**
+     * Throws if the account has been disposed.
+     *
+     * @private
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    private _assertOpen;
+    /**
+     * Records the error of a failed upload in the VSS state.
+     *
+     * @private
+     */
+    private _saveVssError;
+    /**
+     * The rgb-lib wallet's directory.
+     *
+     * @private
+     * @type {string}
+     */
+    private get _walletDir();
+    /** @private */
+    private get _vssWallet();
+    /**
+     * Runs VSS operations one at a time.
+     *
+     * @private
+     */
+    private _vssOperation;
     /**
      * Returns the rgb-lib-bare wallet, to reach rgb-lib methods the account does not wrap. Its methods follow
      * `@utexo/rgb-lib-bare` (online session first, integers as BigInt). A psbt from one of its `*Begin` methods can be

@@ -1,9 +1,6 @@
-/** @typedef {import('@tetherto/wdk-wallet').FeeRates} FeeRates */
-/** @typedef {import('./wallet-account-read-only-rgb.js').RgbWalletConfig} RgbWalletConfig */
 /**
- * @typedef {Object} RgbRestoreOptions
- * @property {string} backupFilePath - The path of the encrypted backup file.
- * @property {string} password - The backup's password.
+ * @typedef {Object} RgbVssRestoreOptions
+ * @property {boolean} [overwrite] - If true, replaces a wallet the data directory already holds (default: false).
  */
 export default class WalletManagerRgb extends WalletManager<import("@tetherto/wdk-wallet").ISigner> {
     /**
@@ -25,6 +22,13 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      */
     private _network;
     /**
+     * The VSS secrets of the seed; null if VSS is off.
+     *
+     * @private
+     * @type {import('./vss/index.js').VssSecrets | null}
+     */
+    private _vssSecrets;
+    /**
      * Returns the wallet account. RGB wallets have a single account (index 0).
      *
      * @param {number} [index] - The index of the account to get (must be 0).
@@ -33,6 +37,13 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      * @throws {DisposalError} If the wallet manager has been disposed.
      */
     getAccount(index?: number): Promise<WalletAccountRgb>;
+    /**
+     * Opens the account, or returns the open one.
+     *
+     * @private
+     * @returns {WalletAccountRgb} The account.
+     */
+    private _openAccount;
     /**
      * Returns the wallet account at a specific derivation path.
      *
@@ -51,6 +62,50 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      * @throws {DisposalError} If the wallet manager has been disposed.
      */
     restoreAccountFromBackup(options?: RgbRestoreOptions): Promise<WalletAccountRgb>;
+    /**
+     * Restores the wallet's state from its VSS backup (see `WalletAccountRgb#vssBackup`) into the data directory, then
+     * returns the wallet account. Call it before `getAccount()`.
+     *
+     * If the data directory already holds the wallet, the restore is refused unless `overwrite` is true; then the
+     * wallet is replaced, and put back if the backup does not open. The replaced wallet is kept, as
+     * `<dataDir>/<masterFingerprint>.vss-replaced-<time>`: delete it once the restored wallet is checked. If the process
+     * stops during the replacement, the next `getAccount()` or restore puts the wallet back.
+     *
+     * @param {RgbVssRestoreOptions} [options] - The restore's options.
+     * @returns {Promise<WalletAccountRgb>} The account.
+     * @throws {VssError} `VSS_DISABLED` if VSS is off (`vss: null`, or regtest and signet_custom without `vss.url`); `VSS_BACKUP_NOT_FOUND` if the server
+     *   has no backup of this wallet; `INVALID_BACKUP` if it does not open with this seed; `VSS_AUTH`,
+     *   `VSS_NETWORK` or `VSS_ERROR` if the download fails.
+     * @throws {AssertionError} If the account is already open, or the data directory holds the wallet and `overwrite`
+     *   is not true.
+     * @throws {DisposalError} If the wallet manager has been disposed.
+     */
+    restoreAccountFromVss(options?: RgbVssRestoreOptions): Promise<WalletAccountRgb>;
+    /**
+     * The master key fingerprint of the seed (hex): the name of the rgb-lib wallet's directory.
+     *
+     * @private
+     */
+    private _masterFingerprint;
+    /**
+     * Moves a wallet directory away, after checking that no other wallet manager has it open: rgb-lib keeps the
+     * directory locked while a wallet is open, and moving it would leave that manager writing into the moved copy.
+     *
+     * @private
+     * @param {string} walletDir - The wallet directory.
+     * @param {string} destination - Where to move it.
+     * @throws {Error} rgb-lib's `WalletAlreadyOpen` if another wallet manager has the wallet open.
+     */
+    private _moveClosedWallet;
+    /**
+     * Finishes a VSS restore that a stopped process left halfway: the replaced wallet is put back if the restore did
+     * not complete, and kept aside as `.vss-replaced-<time>` if it did.
+     *
+     * @private
+     */
+    private _recoverVssRestore;
+    /** @private */
+    private _assertNoAccount;
     /** @private */
     private _guardDisposed;
 }
@@ -65,6 +120,12 @@ export type RgbRestoreOptions = {
      * - The backup's password.
      */
     password: string;
+};
+export type RgbVssRestoreOptions = {
+    /**
+     * - If true, replaces a wallet the data directory already holds (default: false).
+     */
+    overwrite?: boolean;
 };
 import WalletManager from '@tetherto/wdk-wallet';
 import WalletAccountRgb from './wallet-account-rgb.js';
