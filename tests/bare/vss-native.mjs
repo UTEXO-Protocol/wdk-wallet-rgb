@@ -88,7 +88,8 @@ const dir = (n) => {
 }
 const managers = []
 const manager = (dataDir, vss = { url: 'https://vss.test/vss', transport }) => {
-  const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir, ...ENDPOINTS, vss })
+  // one address per wallet, so the address tells whether a restore brought the same wallet back
+  const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir, ...ENDPOINTS, vss, reuseAddress: true })
   managers.push(m)
   return m
 }

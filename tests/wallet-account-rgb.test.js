@@ -122,8 +122,8 @@ describe('WalletAccountRgb', () => {
     expect(wallet.calls.filter(c => c[0] === 'getAddress')).toHaveLength(2)
   })
 
-  test('the wallet reuses its vanilla address by default', () => {
-    expect(wallet.walletData.addressReuseVanilla).toBe(true)
+  test('the wallet does not reuse its vanilla address by default, as in rgb-lib', () => {
+    expect(wallet.walletData.addressReuseVanilla).toBe(false)
   })
 
   test('sign and verify with BIP-322', async () => {
@@ -141,6 +141,89 @@ describe('WalletAccountRgb', () => {
     wallet.results.getAssetBalance = { settled: 42n, future: 42n, spendable: 42n }
     expect(await account.getBalance()).toBe(1500n)
     expect(await account.getTokenBalance('rgb:asset')).toBe(42n)
+  })
+
+  describe('skipSync', () => {
+    const last = name => wallet.calls.filter(c => c[0] === name).at(-1)
+
+    beforeEach(() => {
+      wallet.results.getBtcBalance = { vanilla: { settled: 7n } }
+      wallet.results.listTransactions = [{ txid: 'a' }]
+      wallet.results.listUnspents = []
+      wallet.results.refresh = {}
+      wallet.results.failTransfers = false
+    })
+
+    test('reads sync with the indexer by default, as in rgb-lib', async () => {
+      await account.getBalance()
+      expect(last('getBtcBalance').slice(1)).toEqual([{ id: 1n }, false])
+      await account.getTransactionReceipt('a')
+      account.listTransactions()
+      expect(wallet.calls.filter(c => c[0] === 'listTransactions').map(c => c.slice(1)))
+        .toEqual([[{ id: 1n }, false], [{ id: 1n }, false]])
+      account.listUnspents(true)
+      expect(last('listUnspents').slice(1)).toEqual([{ id: 1n }, true, false])
+      await account.registerWallet()
+      expect(last('getBtcBalance').slice(1)).toEqual([{ id: 1n }, false])
+      account.refresh('rgb:asset')
+      expect(last('refresh').slice(1)).toEqual([{ id: 1n }, 'rgb:asset', [], false])
+      account.failTransfers({ batchTransferIdx: 3 })
+      expect(last('failTransfers').slice(1)).toEqual([{ id: 1n }, 3n, false, false])
+    })
+
+    test('reads with skipSync read the database without going online', async () => {
+      expect(await account.getBalance({ skipSync: true })).toBe(7n)
+      expect(last('getBtcBalance').slice(1)).toEqual([null, true])
+      expect(await account.getTransactionReceipt('a', { skipSync: true })).toEqual({ txid: 'a' })
+      expect(account.listTransactions({ skipSync: true })).toEqual([{ txid: 'a' }])
+      expect(last('listTransactions').slice(1)).toEqual([null, true])
+      account.listUnspents(false, { skipSync: true })
+      expect(last('listUnspents').slice(1)).toEqual([null, false, true])
+      expect((await account.registerWallet({ skipSync: true })).btcBalance).toEqual({ vanilla: { settled: 7n } })
+      expect(last('getBtcBalance').slice(1)).toEqual([null, true])
+      expect(wallet.calls.some(c => c[0] === 'goOnline')).toBe(false)
+    })
+
+    test('refresh and failTransfers pass skipSync, still online', () => {
+      account.refresh(undefined, { skipSync: true })
+      expect(last('refresh').slice(1)).toEqual([{ id: 1n }, null, [], true])
+      account.failTransfers({ batchTransferIdx: 3, skipSync: true })
+      expect(last('failTransfers').slice(1)).toEqual([{ id: 1n }, 3n, false, true])
+    })
+
+    test('bitcoin sends and utxo creation pass skipSync to rgb-lib', async () => {
+      wallet.results.sendBtcBegin = new Error('stop')
+      wallet.results.createUtxosBegin = new Error('stop')
+      await expect(account.quoteSendTransaction({ to: RECIPIENT, value: 1000, feeRate: 1, skipSync: true })).rejects.toThrow('stop')
+      expect(last('sendBtcBegin').slice(5)).toEqual([true, true])
+      await expect(account.sendTransaction({ to: RECIPIENT, value: 1000, feeRate: 1, skipSync: true })).rejects.toThrow('stop')
+      expect(last('sendBtcBegin').slice(5)).toEqual([true, true])
+      await expect(account.sendBtcBegin({ to: RECIPIENT, value: 1000, feeRate: 1, skipSync: true })).rejects.toThrow('stop')
+      expect(last('sendBtcBegin').slice(5)).toEqual([true, true])
+      await expect(account.createUtxos({ feeRate: 1, skipSync: true })).rejects.toThrow('stop')
+      expect(last('createUtxosBegin').slice(6)).toEqual([true, true])
+      await expect(account.createUtxosBegin({ feeRate: 1 })).rejects.toThrow('stop')
+      expect(last('createUtxosBegin').slice(6)).toEqual([false, true])
+    })
+
+    test('a non-boolean skipSync is refused', async () => {
+      await expect(account.getBalance({ skipSync: 'yes' })).rejects.toThrow(ValueError)
+      expect(() => account.listTransactions({ skipSync: 1 })).toThrow(ValueError)
+      expect(() => account.refresh(null, { skipSync: 'false' })).toThrow(ValueError)
+      expect(() => account.listUnspents(false, { skipSync: null })).toThrow(ValueError)
+      expect(() => account.failTransfers({ skipSync: 'true' })).toThrow(ValueError)
+      await expect(account.sendBtcBegin({ to: RECIPIENT, value: 1000, feeRate: 1, skipSync: 1 })).rejects.toThrow(ValueError)
+      await expect(account.createUtxos({ feeRate: 1, skipSync: 0 })).rejects.toThrow(ValueError)
+      // refused before going online
+      expect(wallet.calls.some(c => ['goOnline', 'getBtcBalance', 'listTransactions', 'listUnspents', 'refresh',
+        'failTransfers', 'sendBtcBegin', 'createUtxosBegin'].includes(c[0]))).toBe(false)
+    })
+
+    test('the read-only account takes skipSync too', async () => {
+      const readOnly = await account.toReadOnlyAccount()
+      expect(await readOnly.getBalance({ skipSync: true })).toBe(7n)
+      expect(last('getBtcBalance').slice(1)).toEqual([null, true])
+    })
   })
 
   test('getTransaction normalizes the receipt', async () => {

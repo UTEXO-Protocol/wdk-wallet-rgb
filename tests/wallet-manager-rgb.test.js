@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from '@jest/globals'
-import { mkdtempSync } from 'fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
@@ -117,16 +117,43 @@ describe('WalletManagerRgb', () => {
     })
   })
 
-  test('passes reuseAddress to rgb-lib, reusing the vanilla address unless it is false', async () => {
-    const open = async config => {
-      const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir: mkdtempSync(join(tmpdir(), 'wdk-rgb-')), ...ENDPOINTS, ...config })
+  describe('reuseAddress', () => {
+    const open = async (config, dataDir = mkdtempSync(join(tmpdir(), 'wdk-rgb-'))) => {
+      const m = new WalletManagerRgb(MNEMONIC, { network: 'regtest', dataDir, ...ENDPOINTS, ...config })
       await m.getAccount()
       m.dispose()
       return fake.wallets.at(-1).walletData.addressReuseVanilla
     }
-    expect(await open({})).toBe(true)
-    expect(await open({ reuseAddress: true })).toBe(true)
-    expect(await open({ reuseAddress: false })).toBe(false)
+
+    // a data directory holding a wallet rgb-lib created, as its manifest says
+    const existing = async manifest => {
+      const dataDir = mkdtempSync(join(tmpdir(), 'wdk-rgb-'))
+      await open({}, dataDir)
+      const walletDir = join(dataDir, fake.wallets.at(-1).keys.masterFingerprint)
+      mkdirSync(walletDir, { recursive: true })
+      writeFileSync(join(walletDir, 'wallet_manifest.json'), typeof manifest === 'string' ? manifest : JSON.stringify(manifest))
+      return dataDir
+    }
+
+    test('a new wallet does not reuse its vanilla address, as in rgb-lib', async () => {
+      expect(await open({})).toBe(false)
+      expect(await open({ reuseAddress: true })).toBe(true)
+      expect(await open({ reuseAddress: false })).toBe(false)
+    })
+
+    test('an existing wallet keeps the setting it was created with', async () => {
+      expect(await open({}, await existing({ version: 1, address_reuse_vanilla: true }))).toBe(true)
+      expect(await open({}, await existing({ version: 1, address_reuse_vanilla: false }))).toBe(false)
+      // rgb-lib reads a manifest without the field as false
+      expect(await open({}, await existing({ version: 1 }))).toBe(false)
+      // an unreadable manifest is left to rgb-lib
+      expect(await open({}, await existing('not json'))).toBe(false)
+    })
+
+    test('an explicit reuseAddress is passed as is, for rgb-lib to check against the wallet', async () => {
+      const dataDir = await existing({ version: 1, address_reuse_vanilla: true })
+      expect(await open({ reuseAddress: false }, dataDir)).toBe(false)
+    })
   })
 
   describe('asset schemas', () => {

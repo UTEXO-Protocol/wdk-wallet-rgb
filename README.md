@@ -129,6 +129,29 @@ await account.vssBackupInfo({ offline: true }) // the local part only, without t
 - **Store:** `wallet_<masterFingerprint>_<network>_taproot_wdk` by default, key `backup/wallet/<masterFingerprint>/<network>`.
 - **Errors** are `VssError` (a `WdkError`) with `code`: `VSS_DISABLED`, `VSS_BACKUP_NOT_FOUND`, `VSS_VERSION_CONFLICT`, `VSS_AUTH`, `VSS_NETWORK`, `VSS_ERROR`, `INVALID_BACKUP`.
 
+### Syncing
+
+As in rgb-lib, `getBalance()`, `getTransactionReceipt()`, `listTransactions()`, `listUnspents()` and `registerWallet()`
+sync the wallet with the indexer before they read (a FastSync of the colored and the vanilla keychains). Each call
+costs indexer round trips, so a screen that reads several of them pays several syncs.
+
+Pass `{ skipSync: true }` to read the wallet's database as of the last sync instead. Such a read needs no connection
+to the indexer, so it also works offline and before the first sync (then the database is empty). Let the first read
+sync, then read the rest from the database:
+
+```javascript
+const balance = await account.getBalance() // syncs the colored and the vanilla keychains
+const transactions = account.listTransactions({ skipSync: true })
+const utxos = account.listUnspents(false, { skipSync: true })
+```
+
+`refresh()` is not such a sync: it only syncs the colored keychain, and only for incoming witness transfers.
+
+`refresh()` and `failTransfers()` take `skipSync` too, but still need the indexer and the RGB proxy.
+`sendTransaction`, `signTransaction`, `quoteSendTransaction`, `sendBtcBegin`, `createUtxos` and `createUtxosBegin` take
+it as an option of the transaction: rgb-lib then picks the inputs from the database without syncing first.
+Transfers, drains, inflations, burns and the `*End` methods always sync: rgb-lib offers no option there.
+
 ## Compatibility
 
 - **Networks**: Bitcoin mainnet, testnet, testnet4, signet, regtest, UTEXO (signet with UTEXO endpoints), and a custom signet (`signet_custom`)
@@ -150,7 +173,7 @@ await account.vssBackupInfo({ offline: true }) // the local part only, without t
 | `dataDir` | yes | `string` | A persistent, app-private directory for the wallet state (iOS `Library/Application Support/`, Android `filesDir`). |
 | `indexerUrl` | no | `string` | The Electrum or Esplora url. Defaults to the network's default (`DEFAULT_INDEXER_URLS`). Required on networks without one. |
 | `transportEndpoint` | no | `string` | The RGB proxy (`rpc://` or `rpcs://`). Defaults to the network's default (`DEFAULT_TRANSPORT_ENDPOINTS`). Required on networks without one. |
-| `reuseAddress` | no | `boolean` | If true, the account has one bitcoin address, its first one (`m/86'/coin'/0'/0/0`, also its message address), which receives the bitcoin change as well, like other WDK wallets. If false, `getAddress()` returns a new address on every call. rgb-lib's `addressReuseVanilla`; fixed when the wallet is created, opening it with another value fails. Default: `true`. |
+| `reuseAddress` | no | `boolean` | If true, the account has one bitcoin address, its first one (`m/86'/coin'/0'/0/0`, also its message address), which receives the bitcoin change as well, like other WDK wallets. If false, `getAddress()` returns a new address on every call. rgb-lib's `addressReuseVanilla`; fixed when the wallet is created, opening it with another value fails. Default: the value an existing wallet in `dataDir` was created with, else `false`, as in rgb-lib. |
 | `supportedSchemas` | no | `Array<'Nia' \| 'Cfa' \| 'Uda' \| 'Ifa' \| 'Bfa'>` | The asset schemas the wallet supports. Default: all of them, except IFA and BFA on mainnet. |
 | `allowRecklessSchemas` | no | `boolean` | If true, allows IFA and BFA on mainnet, as rgb-lib's option of the same name does. Default: `false`. |
 | `evmChains` | no | `Record<string, { rpcUrl, minMintLockBlocks, maxMintLockBlocks }>` | The EVM chains, by EIP-155 chain id, used to check BFA mints. Receiving a BFA asset needs the chain its bridge lives on. |
@@ -167,7 +190,7 @@ await account.vssBackupInfo({ offline: true }) // the local part only, without t
 
 Only these networks have default endpoints. On `testnet`, `testnet4`, `regtest` and `signet_custom`, pass `indexerUrl` and `transportEndpoint`: without them `getAccount()` throws `ValueError`.
 
-Wallets and backups created with the previous default (`false`) must be opened with `reuseAddress: false`; otherwise rgb-lib returns `WalletSettingMismatch`.
+Without `reuseAddress`, an existing wallet opens with the setting it was created with (read from rgb-lib's `wallet_manifest.json`), so wallets created with either default keep opening. Passing a value other than the wallet's makes rgb-lib return `WalletSettingMismatch`.
 
 ## API Reference
 
@@ -186,28 +209,28 @@ Wallets and backups created with the previous default (`false`) must be opened w
 
 | Method | Description |
 | --- | --- |
-| `getAddress()` | Returns the bitcoin receive address, as rgb-lib does: always the account's first address with `reuseAddress` (the default), a new address on every call without it. |
+| `getAddress()` | Returns the bitcoin receive address, as rgb-lib does: always the account's first address with `reuseAddress`, a new address on every call without it (the default). |
 | `sign(message)` / `verify(message, signature)` | Signs and verifies messages (BIP-322, simple) with the address at `m/86'/coin'/0'/0/0` (`messageAddress`). |
-| `getBalance()` / `getTokenBalance(assetId)` | Returns the settled bitcoin balance (in satoshis) and asset balance, as `bigint`. |
+| `getBalance({ skipSync? })` / `getTokenBalance(assetId)` | Returns the settled bitcoin balance (in satoshis) and asset balance, as `bigint`. `getBalance` syncs with the indexer first unless `skipSync` (see [Syncing](#syncing)). |
 | `quoteSendTransaction({ to, value, feeRate? } \| signedPsbt)` | Quotes the fee of a bitcoin send, or of a psbt signed by `signTransaction`. No UTXO is reserved. |
 | `sendTransaction({ to, value, feeRate? } \| signedPsbt)` | Sends bitcoin, or a psbt signed by `signTransaction`. |
 | `signTransaction({ to, value, feeRate? })` | Builds and signs a bitcoin send without sending it; returns the signed psbt (base64). Its inputs are not reserved. |
 | `quoteTransfer(options)` | Quotes the fee of a transfer. No allocation is reserved. |
 | `transfer({ token, recipient, amount, feeRate?, minConfirmations?, witnessAmountSat?, witnessData? })` | Transfers an RGB asset to an invoice and returns `{ hash, fee, batchTransferIdx }`. The transfer expires after 30 minutes, or 11 minutes before the invoice does if sooner. |
-| `getTransaction(hash)` / `getTransactionReceipt(hash)` | Returns the receipt / rgb-lib's record of a wallet transaction. |
+| `getTransaction(hash)` / `getTransactionReceipt(hash, { skipSync? })` | Returns the receipt / rgb-lib's record of a wallet transaction. |
 | `toReadOnlyAccount()` | Returns a read-only account over the same wallet. |
 | `dispose()` | Erases the private keys and frees the rgb-lib wallet. |
-| `createUtxos({ num?, size?, feeRate?, upTo? })` | Creates up to `num` (default: 5) UTXOs of `size` sats (default: 1000) that can hold RGB allocations; with `upTo`, only the missing ones. |
+| `createUtxos({ num?, size?, feeRate?, upTo?, skipSync? })` | Creates up to `num` (default: 5) UTXOs of `size` sats (default: 1000) that can hold RGB allocations; with `upTo`, only the missing ones. |
 | `receiveAsset({ assetId?, amount?, witness?, durationSeconds?, expirationTimestamp?, minConfirmations?, transportEndpoints? })` | Creates a blind (default) or witness invoice. It expires after 24 hours unless `durationSeconds` or `expirationTimestamp` say otherwise; `minConfirmations` defaults to 1. |
 | `issueAssetNia` / `issueAssetCfa` / `issueAssetUda` / `issueAssetIfa` | Issues an asset. No transaction is needed. |
 | `inflate({ assetId, amounts, feeRate?, minConfirmations? })` | Inflates an IFA asset. |
 | `burn({ assetId, amount, reason?, feeRate?, minConfirmations? })` | Burns an amount of an IFA or BFA asset. `reason` is 32 bytes, in hex. |
 | `drainTo({ address, destroyAssets?, feeRate? })` | Sends all the bitcoin to an address. rgb-lib drains every UTXO: if it spends UTXOs that can hold RGB allocations, `destroyAssets: true` is required. The wallet is not usable afterwards. |
-| `refresh(assetId?)` | Advances the pending transfers. |
+| `refresh(assetId?, { skipSync? })` | Advances the pending transfers. Needs the indexer and the RGB proxy even with `skipSync`. |
 | `sync(options)` | Syncs the wallet with the indexer (rgb-lib's sync options). |
-| `failTransfers({ batchTransferIdx?, noAssetOnly? })` / `deleteTransfers(...)` | Fails or deletes pending transfers. |
+| `failTransfers({ batchTransferIdx?, noAssetOnly?, skipSync? })` / `deleteTransfers(...)` | Fails or deletes pending transfers. |
 | `listAssets()` / `getAssetBalance(assetId)` / `getAssetMetadata(assetId)` | Returns the assets, an asset's full balance, and its metadata. |
-| `listTransfers(assetId?)` / `listTransactions()` / `listUnspents()` | Returns the transfers, the bitcoin transactions, and the UTXOs. |
+| `listTransfers(assetId?)` / `listTransactions({ skipSync? })` / `listUnspents(settledOnly?, { skipSync? })` | Returns the transfers, the bitcoin transactions, and the UTXOs. |
 | `decodeRgbInvoice(invoice)` | Decodes an RGB invoice. |
 | `getFeeRate(blocks?)` | Returns the indexer's fee rate estimate (in sat/vB). |
 | `createBackup({ backupPath, password })` / `backupInfo()` | Writes an encrypted backup / returns whether a new backup is needed. |

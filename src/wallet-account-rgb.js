@@ -27,7 +27,7 @@ import rgblib from '@utexo/rgb-lib-bare'
 import { sodium_memzero } from 'sodium-universal'
 
 import WalletAccountReadOnlyRgb, { sharedWallet } from './wallet-account-read-only-rgb.js'
-import { bitcoinNetworkOf, normalizeNetwork, toInteger } from './rgb-wallet.js'
+import { bitcoinNetworkOf, normalizeNetwork, skipSyncOf, toInteger } from './rgb-wallet.js'
 import { deriveOnchainSigner } from './signer.js'
 import { addressScript, psbtFee, psbtInputs, psbtOutputs } from './psbt.js'
 import {
@@ -52,6 +52,7 @@ import {
 
 /** @typedef {import('./wallet-account-read-only-rgb.js').RgbTransaction} RgbTransaction */
 /** @typedef {import('./wallet-account-read-only-rgb.js').TransferOptions} TransferOptions */
+/** @typedef {import('./wallet-account-read-only-rgb.js').RgbReadOptions} RgbReadOptions */
 /** @typedef {import('./wallet-account-read-only-rgb.js').RgbWalletConfig} RgbWalletConfig */
 
 /**
@@ -574,6 +575,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    *   online session.
    */
   async _signedBtcSend (tx) {
+    const skipSync = skipSyncOf(tx)
+
     const scriptHex = addressScript(tx.to, this._bitcoinNetwork)
 
     const amountSats = toInteger(tx.value, 'value')
@@ -587,7 +590,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     const online = this._online()
 
     // A dry run reserves no input, so a refused psbt leaves nothing behind. Its psbt can still be completed.
-    const psbt = this._wallet.sendBtcBegin(online, tx.to, amountSats, BigInt(feeRate), false, true)
+    const psbt = this._wallet.sendBtcBegin(online, tx.to, amountSats, BigInt(feeRate), skipSync, true)
 
     const { signedPsbt, plan } = this._signChecked(psbt, {
       kind: 'btc-send',
@@ -822,6 +825,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * @param {number | bigint | string} [options.size] - The size of each utxo (in satoshis, default: 1000).
    * @param {number} [options.feeRate] - The fee rate (in sat/vB).
    * @param {boolean} [options.upTo] - If true, only creates the utxos missing to have `num` free ones (default: false).
+   * @param {boolean} [options.skipSync] - If true, rgb-lib picks the inputs without syncing the wallet with the indexer
+   *   first (default: false).
    * @returns {Promise<CreateUtxosResult>} The operation's result.
    * @throws {ValueError} If the number of utxos is not between 1 and 255, or an option is not an integer.
    * @throws {AssertionError} If the transaction doesn't create the requested utxos.
@@ -846,6 +851,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    *   online session.
    */
   async _createUtxosPsbt (options = {}) {
+    const skipSync = skipSyncOf(options)
     const num = toInteger(options.num ?? 5, 'number of utxos')
     const size = toInteger(options.size ?? 1_000, 'utxo size')
 
@@ -858,7 +864,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     const online = this._online()
 
     // A dry run reserves no input, so a refused psbt leaves nothing behind.
-    const psbt = this._wallet.createUtxosBegin(online, !!options.upTo, num, size, BigInt(feeRate), false, true)
+    const psbt = this._wallet.createUtxosBegin(online, !!options.upTo, num, size, BigInt(feeRate), skipSync, true)
 
     const count = psbtOutputs(psbt, this._bitcoinNetwork).filter(o => o.owner === 'colored').length
 
@@ -1110,10 +1116,15 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * Refreshes the pending transfers: fetches consignments and acknowledgements, broadcasts and settles.
    *
    * @param {string} [assetId] - If set, only refreshes the transfers of this asset.
+   * @param {Object} [options] - The refresh's options.
+   * @param {boolean} [options.skipSync] - If true, does not sync the wallet with the indexer before checking incoming
+   *   witness transfers (default: false). The refresh still needs the indexer and the RGB proxy.
    * @returns {Object} The refresh's result, per transfer.
    */
-  refresh (assetId) {
-    return this._wallet.refresh(this._online(), assetId ?? null, [], false)
+  refresh (assetId, options) {
+    const skipSync = skipSyncOf(options)
+
+    return this._wallet.refresh(this._online(), assetId ?? null, [], skipSync)
   }
 
   /**
@@ -1138,8 +1149,9 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   /**
    * Fails pending transfers, releasing their allocations.
    *
-   * @param {{ batchTransferIdx?: number | bigint | string, noAssetOnly?: boolean } | number | bigint | string} [options] -
-   *   The transfer to fail, or just its batch transfer index. If not set, all eligible transfers.
+   * @param {{ batchTransferIdx?: number | bigint | string, noAssetOnly?: boolean, skipSync?: boolean } | number | bigint | string} [options] -
+   *   The transfer to fail, or just its batch transfer index. If not set, all eligible transfers. If `skipSync` is
+   *   true, the wallet is not synced with the indexer first (default: false).
    * @returns {boolean} True if any transfer was failed.
    */
   failTransfers (options = {}) {
@@ -1147,7 +1159,10 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
       options = { batchTransferIdx: options }
     }
 
-    return this._wallet.failTransfers(this._online(), batchIndexOf(options.batchTransferIdx), !!options.noAssetOnly, false)
+    const skipSync = skipSyncOf(options)
+
+    return this._wallet.failTransfers(this._online(), batchIndexOf(options.batchTransferIdx), !!options.noAssetOnly,
+      skipSync)
   }
 
   /**
@@ -1460,12 +1475,14 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   /**
    * Returns the account's address and bitcoin balance.
    *
+   * @param {RgbReadOptions} [options] - The read's options.
    * @returns {Promise<{ address: string, btcBalance: Object }>} The address and rgb-lib's bitcoin balance (vanilla and
    *   colored; settled, future and spendable).
    */
-  async registerWallet () {
+  async registerWallet (options) {
+    const skipSync = skipSyncOf(options)
     const address = await this.getAddress()
-    const btcBalance = this._wallet.getBtcBalance(this._online(), false)
+    const btcBalance = this._wallet.getBtcBalance(this._readOnline(skipSync), skipSync)
 
     return { address, btcBalance }
   }
@@ -1557,13 +1574,15 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * Builds the psbt of a bitcoin send without reserving its inputs. Sign it with `signPsbt` and send it with
    * `sendBtcEnd`.
    *
-   * @param {{ to?: string, address?: string, value?: number | bigint | string, amount?: number | bigint | string, feeRate?: number }} options -
-   *   The recipient's address (`to` or `address`), the amount in satoshis (`value` or `amount`) and the fee rate.
+   * @param {{ to?: string, address?: string, value?: number | bigint | string, amount?: number | bigint | string, feeRate?: number, skipSync?: boolean }} options -
+   *   The recipient's address (`to` or `address`), the amount in satoshis (`value` or `amount`), the fee rate, and
+   *   whether to pick the inputs without syncing the wallet with the indexer first (`skipSync`, default: false).
    * @returns {Promise<string>} The unsigned psbt (base64).
    * @throws {ValueError} If the address is not valid for the wallet's network, or the amount is not positive.
    * @throws {DisposalError} If the account has been disposed.
    */
   async sendBtcBegin (options) {
+    const skipSync = skipSyncOf(options)
     const address = options.to ?? options.address
     const amountSats = toInteger(options.value ?? options.amount, 'value')
 
@@ -1575,7 +1594,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
     const feeRate = await this._feeRate(options.feeRate)
 
-    const psbt = this._wallet.sendBtcBegin(this._online(), address, amountSats, BigInt(feeRate), false, true)
+    const psbt = this._wallet.sendBtcBegin(this._online(), address, amountSats, BigInt(feeRate), skipSync, true)
 
     return this._remember(psbt, { kind: 'btc-send', approvedOutputs: [{ scriptHex, amountSats: amountSats.toString() }] })
   }
@@ -1595,9 +1614,10 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * Builds the psbt of a utxo creation without reserving its inputs. Sign it with `signPsbt` and finish it with
    * `createUtxosEnd`.
    *
-   * @param {{ upTo?: boolean, num?: number | bigint | string, size?: number | bigint | string, feeRate?: number }} [options] -
-   *   Whether to only create the missing utxos, how many (default: 5), their size (in satoshis, default: 1000) and the
-   *   fee rate.
+   * @param {{ upTo?: boolean, num?: number | bigint | string, size?: number | bigint | string, feeRate?: number, skipSync?: boolean }} [options] -
+   *   Whether to only create the missing utxos, how many (default: 5), their size (in satoshis, default: 1000), the
+   *   fee rate, and whether to pick the inputs without syncing the wallet with the indexer first (`skipSync`,
+   *   default: false).
    * @returns {Promise<string>} The unsigned psbt (base64).
    * @throws {ValueError} If the number of utxos is not between 1 and 255, or an option is not an integer.
    * @throws {AssertionError} If the transaction doesn't create the requested utxos.
