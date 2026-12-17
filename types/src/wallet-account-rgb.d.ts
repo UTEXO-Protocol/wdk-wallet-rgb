@@ -608,17 +608,17 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      */
     private _vssOperation;
     /**
-     * Returns the rgb-lib-bare wallet, to reach rgb-lib methods the account does not wrap. Its methods follow
-     * `@utexo/rgb-lib-bare` (online session first, integers as BigInt). A psbt from one of its `*Begin` methods can be
-     * signed with `signPsbt`.
+     * Returns the rgb-lib wallet, to reach rgb-lib methods the account does not wrap: an `@utexo/rgb-lib-bare` wallet
+     * on Bare, an `rgb-lib` (rgb-lib-nodejs) wallet on Node.js. Both follow the same API (online session first,
+     * integers as BigInt). A psbt from one of its `*Begin` methods can be signed with `signPsbt`.
      *
-     * @returns {Object} The rgb-lib-bare wallet.
+     * @returns {Object} The rgb-lib wallet.
      * @throws {DisposalError} If the account has been disposed.
      */
     getRgbWallet(): any;
     /**
-     * Returns the rgb-lib online session, connecting to the indexer on first use. Pass it to the rgb-lib-bare wallet's
-     * methods that need one.
+     * Returns the rgb-lib online session, connecting to the indexer on first use. Pass it to the rgb-lib wallet's methods
+     * that need one.
      *
      * @returns {Object} The online session.
      * @throws {DisposalError} If the account has been disposed.

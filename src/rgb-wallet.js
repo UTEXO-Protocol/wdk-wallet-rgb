@@ -15,7 +15,7 @@
 
 import { ValueError } from '@tetherto/wdk-wallet'
 
-import rgblib from '@utexo/rgb-lib-bare'
+import rgblib from '#rgb-lib'
 import fs from 'fs'
 import path from 'path'
 
@@ -120,7 +120,7 @@ export function rgbLibNetworkOf (network) {
 }
 
 /**
- * Converts an integer option to the BigInt rgb-lib-bare takes.
+ * Converts an integer option to the BigInt rgb-lib takes.
  *
  * @param {number | bigint | string} value - The value.
  * @param {string} name - The option's name, for the error's message.
@@ -320,7 +320,7 @@ export default class RgbWallet {
     this.dataDir = dataDir
 
     /**
-     * The rgb-lib-bare wallet, or null once disposed.
+     * The rgb-lib wallet, or null once disposed.
      *
      * @type {any}
      */

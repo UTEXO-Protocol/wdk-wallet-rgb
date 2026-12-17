@@ -17,7 +17,7 @@ import { WalletAccountReadOnly, DisposalError, NoSuchElementError, ValueError } 
 
 import fs from 'fs'
 
-import rgblib from '@utexo/rgb-lib-bare'
+import rgblib from '#rgb-lib'
 import { base64 } from '@scure/base'
 import { HDKey } from '@scure/bip32'
 import { p2tr } from '@scure/btc-signer'
@@ -238,7 +238,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   }
 
   /**
-   * The rgb-lib-bare wallet.
+   * The rgb-lib wallet.
    *
    * @protected
    * @type {any}

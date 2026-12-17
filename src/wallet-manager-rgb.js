@@ -18,7 +18,7 @@ import path from 'path'
 
 import WalletManager, { AssertionError, DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
 
-import rgblib from '@utexo/rgb-lib-bare'
+import rgblib from '#rgb-lib'
 // eslint-disable-next-line camelcase
 import { sodium_memzero } from 'sodium-universal'
 

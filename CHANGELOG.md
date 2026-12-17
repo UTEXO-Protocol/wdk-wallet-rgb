@@ -26,10 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.0-rc.5] — 2026-12-15
 
-Rewritten on rgb-lib 0.3.0-beta.8 through `@utexo/rgb-lib-bare` 0.4. The 2.x API is kept
+Rewritten on rgb-lib 0.3.0-beta.8 through `@utexo/rgb-lib-bare` 0.4 on Bare and `rgb-lib` on Node.js. The 2.x API is kept
 wherever rgb-lib still offers it; what changed or is gone is listed below.
 
 ### Changed
+- The rgb-lib bindings are optional peer dependencies: install `@utexo/rgb-lib-bare` (Bare) or `rgb-lib`
+  (Node.js) next to the package. `@utexo/rgb-lib-bare` was a dependency in the work towards this release (and 2.x
+  depended on `@utexo/rgb-sdk`), so a Bare app now adds it itself (`npm install @utexo/rgb-lib-bare@0.4.0-beta.1`).
+  For an upgrade from the published 3.0.0-rc.4, a different implementation, see [MIGRATION](MIGRATION.md). An app no longer downloads the binding of the other runtime, and
+  a Node.js install no longer runs `@utexo/rgb-lib-bare`'s `bash` install script (which failed on Windows without
+  bash). On Node.js, a missing `rgb-lib`, a missing platform build or an unbuilt addon throws an error that says how
+  to fix it.
 - Reject invalid `maxFeeSats` before opening a wallet; constructor failures release the native
   wallet and signer immediately. Temporary seeds derived from phrases are wiped.
 - Document directory locking, interrupted restore recovery, the single transport endpoint limit
@@ -108,6 +115,11 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
   and `block` in `getTransaction` stay numbers.
 
 ### Added
+- Node.js support (22 and 23) through `rgb-lib` 0.3.0-beta.8, the official Node.js bindings (rgb-lib-nodejs), on the
+  same rgb-lib release as `@utexo/rgb-lib-bare`. `rgb-lib` is an optional peer dependency: install it next to the
+  package on Node.js (see Changed). The package imports rgb-lib through `#rgb-lib` (`package.json` `imports`): `@utexo/rgb-lib-bare`
+  under the `bare` condition, `rgb-lib` otherwise. The API is the same on both runtimes; on Node.js the rgb-lib wallet's
+  `sync` returns `null`, `drop` can be called again and a dropped wallet throws, as on Bare.
 - `inspectPsbt(psbt, options)`: the signer's plan of a psbt (txid, fee, vsize, inputs and outputs with their role),
   checked as `signPsbt` checks it, without signing.
 - `burnBegin`/`burnEnd`, `inflateBegin`/`inflateEnd`, `drainToBegin`/`drainToEnd`.
