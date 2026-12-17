@@ -5,7 +5,26 @@ All notable changes to `@utexo/wdk-wallet-rgb` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.0.0-rc.5] — Unreleased
+## [Unreleased]
+
+### Changed
+- **`reuseAddress` defaults to `false`, as rgb-lib's `addressReuseVanilla` does**: a new wallet returns a new
+  address on every `getAddress()` call and sends the change to new addresses. Pass `reuseAddress: true` for one
+  address per account (the rc.5 default). Without `reuseAddress`, an existing wallet keeps the setting it was created
+  with (read from rgb-lib's `wallet_manifest.json`), so wallets created by rc.5 still open.
+
+### Added
+- `skipSync`, as in rgb-lib, on the calls that sync the wallet with the indexer first. It defaults to `false`, so
+  nothing changes unless it is set:
+  - reads: `getBalance({ skipSync })`, `getTransactionReceipt(hash, { skipSync })`, `listTransactions({ skipSync })`,
+    `listUnspents(settledOnly, { skipSync })`, `registerWallet({ skipSync })`. With `skipSync: true` they read the
+    database as of the last sync and need no connection to the indexer.
+  - `refresh(assetId, { skipSync })` and `failTransfers({ ..., skipSync })`.
+  - bitcoin sends and utxo creation: `skipSync` in the options of `sendTransaction`, `signTransaction`,
+    `quoteSendTransaction`, `sendBtcBegin`, `createUtxos` and `createUtxosBegin`, as 2.x passed it through.
+  A non-boolean `skipSync` throws `ValueError`.
+
+## [3.0.0-rc.5] — 2026-12-15
 
 Rewritten on rgb-lib 0.3.0-beta.8 through `@utexo/rgb-lib-bare` 0.4. The 2.x API is kept
 wherever rgb-lib still offers it; what changed or is gone is listed below.

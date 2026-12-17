@@ -42,6 +42,13 @@ export function recipientFor(invoice: any, options: TransferOptions): {
  * @property {string} to - The recipient's bitcoin address.
  * @property {number | bigint | string} value - The amount to send (in satoshis).
  * @property {number} [feeRate] - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
+ * @property {boolean} [skipSync] - If true, rgb-lib picks the inputs without syncing the wallet with the indexer first
+ *   (default: false).
+ */
+/**
+ * @typedef {Object} RgbReadOptions
+ * @property {boolean} [skipSync] - If true, reads the wallet's database without syncing it with the indexer first,
+ *   and without connecting to the indexer: the result is as of the last sync (default: false, as in rgb-lib).
  */
 /**
  * @typedef {Object} TransferOptions
@@ -69,9 +76,10 @@ export function recipientFor(invoice: any, options: TransferOptions): {
  *   network's default; required on networks other than mainnet, signet and utexo).
  * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://) (default: the network's default;
  *   required on networks other than mainnet, signet and utexo).
- * @property {boolean} [reuseAddress] - If true (the default), the account has one bitcoin address, its first one
+ * @property {boolean} [reuseAddress] - If true, the account has one bitcoin address, its first one
  *   (m/86'/coin'/0'/0/0), which also receives the bitcoin change; if false, `getAddress()` returns a new address on
- *   every call. Fixed when the wallet is created: opening it with another value fails.
+ *   every call. Fixed when the wallet is created: opening it with another value fails. Default: the value an existing
+ *   wallet was created with, else false, as in rgb-lib.
  * @property {AssetSchema[]} [supportedSchemas] - The asset schemas the wallet supports (default: all of them, except IFA
  *   and BFA on mainnet unless `allowRecklessSchemas` is true).
  * @property {boolean} [allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet, as rgb-lib does
@@ -141,11 +149,27 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
      */
     protected _online(): any;
     /**
+     * Returns the online session for a read: none when the read skips the sync, as rgb-lib then needs no connection.
+     *
+     * @protected
+     * @param {boolean} skipSync - Whether the read skips the sync.
+     * @returns {Object | null} The online session, or null.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    protected _readOnline(skipSync: boolean): any | null;
+    /**
      * The address the account signs messages with (BIP-322).
      *
      * @type {string}
      */
     get messageAddress(): string;
+    /**
+     * Returns the account's settled bitcoin balance. Utxos that can hold RGB allocations are not counted.
+     *
+     * @param {RgbReadOptions} [options] - The read's options.
+     * @returns {Promise<bigint>} The bitcoin balance (in satoshis).
+     */
+    getBalance(options?: RgbReadOptions): Promise<bigint>;
     /**
      * Returns the indexer's fee rate estimate for a confirmation within the given number of blocks.
      *
@@ -190,9 +214,10 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
      * Returns rgb-lib's record of a bitcoin transaction of the wallet.
      *
      * @param {string} hash - The transaction's hash.
+     * @param {RgbReadOptions} [options] - The read's options.
      * @returns {Promise<Object | null>} The transaction's record, or null if the wallet has no such transaction.
      */
-    getTransactionReceipt(hash: string): Promise<any | null>;
+    getTransactionReceipt(hash: string, options?: RgbReadOptions): Promise<any | null>;
     /**
      * Lists the wallet's RGB assets, grouped by schema.
      *
@@ -275,16 +300,18 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
     /**
      * Lists the wallet's bitcoin transactions.
      *
+     * @param {RgbReadOptions} [options] - The read's options.
      * @returns {Object[]} The transactions.
      */
-    listTransactions(): any[];
+    listTransactions(options?: RgbReadOptions): any[];
     /**
      * Lists the wallet's utxos with their RGB allocations.
      *
      * @param {boolean} [settledOnly] - If true, only lists settled allocations (default: false).
+     * @param {RgbReadOptions} [options] - The read's options.
      * @returns {Object[]} The utxos.
      */
-    listUnspents(settledOnly?: boolean): any[];
+    listUnspents(settledOnly?: boolean, options?: RgbReadOptions): any[];
     /**
      * Decodes an RGB invoice.
      *
@@ -334,6 +361,18 @@ export type RgbTransaction = {
      * - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
      */
     feeRate?: number;
+    /**
+     * - If true, rgb-lib picks the inputs without syncing the wallet with the indexer first
+     * (default: false).
+     */
+    skipSync?: boolean;
+};
+export type RgbReadOptions = {
+    /**
+     * - If true, reads the wallet's database without syncing it with the indexer first,
+     * and without connecting to the indexer: the result is as of the last sync (default: false, as in rgb-lib).
+     */
+    skipSync?: boolean;
 };
 export type TransferOptions = {
     /**
@@ -398,9 +437,10 @@ export type RgbWalletConfig = {
      */
     transportEndpoint?: string;
     /**
-     * - If true (the default), the account has one bitcoin address, its first one
+     * - If true, the account has one bitcoin address, its first one
      * (m/86'/coin'/0'/0/0), which also receives the bitcoin change; if false, `getAddress()` returns a new address on
-     * every call. Fixed when the wallet is created: opening it with another value fails.
+     * every call. Fixed when the wallet is created: opening it with another value fails. Default: the value an existing
+     * wallet was created with, else false, as in rgb-lib.
      */
     reuseAddress?: boolean;
     /**

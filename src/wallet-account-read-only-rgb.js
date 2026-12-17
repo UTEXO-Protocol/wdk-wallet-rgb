@@ -22,7 +22,7 @@ import { base64 } from '@scure/base'
 import { HDKey } from '@scure/bip32'
 import { p2tr } from '@scure/btc-signer'
 
-import RgbWallet, { bitcoinNetworkOf, normalizeNetwork, rgbLibNetworkOf, toInteger } from './rgb-wallet.js'
+import RgbWallet, { bitcoinNetworkOf, normalizeNetwork, rgbLibNetworkOf, skipSyncOf, toInteger } from './rgb-wallet.js'
 import { bip322Network, verifyMessageBip322 } from './message.js'
 import { psbtFee, witnessScript } from './psbt.js'
 
@@ -42,6 +42,14 @@ import { psbtFee, witnessScript } from './psbt.js'
  * @property {string} to - The recipient's bitcoin address.
  * @property {number | bigint | string} value - The amount to send (in satoshis).
  * @property {number} [feeRate] - The fee rate (in sat/vB). Defaults to the indexer's estimate for 6 blocks.
+ * @property {boolean} [skipSync] - If true, rgb-lib picks the inputs without syncing the wallet with the indexer first
+ *   (default: false).
+ */
+
+/**
+ * @typedef {Object} RgbReadOptions
+ * @property {boolean} [skipSync] - If true, reads the wallet's database without syncing it with the indexer first,
+ *   and without connecting to the indexer: the result is as of the last sync (default: false, as in rgb-lib).
  */
 
 /**
@@ -72,9 +80,10 @@ import { psbtFee, witnessScript } from './psbt.js'
  *   network's default; required on networks other than mainnet, signet and utexo).
  * @property {string} [transportEndpoint] - The RGB proxy endpoint (rpc:// or rpcs://) (default: the network's default;
  *   required on networks other than mainnet, signet and utexo).
- * @property {boolean} [reuseAddress] - If true (the default), the account has one bitcoin address, its first one
+ * @property {boolean} [reuseAddress] - If true, the account has one bitcoin address, its first one
  *   (m/86'/coin'/0'/0/0), which also receives the bitcoin change; if false, `getAddress()` returns a new address on
- *   every call. Fixed when the wallet is created: opening it with another value fails.
+ *   every call. Fixed when the wallet is created: opening it with another value fails. Default: the value an existing
+ *   wallet was created with, else false, as in rgb-lib.
  * @property {AssetSchema[]} [supportedSchemas] - The asset schemas the wallet supports (default: all of them, except IFA
  *   and BFA on mainnet unless `allowRecklessSchemas` is true).
  * @property {boolean} [allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet, as rgb-lib does
@@ -257,9 +266,21 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   }
 
   /**
+   * Returns the online session for a read: none when the read skips the sync, as rgb-lib then needs no connection.
+   *
+   * @protected
+   * @param {boolean} skipSync - Whether the read skips the sync.
+   * @returns {Object | null} The online session, or null.
+   * @throws {DisposalError} If the account has been disposed.
+   */
+  _readOnline (skipSync) {
+    return skipSync ? null : this._online()
+  }
+
+  /**
    * Returns the account's bitcoin receive address, as rgb-lib's `getAddress` does: always the same one, the account's
-   * first address, when the wallet reuses its address (`reuseAddress`, the default), or a new one on every call
-   * otherwise. An address given to the constructor is returned as is.
+   * first address, when the wallet reuses its address (`reuseAddress`), or a new one on every call otherwise (the
+   * default). An address given to the constructor is returned as is.
    *
    * @returns {Promise<string>} The account's address.
    * @throws {DisposalError} If the account has been disposed.
@@ -291,10 +312,13 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   /**
    * Returns the account's settled bitcoin balance. Utxos that can hold RGB allocations are not counted.
    *
+   * @param {RgbReadOptions} [options] - The read's options.
    * @returns {Promise<bigint>} The bitcoin balance (in satoshis).
    */
-  async getBalance () {
-    const balance = this._wallet.getBtcBalance(this._online(), false)
+  async getBalance (options) {
+    const skipSync = skipSyncOf(options)
+
+    const balance = this._wallet.getBtcBalance(this._readOnline(skipSync), skipSync)
 
     return balance.vanilla.settled
   }
@@ -350,9 +374,11 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * @returns {Promise<Omit<TransactionResult, 'hash'>>} The transaction's quotes.
    */
   async quoteSendTransaction (tx) {
+    const skipSync = skipSyncOf(tx)
     const feeRate = await this._feeRate(tx.feeRate)
 
-    const psbt = this._wallet.sendBtcBegin(this._online(), tx.to, toInteger(tx.value, 'value'), BigInt(feeRate), false, true)
+    const psbt = this._wallet.sendBtcBegin(this._online(), tx.to, toInteger(tx.value, 'value'), BigInt(feeRate), skipSync,
+      true)
 
     return { fee: psbtFee(psbt) }
   }
@@ -432,10 +458,11 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * Returns rgb-lib's record of a bitcoin transaction of the wallet.
    *
    * @param {string} hash - The transaction's hash.
+   * @param {RgbReadOptions} [options] - The read's options.
    * @returns {Promise<Object | null>} The transaction's record, or null if the wallet has no such transaction.
    */
-  async getTransactionReceipt (hash) {
-    const transactions = this._wallet.listTransactions(this._online(), false)
+  async getTransactionReceipt (hash, options) {
+    const transactions = this.listTransactions(options)
 
     return transactions.find(t => t.txid === hash) ?? null
   }
@@ -586,20 +613,26 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   /**
    * Lists the wallet's bitcoin transactions.
    *
+   * @param {RgbReadOptions} [options] - The read's options.
    * @returns {Object[]} The transactions.
    */
-  listTransactions () {
-    return this._wallet.listTransactions(this._online(), false)
+  listTransactions (options) {
+    const skipSync = skipSyncOf(options)
+
+    return this._wallet.listTransactions(this._readOnline(skipSync), skipSync)
   }
 
   /**
    * Lists the wallet's utxos with their RGB allocations.
    *
    * @param {boolean} [settledOnly] - If true, only lists settled allocations (default: false).
+   * @param {RgbReadOptions} [options] - The read's options.
    * @returns {Object[]} The utxos.
    */
-  listUnspents (settledOnly = false) {
-    return this._wallet.listUnspents(this._online(), settledOnly, false)
+  listUnspents (settledOnly = false, options) {
+    const skipSync = skipSyncOf(options)
+
+    return this._wallet.listUnspents(this._readOnline(skipSync), settledOnly, skipSync)
   }
 
   /**

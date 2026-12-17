@@ -24,7 +24,8 @@ const dir = (n) => {
 }
 const managers = []
 const manager = (seed, dataDir, { network = 'regtest', vss = {} } = {}) => {
-  const m = new WalletManagerRgb(seed, { network, dataDir, ...ENDPOINTS, vss: { url: URL, ...vss } })
+  // one address per wallet, so the address tells whether a restore brought the same wallet back
+  const m = new WalletManagerRgb(seed, { network, dataDir, ...ENDPOINTS, vss: { url: URL, ...vss }, reuseAddress: true })
   managers.push(m)
   return m
 }
