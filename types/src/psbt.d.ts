@@ -40,6 +40,14 @@ export function psbtInputs(psbt: string, network: string): Array<{
  */
 export function psbtFee(psbt: string): bigint;
 /**
+ * Returns the id of the transaction a psbt builds. Every input of the wallet's psbts is segwit (taproot), so the id
+ * doesn't change when the psbt is signed.
+ *
+ * @param {string} psbt - The psbt (base64).
+ * @returns {string} The transaction's id (hex).
+ */
+export function psbtTxid(psbt: string): string;
+/**
  * Returns the output script a witness invoice must be paid to, read from its recipient id
  * (`<network>:wvout:<baid64>[+<internal key>]`). The baid64 payload is one address-type byte and the address' hash or
  * taproot output key, followed by a checksum keyed by the "wvout" tag.

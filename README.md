@@ -27,7 +27,9 @@ The package loads the bindings through its `#rgb-lib` import: `@rgb-tools/rgb-li
 npm install @rgb-tools/rgb-lib-bare-android @rgb-tools/rgb-lib-bare-ios
 ```
 
-> **Not published yet:** the napi bindings are still in review (`@rgb-tools/rgb-lib-bare` is not on npm, and `rgb-lib` 0.3.0-beta.8 on npm is the earlier SWIG package, which this version does not run on). Until they are released, build them from source.
+Both need rgb-lib 0.3.0-beta.9 or later: `rgb-lib` 0.3.0-beta.8 and earlier are the SWIG package, which this version does not run on.
+
+> **Not on npm yet:** `@rgb-tools/rgb-lib-bare` 0.3.0-beta.9 is tagged in [rgb-lib-bare](https://github.com/RGB-Tools/rgb-lib-bare) but not published; its platform packages (`@rgb-tools/rgb-lib-bare-darwin-arm64`, `-android`, `-ios`, …) are. Until it is, pack it from that tag: it holds only JavaScript.
 
 ## Quick Start
 
@@ -225,7 +227,7 @@ Without `reuseAddress`, an existing wallet opens with the setting it was created
 | `getBalance({ skipSync? })` / `getTokenBalance(assetId)` | Returns the settled bitcoin balance (in satoshis) and asset balance, as `bigint`. `getBalance` syncs with the indexer first unless `skipSync` (see [Syncing](#syncing)). |
 | `quoteSendTransaction({ to, value, feeRate? } \| signedPsbt)` | Quotes the fee of a bitcoin send, or of a psbt signed by `signTransaction`. No UTXO is reserved. |
 | `sendTransaction({ to, value, feeRate? } \| signedPsbt)` | Sends bitcoin, or a psbt signed by `signTransaction`. |
-| `signTransaction({ to, value, feeRate? })` | Builds and signs a bitcoin send without sending it; returns the signed psbt (base64). Its inputs are not reserved. |
+| `signTransaction({ to, value, feeRate? })` | Builds and signs a bitcoin send without sending it; returns the signed psbt (base64). Its inputs stay reserved until it is sent or aborted with `abortPendingVanillaTx`. |
 | `quoteTransfer(options)` | Quotes the fee of a transfer. No allocation is reserved. |
 | `transfer({ token, recipient, amount, feeRate?, minConfirmations?, witnessAmountSat?, witnessData? })` | Transfers an RGB asset to an invoice and returns `{ hash, fee, batchTransferIdx }`. The transfer expires after 30 minutes, or 11 minutes before the invoice does if sooner. |
 | `getTransaction(hash)` / `getTransactionReceipt(hash, { skipSync? })` | Returns the receipt / rgb-lib's record of a wallet transaction. |
@@ -251,7 +253,7 @@ Without `reuseAddress`, an existing wallet opens with the setting it was created
 | `sendBegin(...)` / `sendEnd({ signedPsbt })` | See below. `sendEnd`, `burnEnd` and `inflateEnd` return `{ txid, batchTransferIdx, entropy }`. |
 | `burnBegin({ assetId, amount, reason?, feeRate?, minConfirmations? })` / `burnEnd({ signedPsbt })` | Starts a burn (reserves its allocations, returns `{ psbt, batchTransferIdx }`) / broadcasts it. |
 | `inflateBegin({ assetId, amounts, feeRate?, minConfirmations? })` / `inflateEnd({ signedPsbt })` | The same for an inflation. |
-| `drainToBegin({ address, destroyAssets?, feeRate? })` / `drainToEnd({ signedPsbt })` | Builds a drain psbt (no input reserved) / broadcasts it. Only a psbt from `drainToBegin` with `destroyAssets: true` may spend UTXOs that can hold RGB allocations. |
+| `drainToBegin({ address, destroyAssets?, feeRate? })` / `drainToEnd({ signedPsbt })` | Builds a drain psbt, reserving its inputs / broadcasts it. Only a psbt from `drainToBegin` with `destroyAssets: true` may spend UTXOs that can hold RGB allocations. |
 | `importContract({ contractPath, mediaFilePaths? })` / `exportContract({ assetId, destinationDir })` | Imports an asset's contract / exports it to a directory. |
 | `getReceivedMint(recipientId)` | Returns the mints the transfer received for a recipient id pays (an empty array if none). |
 | `getConsignmentPath(assetId, txid)` / `getConsignment(assetId, txid)` | The consignment rgb-lib saved for an operation of the wallet (e.g. the proof of a burn): its path, or its bytes in base64. Throws `NoSuchElementError` if there is no single one. |
@@ -264,8 +266,9 @@ Without `reuseAddress`, an existing wallet opens with the setting it was created
 | --- | --- |
 | `WalletAccountRgb.at(seed, config)` / `WalletAccountRgb.fromBackup(seed, { ...config, backupFilePath, password })` | Open the account (seed phrase or 64-byte seed), after restoring a backup into `dataDir` for `fromBackup`. |
 | `sendBegin({ invoice, assetId?, amount, witnessData?, feeRate?, minConfirmations? })` / `sendEnd({ signedPsbt })` | Starts an RGB transfer (reserves its allocations, returns `{ psbt, batchTransferIdx }`) / finishes it. Release a transfer that is not finished with `failTransfers(batchTransferIdx)`. |
-| `sendBtcBegin({ to \| address, value \| amount, feeRate? })` / `sendBtcEnd({ signedPsbt })` | Builds a bitcoin send psbt (no input reserved) / broadcasts it. |
-| `createUtxosBegin({ upTo?, num?, size?, feeRate? })` / `createUtxosEnd({ signedPsbt })` | Builds a UTXO creation psbt (no input reserved) / broadcasts it and returns the number created. |
+| `sendBtcBegin({ to \| address, value \| amount, feeRate? })` / `sendBtcEnd({ signedPsbt })` | Builds a bitcoin send psbt, reserving its inputs / broadcasts it. |
+| `createUtxosBegin({ upTo?, num?, size?, feeRate? })` / `createUtxosEnd({ signedPsbt })` | Builds a UTXO creation psbt, reserving its inputs / broadcasts it and returns the number created. |
+| `listPendingVanillaTxs()` / `abortPendingVanillaTx(txid)` | Lists the bitcoin sends, UTXO creations and drains begun and not ended / aborts one, releasing its inputs. |
 | `signPsbt(psbt)` | Kept, with options (see above). |
 | `getTransfers({ assetId?, limit?, skip? })` / `getTransferReceipt(txid)` | A page of the transfers / the transfer of a transaction. |
 | `registerWallet()` | Returns `{ address, btcBalance }`. |
@@ -306,7 +309,7 @@ The module throws the WDK errors from `@tetherto/wdk-wallet`: `ValueError` for i
 ## Security
 
 - **Checked signing:** The account refuses to sign a PSBT whose inputs, outputs or fee differ from the operation it started. `signPsbt` checks a psbt from the account's own `*Begin` methods against what that call requested; for any other psbt it only knows what every wallet psbt must satisfy, so pass `approvedOutputs`, or prefer the methods that build and send in one call. `inspectPsbt` shows what will be signed. What a `*Begin` call requested is only kept in memory: a psbt read back from storage (e.g. after a restart) must be signed with `approvedOutputs`, or its one outside output may go anywhere. A witness invoice's output script is decoded from the invoice's recipient id (with its checksum), and the PSBT must pay exactly `witnessAmountSat` to it.
-- **No stale reservations:** Bitcoin sends, UTXO creation and drains are built as dry runs, so a refused PSBT leaves no reserved inputs.
+- **No stale reservations:** When the signer refuses the PSBT of a bitcoin send, a UTXO creation or a drain, its reserved inputs are released (`abortPendingVanillaTx`).
 - **Local storage:** The wallet state is stored in `dataDir`. Ensure app-private file permissions and a backup strategy that covers this directory.
 - **Backups:** Backup files are encrypted but still sensitive. Store them and their password securely.
 - **VSS:** Anyone with the seed or its phrase can read and replace the VSS backup. The server sees the store id, key and size, not the content. The default server is UTEXO's development server, with no guarantee that its data is kept: for production, pass a server you operate or trust, or `vss: null`.

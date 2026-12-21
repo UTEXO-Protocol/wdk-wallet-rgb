@@ -107,6 +107,17 @@ export function psbtFee (psbt) {
   return Transaction.fromPSBT(base64.decode(psbt), TX_OPTIONS).fee
 }
 
+/**
+ * Returns the id of the transaction a psbt builds. Every input of the wallet's psbts is segwit (taproot), so the id
+ * doesn't change when the psbt is signed.
+ *
+ * @param {string} psbt - The psbt (base64).
+ * @returns {string} The transaction's id (hex).
+ */
+export function psbtTxid (psbt) {
+  return Transaction.fromPSBT(base64.decode(psbt), TX_OPTIONS).id
+}
+
 const BAID64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_~'
 const WVOUT_HRI = 'wvout'
 

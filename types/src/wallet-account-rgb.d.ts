@@ -122,8 +122,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     sign(message: string): Promise<string>;
     /**
      * Builds and signs a bitcoin transaction without sending it. The result can be sent later with
-     * `sendTransaction(signedPsbt)`. Its inputs are not reserved: if another operation spends them first, it can no
-     * longer be sent.
+     * `sendTransaction(signedPsbt)`. Its inputs stay reserved until then: to release them without sending it, call
+     * `abortPendingVanillaTx` with its id.
      *
      * @param {RgbTransaction} tx - The transaction.
      * @returns {Promise<string>} The signed psbt (base64).
@@ -244,6 +244,16 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      */
     private _orFail;
     /**
+     * Runs the rest of a bitcoin operation begun with rgb-lib; if it fails, aborts the operation, releasing the inputs
+     * its begin reserved. An error of the abort is set as the original error's `cleanupError`.
+     *
+     * @private
+     * @param {string} psbt - The operation's psbt (base64).
+     * @param {() => any} fn - The rest of the operation.
+     * @returns {Promise<any>} The result of `fn`.
+     */
+    private _orAbort;
+    /**
      * Sends a transaction.
      *
      * @param {RgbTransaction | string} tx - The transaction, or a psbt signed by `signTransaction` (base64).
@@ -313,7 +323,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         skipSync?: boolean;
     }): Promise<CreateUtxosResult>;
     /**
-     * Builds the dry-run psbt of a utxo creation and what it must do.
+     * Begins a utxo creation, reserving its inputs, and returns its psbt and what it must do.
      *
      * @private
      * @param {Object} options - The options of `createUtxos`.
@@ -342,7 +352,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         feeRate?: number;
     }): Promise<TransactionResult>;
     /**
-     * Builds the dry-run psbt of a drain and what it must do.
+     * Begins a drain, reserving its inputs, and returns its psbt and what it must do.
      *
      * @private
      * @param {Object} options - The options of `drainTo`.
@@ -592,7 +602,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     }>;
     /**
      * Runs an operation of several rgb-lib calls (build a psbt, sign it, broadcast it) after the account's other such
-     * operations, so their calls don't interleave (e.g. two sends picking the same inputs from dry runs).
+     * operations, so their calls don't interleave (e.g. two sends picking the same inputs).
      *
      * @private
      * @template T
@@ -757,8 +767,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         signedPsbt: string;
     }): Promise<RgbOperationResult>;
     /**
-     * Builds the psbt of a bitcoin send without reserving its inputs. Sign it with `signPsbt` and send it with
-     * `sendBtcEnd`.
+     * Starts a bitcoin send: builds its psbt and reserves its inputs. Sign it with `signPsbt` and send it with
+     * `sendBtcEnd`, or release the inputs with `abortPendingVanillaTx`.
      *
      * @param {{ to?: string, address?: string, value?: number | bigint | string, amount?: number | bigint | string, feeRate?: number, skipSync?: boolean }} options -
      *   The recipient's address (`to` or `address`), the amount in satoshis (`value` or `amount`), the fee rate, and
@@ -786,8 +796,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         signedPsbt: string;
     }): Promise<string>;
     /**
-     * Builds the psbt of a utxo creation without reserving its inputs. Sign it with `signPsbt` and finish it with
-     * `createUtxosEnd`.
+     * Starts a utxo creation: builds its psbt and reserves its inputs. Sign it with `signPsbt` and finish it with
+     * `createUtxosEnd`, or release the inputs with `abortPendingVanillaTx`.
      *
      * @param {{ upTo?: boolean, num?: number | bigint | string, size?: number | bigint | string, feeRate?: number, skipSync?: boolean }} [options] -
      *   Whether to only create the missing utxos, how many (default: 5), their size (in satoshis, default: 1000), the
@@ -876,7 +886,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         signedPsbt: string;
     }): Promise<RgbOperationResult>;
     /**
-     * Builds the psbt of a drain without reserving its inputs. Sign it with `signPsbt` and send it with `drainToEnd`.
+     * Starts a drain: builds its psbt and reserves its inputs. Sign it with `signPsbt` and send it with `drainToEnd`, or
+     * release the inputs with `abortPendingVanillaTx`.
      *
      * @param {{ address: string, destroyAssets?: boolean, feeRate?: number }} options - The options, as for `drainTo`.
      * @returns {Promise<string>} The unsigned psbt (base64).
@@ -900,6 +911,26 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     drainToEnd(options: {
         signedPsbt: string;
     }): Promise<string>;
+    /**
+     * Lists the bitcoin operations begun and not ended (`sendBtcBegin`, `createUtxosBegin`, `drainToBegin`, or a psbt
+     * of `signTransaction` not sent yet), whose inputs stay reserved, as rgb-lib's `listPendingVanillaTxs` does.
+     *
+     * @returns {Promise<Array<{ txid: string, type: string }>>} The operations' transaction ids and types.
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    listPendingVanillaTxs(): Promise<Array<{
+        txid: string;
+        type: string;
+    }>>;
+    /**
+     * Aborts a bitcoin operation begun and not ended, releasing the inputs it reserved, as rgb-lib's
+     * `abortPendingVanillaTx` does. Its psbt can no longer be sent.
+     *
+     * @param {string} txid - The operation's transaction id.
+     * @returns {Promise<void>}
+     * @throws {DisposalError} If the account has been disposed.
+     */
+    abortPendingVanillaTx(txid: string): Promise<void>;
     /**
      * Imports an asset's contract (e.g. one exported with `exportContract`), so the wallet knows the asset before
      * receiving it.

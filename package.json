@@ -43,8 +43,8 @@
     "sodium-universal": "5.0.1"
   },
   "peerDependencies": {
-    "@rgb-tools/rgb-lib-bare": ">=0.3.0-beta.8 <0.4.0",
-    "rgb-lib": ">0.3.0-beta.8 <0.4.0"
+    "@rgb-tools/rgb-lib-bare": ">=0.3.0-beta.9 <0.4.0",
+    "rgb-lib": ">=0.3.0-beta.9 <0.4.0"
   },
   "peerDependenciesMeta": {
     "@rgb-tools/rgb-lib-bare": {

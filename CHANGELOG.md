@@ -8,7 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [3.0.0-rc.7] — Unreleased
 
 Moved to rgb-lib's napi bindings from RGB-Tools, built from one crate (`rgb-lib/bindings/napi`) for Bare and
-Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI with JSON).
+Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI with JSON). Needs rgb-lib
+0.3.0-beta.9: `@rgb-tools/rgb-lib-bare` or `rgb-lib` (rgb-lib-nodejs) 0.3.0-beta.9 or later.
 
 ### Added
 - Node.js 20.3+ support through `rgb-lib` (rgb-lib-nodejs), next to Bare 1.37+ through `@rgb-tools/rgb-lib-bare`.
@@ -37,6 +38,17 @@ Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI 
   process opens the same `dataDir`. The keys and the seed are still erased before it returns.
 - `sendTransaction`, `transfer`, `createUtxos`, `drainTo`, `inflate` and `burn` run one after the other on an
   account, so their rgb-lib calls don't interleave (two sends no longer build psbts from the same inputs).
+
+- **Breaking:** bitcoin sends, utxo creation and drains (`sendTransaction`, `signTransaction`, `createUtxos`,
+  `drainTo` and `sendBtcBegin`, `createUtxosBegin`, `drainToBegin`) are no longer begun as dry runs, as rgb-lib
+  0.3.0-beta.9 ends only an operation it saved. Their begin reserves the inputs until the end; if the signer refuses
+  the psbt, the inputs are released. A psbt of `signTransaction` or of a `*Begin` that is never sent keeps its inputs
+  reserved: release them with `abortPendingVanillaTx`. Quotes are still dry runs.
+- From rgb-lib 0.3.0-beta.9: an IFA or BFA asset's `ticker` may be `null`; `sendEnd` refuses a send already waiting
+  for the counterparty (`CannotEndTransfer`).
+
+### Added (rgb-lib 0.3.0-beta.9)
+- `listPendingVanillaTxs()` and `abortPendingVanillaTx(txid)` on `WalletAccountRgb`, as in rgb-lib.
 
 ### Removed
 - The `@utexo/rgb-lib-bare` dependency.

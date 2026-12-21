@@ -30,7 +30,7 @@ import rgblib from '#rgb-lib'
 import WalletAccountReadOnlyRgb, { sharedWallet } from './wallet-account-read-only-rgb.js'
 import { bitcoinNetworkOf, normalizeNetwork, skipSyncOf, toInteger } from './rgb-wallet.js'
 import { deriveOnchainSigner } from './signer.js'
-import { addressScript, psbtFee, psbtInputs, psbtOutputs } from './psbt.js'
+import { addressScript, psbtFee, psbtInputs, psbtOutputs, psbtTxid } from './psbt.js'
 import {
   deriveVssSecrets,
   forgetVssState,
@@ -415,8 +415,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
   /**
    * Builds and signs a bitcoin transaction without sending it. The result can be sent later with
-   * `sendTransaction(signedPsbt)`. Its inputs are not reserved: if another operation spends them first, it can no
-   * longer be sent.
+   * `sendTransaction(signedPsbt)`. Its inputs stay reserved until then: to release them without sending it, call
+   * `abortPendingVanillaTx` with its id.
    *
    * @param {RgbTransaction} tx - The transaction.
    * @returns {Promise<string>} The signed psbt (base64).
@@ -611,13 +611,13 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
     const online = await this._online()
 
-    // A dry run reserves no input, so a refused psbt leaves nothing behind. Its psbt can still be completed.
-    const psbt = await (await this._wallet()).sendBtcBegin(online, tx.to, amountSats, BigInt(feeRate), skipSync, true)
+    // rgb-lib ends only a send it saved, so this is no dry run: it reserves the inputs, released if the psbt is refused.
+    const psbt = await (await this._wallet()).sendBtcBegin(online, tx.to, amountSats, BigInt(feeRate), skipSync, false)
 
-    const { signedPsbt, plan } = this._signChecked(psbt, {
+    const { signedPsbt, plan } = await this._orAbort(psbt, () => this._signChecked(psbt, {
       kind: 'btc-send',
       approvedOutputs: [{ scriptHex, amountSats: amountSats.toString() }]
-    }, { maxFee: this._config.transactionMaxFee, operation: 'transaction' })
+    }, { maxFee: this._config.transactionMaxFee, operation: 'transaction' }))
 
     return { signedPsbt, plan, online }
   }
@@ -687,6 +687,31 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
           if (error && typeof error === 'object') {
             error.cleanupError = cleanupError
           }
+        }
+      }
+
+      throw error
+    }
+  }
+
+  /**
+   * Runs the rest of a bitcoin operation begun with rgb-lib; if it fails, aborts the operation, releasing the inputs
+   * its begin reserved. An error of the abort is set as the original error's `cleanupError`.
+   *
+   * @private
+   * @param {string} psbt - The operation's psbt (base64).
+   * @param {() => any} fn - The rest of the operation.
+   * @returns {Promise<any>} The result of `fn`.
+   */
+  async _orAbort (psbt, fn) {
+    try {
+      return await fn()
+    } catch (error) {
+      try {
+        await (await this._wallet()).abortPendingVanillaTx(psbtTxid(psbt))
+      } catch (cleanupError) {
+        if (error && typeof error === 'object') {
+          error.cleanupError = cleanupError
         }
       }
 
@@ -866,7 +891,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     return this._exclusive(async () => {
       const { psbt, expectation, online } = await this._createUtxosPsbt(options)
 
-      const { signedPsbt, plan } = this._signChecked(psbt, expectation)
+      const { signedPsbt, plan } = await this._orAbort(psbt, () => this._signChecked(psbt, expectation))
 
       await (await this._wallet()).createUtxosEnd(online, signedPsbt)
 
@@ -875,7 +900,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   }
 
   /**
-   * Builds the dry-run psbt of a utxo creation and what it must do.
+   * Begins a utxo creation, reserving its inputs, and returns its psbt and what it must do.
    *
    * @private
    * @param {Object} options - The options of `createUtxos`.
@@ -895,14 +920,17 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
     const online = await this._online()
 
-    // A dry run reserves no input, so a refused psbt leaves nothing behind.
+    // rgb-lib ends only a utxo creation it saved, so this is no dry run: it reserves the inputs, released if the psbt
+    // is refused.
     const psbt = await (await this._wallet()).createUtxosBegin(online, !!options.upTo, num, size, BigInt(feeRate), skipSync,
-      true)
+      false)
 
     const count = psbtOutputs(psbt, this._bitcoinNetwork).filter(o => o.owner === 'colored').length
 
     if (count < 1 || count > num) {
-      throw new AssertionError('The transaction does not create the requested utxos.')
+      await this._orAbort(psbt, () => {
+        throw new AssertionError('The transaction does not create the requested utxos.')
+      })
     }
 
     return { psbt, expectation: { kind: 'rgb-output', expectedColorableOutputs: { count, amountSats: String(size) } }, online }
@@ -927,8 +955,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     return this._exclusive(async () => {
       const { psbt, expectation, online } = await this._drainPsbt(options)
 
-      const { signedPsbt, plan } = this._signChecked(psbt, expectation,
-        { maxFee: this._config.transactionMaxFee, operation: 'transaction' })
+      const { signedPsbt, plan } = await this._orAbort(psbt, () => this._signChecked(psbt, expectation,
+        { maxFee: this._config.transactionMaxFee, operation: 'transaction' }))
 
       const txid = await (await this._wallet()).drainToEnd(online, signedPsbt)
 
@@ -937,7 +965,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   }
 
   /**
-   * Builds the dry-run psbt of a drain and what it must do.
+   * Begins a drain, reserving its inputs, and returns its psbt and what it must do.
    *
    * @private
    * @param {Object} options - The options of `drainTo`.
@@ -951,25 +979,28 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
     const online = await this._online()
 
-    // A dry run reserves no input, so a refused drain leaves nothing behind. Its psbt can still be completed.
-    const psbt = await (await this._wallet()).drainToBegin(online, options.address, BigInt(feeRate), true)
+    // rgb-lib ends only a drain it saved, so this is no dry run: it reserves the inputs, released if the drain is
+    // refused.
+    const psbt = await (await this._wallet()).drainToBegin(online, options.address, BigInt(feeRate), false)
 
-    const spendsColored = psbtInputs(psbt, this._bitcoinNetwork).some(i => i.owner === 'colored')
+    const expectation = await this._orAbort(psbt, () => {
+      const spendsColored = psbtInputs(psbt, this._bitcoinNetwork).some(i => i.owner === 'colored')
 
-    if (spendsColored && options.destroyAssets !== true) {
-      throw new ValueError('The drain spends utxos that can hold RGB assets: set destroyAssets to true to accept losing them.')
-    }
+      if (spendsColored && options.destroyAssets !== true) {
+        throw new ValueError('The drain spends utxos that can hold RGB assets: set destroyAssets to true to accept losing them.')
+      }
 
-    const outputs = psbtOutputs(psbt, this._bitcoinNetwork).filter(o => o.owner === 'foreign')
+      const outputs = psbtOutputs(psbt, this._bitcoinNetwork).filter(o => o.owner === 'foreign')
 
-    if (outputs.length !== 1 || outputs[0].scriptHex !== scriptHex) {
-      throw new AssertionError('The drain transaction does not pay the requested address.')
-    }
+      if (outputs.length !== 1 || outputs[0].scriptHex !== scriptHex) {
+        throw new AssertionError('The drain transaction does not pay the requested address.')
+      }
 
-    const expectation = {
-      kind: spendsColored ? 'btc-drain' : 'btc-send',
-      approvedOutputs: [{ index: outputs[0].index, scriptHex, amountSats: outputs[0].amountSats }]
-    }
+      return {
+        kind: spendsColored ? 'btc-drain' : 'btc-send',
+        approvedOutputs: [{ index: outputs[0].index, scriptHex, amountSats: outputs[0].amountSats }]
+      }
+    })
 
     return { psbt, expectation, online }
   }
@@ -1392,7 +1423,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
   /**
    * Runs an operation of several rgb-lib calls (build a psbt, sign it, broadcast it) after the account's other such
-   * operations, so their calls don't interleave (e.g. two sends picking the same inputs from dry runs).
+   * operations, so their calls don't interleave (e.g. two sends picking the same inputs).
    *
    * @private
    * @template T
@@ -1629,8 +1660,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   }
 
   /**
-   * Builds the psbt of a bitcoin send without reserving its inputs. Sign it with `signPsbt` and send it with
-   * `sendBtcEnd`.
+   * Starts a bitcoin send: builds its psbt and reserves its inputs. Sign it with `signPsbt` and send it with
+   * `sendBtcEnd`, or release the inputs with `abortPendingVanillaTx`.
    *
    * @param {{ to?: string, address?: string, value?: number | bigint | string, amount?: number | bigint | string, feeRate?: number, skipSync?: boolean }} options -
    *   The recipient's address (`to` or `address`), the amount in satoshis (`value` or `amount`), the fee rate, and
@@ -1653,7 +1684,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     const feeRate = await this._feeRate(options.feeRate)
 
     const psbt = await (await this._wallet()).sendBtcBegin(await this._online(), address, amountSats, BigInt(feeRate),
-      skipSync, true)
+      skipSync, false)
 
     return this._remember(psbt, { kind: 'btc-send', approvedOutputs: [{ scriptHex, amountSats: amountSats.toString() }] })
   }
@@ -1670,8 +1701,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   }
 
   /**
-   * Builds the psbt of a utxo creation without reserving its inputs. Sign it with `signPsbt` and finish it with
-   * `createUtxosEnd`.
+   * Starts a utxo creation: builds its psbt and reserves its inputs. Sign it with `signPsbt` and finish it with
+   * `createUtxosEnd`, or release the inputs with `abortPendingVanillaTx`.
    *
    * @param {{ upTo?: boolean, num?: number | bigint | string, size?: number | bigint | string, feeRate?: number, skipSync?: boolean }} [options] -
    *   Whether to only create the missing utxos, how many (default: 5), their size (in satoshis, default: 1000), the
@@ -1755,7 +1786,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   }
 
   /**
-   * Builds the psbt of a drain without reserving its inputs. Sign it with `signPsbt` and send it with `drainToEnd`.
+   * Starts a drain: builds its psbt and reserves its inputs. Sign it with `signPsbt` and send it with `drainToEnd`, or
+   * release the inputs with `abortPendingVanillaTx`.
    *
    * @param {{ address: string, destroyAssets?: boolean, feeRate?: number }} options - The options, as for `drainTo`.
    * @returns {Promise<string>} The unsigned psbt (base64).
@@ -1779,6 +1811,29 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    */
   async drainToEnd (options) {
     return (await this._wallet()).drainToEnd(await this._online(), options.signedPsbt)
+  }
+
+  /**
+   * Lists the bitcoin operations begun and not ended (`sendBtcBegin`, `createUtxosBegin`, `drainToBegin`, or a psbt
+   * of `signTransaction` not sent yet), whose inputs stay reserved, as rgb-lib's `listPendingVanillaTxs` does.
+   *
+   * @returns {Promise<Array<{ txid: string, type: string }>>} The operations' transaction ids and types.
+   * @throws {DisposalError} If the account has been disposed.
+   */
+  async listPendingVanillaTxs () {
+    return (await this._wallet()).listPendingVanillaTxs()
+  }
+
+  /**
+   * Aborts a bitcoin operation begun and not ended, releasing the inputs it reserved, as rgb-lib's
+   * `abortPendingVanillaTx` does. Its psbt can no longer be sent.
+   *
+   * @param {string} txid - The operation's transaction id.
+   * @returns {Promise<void>}
+   * @throws {DisposalError} If the account has been disposed.
+   */
+  async abortPendingVanillaTx (txid) {
+    await (await this._wallet()).abortPendingVanillaTx(txid)
   }
 
   /**

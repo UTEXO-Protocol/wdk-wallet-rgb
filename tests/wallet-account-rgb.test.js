@@ -8,6 +8,7 @@ import { base58, hex } from '@scure/base'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'fs'
 import { fake, rgbLibError } from './__mocks__/rgb-lib.js'
 import WalletManagerRgb, { WalletAccountReadOnlyRgb, WalletAccountRgb } from '../index.js'
+import { psbtTxid } from '../src/psbt.js'
 import { buildPsbt, ENDPOINTS, isFinalized, MNEMONIC, RECIPIENT, RECIPIENT_SCRIPT, witnessRecipientId } from './helpers.js'
 
 const COMMITMENT = Uint8Array.from([0x6a, 0x20, ...new Array(32).fill(9)])
@@ -195,16 +196,17 @@ describe('WalletAccountRgb', () => {
     test('bitcoin sends and utxo creation pass skipSync to rgb-lib', async () => {
       wallet.results.sendBtcBegin = new Error('stop')
       wallet.results.createUtxosBegin = new Error('stop')
+      // (skipSync, dryRun): only the quote is a dry run, as rgb-lib ends only an operation it saved
       await expect(account.quoteSendTransaction({ to: RECIPIENT, value: 1000, feeRate: 1, skipSync: true })).rejects.toThrow('stop')
       expect(last('sendBtcBegin').slice(5)).toEqual([true, true])
       await expect(account.sendTransaction({ to: RECIPIENT, value: 1000, feeRate: 1, skipSync: true })).rejects.toThrow('stop')
-      expect(last('sendBtcBegin').slice(5)).toEqual([true, true])
+      expect(last('sendBtcBegin').slice(5)).toEqual([true, false])
       await expect(account.sendBtcBegin({ to: RECIPIENT, value: 1000, feeRate: 1, skipSync: true })).rejects.toThrow('stop')
-      expect(last('sendBtcBegin').slice(5)).toEqual([true, true])
+      expect(last('sendBtcBegin').slice(5)).toEqual([true, false])
       await expect(account.createUtxos({ feeRate: 1, skipSync: true })).rejects.toThrow('stop')
-      expect(last('createUtxosBegin').slice(6)).toEqual([true, true])
+      expect(last('createUtxosBegin').slice(6)).toEqual([true, false])
       await expect(account.createUtxosBegin({ feeRate: 1 })).rejects.toThrow('stop')
-      expect(last('createUtxosBegin').slice(6)).toEqual([false, true])
+      expect(last('createUtxosBegin').slice(6)).toEqual([false, false])
     })
 
     test('a non-boolean skipSync is refused', async () => {
@@ -251,13 +253,25 @@ describe('WalletAccountRgb', () => {
       }
       expect(await account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 })).toEqual({ hash: 'txid1', fee: 1000n })
       const begin = wallet.calls.find(c => c[0] === 'sendBtcBegin')
-      expect(begin.slice(2)).toEqual([RECIPIENT, 30_000n, 2n, false, true])
+      expect(begin.slice(2)).toEqual([RECIPIENT, 30_000n, 2n, false, false])
     })
 
     test('refuses a PSBT that pays a different amount', async () => {
       wallet.results.sendBtcBegin = psbtFor(31_000n)
       await expect(account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 })).rejects.toThrow(/differs|missing/)
       expect(wallet.calls.some(c => c[0] === 'sendBtcEnd')).toBe(false)
+    })
+
+    test('a refused PSBT releases the inputs its begin reserved', async () => {
+      const psbt = psbtFor(31_000n)
+      wallet.results.sendBtcBegin = psbt
+      await expect(account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 })).rejects.toThrow(/differs|missing/)
+      expect(wallet.calls.filter(c => c[0] === 'abortPendingVanillaTx').map(c => c[1])).toEqual([psbtTxid(psbt)])
+
+      wallet.results.abortPendingVanillaTx = rgbLibError('CannotAbortPendingVanillaTx')
+      const error = await account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 }).catch(e => e)
+      expect(error.message).toMatch(/differs|missing/)
+      expect(error.cleanupError.code).toBe('CannotAbortPendingVanillaTx')
     })
 
     test('refuses before signing when the fee reaches transactionMaxFee', async () => {
@@ -392,7 +406,7 @@ describe('WalletAccountRgb', () => {
     wallet.results.createUtxosEnd = 2n
     expect(await account.createUtxos({ num: 5, size: 1000, feeRate: 1 })).toMatchObject({ count: 2, fee: 500n })
     const begin = wallet.calls.find(c => c[0] === 'createUtxosBegin')
-    expect(begin.slice(2)).toEqual([false, 5n, 1000n, 1n, false, true])
+    expect(begin.slice(2)).toEqual([false, 5n, 1000n, 1n, false, false])
   })
 
   test('receiveAsset passes integers as BigInt and every optional argument as null', async () => {
@@ -637,12 +651,21 @@ describe('WalletAccountRgb', () => {
       })
       wallet.results.drainToBegin = drain
       await expect(account.drainToBegin({ address: RECIPIENT, feeRate: 1 })).rejects.toThrow(/destroyAssets/)
+      expect(wallet.calls.filter(c => c[0] === 'abortPendingVanillaTx').map(c => c[1])).toEqual([psbtTxid(drain)])
+      expect(wallet.calls.find(c => c[0] === 'drainToBegin').at(-1)).toBe(false)
       await expect(account.signPsbt(drain)).rejects.toThrow(/colorable/)
       expect(await account.drainToBegin({ address: RECIPIENT, destroyAssets: true, feeRate: 1 })).toBe(drain)
       const signed = await account.signPsbt(drain)
       expect(isFinalized(signed)).toBe(true)
       wallet.results.drainToEnd = 'txid-drain'
       expect(await account.drainToEnd({ signedPsbt: signed })).toBe('txid-drain')
+    })
+
+    test('listPendingVanillaTxs and abortPendingVanillaTx call rgb-lib', async () => {
+      wallet.results.listPendingVanillaTxs = [{ txid: 'a', type: 'User' }]
+      expect(await account.listPendingVanillaTxs()).toEqual([{ txid: 'a', type: 'User' }])
+      expect(await account.abortPendingVanillaTx('a')).toBeUndefined()
+      expect(wallet.calls.find(c => c[0] === 'abortPendingVanillaTx').slice(1)).toEqual(['a'])
     })
 
     test('importContract, exportContract and getReceivedMint call rgb-lib', async () => {
@@ -712,7 +735,7 @@ describe('WalletAccountRgb', () => {
     test('sendBtcBegin, createUtxosBegin and their ends', async () => {
       wallet.results.sendBtcBegin = 'psbt-btc'
       expect(await account.sendBtcBegin({ address: RECIPIENT, amount: 5000, feeRate: 2 })).toBe('psbt-btc')
-      expect(wallet.calls.find(c => c[0] === 'sendBtcBegin').slice(2)).toEqual([RECIPIENT, 5000n, 2n, false, true])
+      expect(wallet.calls.find(c => c[0] === 'sendBtcBegin').slice(2)).toEqual([RECIPIENT, 5000n, 2n, false, false])
       wallet.results.sendBtcEnd = 'txid-btc'
       expect(await account.sendBtcEnd({ signedPsbt: 'signed' })).toBe('txid-btc')
       const utxos = buildPsbt(seed, {
@@ -721,7 +744,7 @@ describe('WalletAccountRgb', () => {
       })
       wallet.results.createUtxosBegin = utxos
       expect(await account.createUtxosBegin({ upTo: true, num: 3, size: 2000, feeRate: 1 })).toBe(utxos)
-      expect(wallet.calls.find(c => c[0] === 'createUtxosBegin').slice(2)).toEqual([true, 3n, 2000n, 1n, false, true])
+      expect(wallet.calls.find(c => c[0] === 'createUtxosBegin').slice(2)).toEqual([true, 3n, 2000n, 1n, false, false])
       wallet.results.createUtxosEnd = 3n
       expect(await account.createUtxosEnd({ signedPsbt: 'signed' })).toBe(3)
     })
