@@ -891,6 +891,12 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * Disposes the wallet account, erasing the private keys from the memory and freeing the rgb-lib wallet. The keys are
    * erased before it returns; the wallet closes once the calls already made on it are done.
    *
+   * Wait for the account's running operations (sends, transfers, a `*Begin` and its `*End`, `refresh`, `sync`) to
+   * finish before disposing: `dispose()` waits only for the rgb-lib calls already made, not for the steps an
+   * operation has still to make (signing, the end). An operation cut off this way fails and may leave its inputs
+   * reserved: after opening the wallet again, check `listPendingVanillaTxs()` and release a psbt that was never signed
+   * with `abortPendingVanillaTx(txid)`, by the rule documented there.
+   *
    * @returns {Promise<void>} Resolves once the rgb-lib wallet is closed and its data directory released; it never
    *   rejects. Await it before another process, or another wallet, opens the same data directory.
    */
