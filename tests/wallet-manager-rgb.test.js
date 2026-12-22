@@ -4,7 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
 import { fake, rgbLibError } from './__mocks__/rgb-lib.js'
-import WalletManagerRgb, { checkIndexerUrl, WalletAccountRgb } from '../index.js'
+import WalletManagerRgb, { checkIndexerUrl, DEFAULT_INDEXER_URLS, DEFAULT_TRANSPORT_ENDPOINTS, WalletAccountRgb } from '../index.js'
 import { ENDPOINTS, MNEMONIC } from './helpers.js'
 
 describe('WalletManagerRgb', () => {
@@ -60,6 +60,19 @@ describe('WalletManagerRgb', () => {
 
   describe('networks', () => {
     const dir = () => mkdtempSync(join(tmpdir(), 'wdk-rgb-'))
+
+    test('the default endpoints of each network', () => {
+      expect(DEFAULT_INDEXER_URLS).toEqual({
+        mainnet: 'ssl://electrum.iriswallet.com:50003',
+        signet: 'https://sandbox.esplora-01.mint.utexo.com',
+        utexo: 'https://dev.esplora-01.mint.utexo.com'
+      })
+      expect(DEFAULT_TRANSPORT_ENDPOINTS).toEqual({
+        mainnet: 'rpcs://rgb-proxy.utexo.com/json-rpc',
+        signet: 'rpcs://sandbox.rgb-proxy.utexo.com/json-rpc',
+        utexo: 'rpcs://dev.rgb-proxy.utexo.com/json-rpc'
+      })
+    })
 
     test('uses the default endpoints of the network', async () => {
       const m = new WalletManagerRgb(MNEMONIC, { network: 'signet', dataDir: dir() })

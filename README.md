@@ -201,7 +201,7 @@ Transfers, drains, inflations, burns and the `*End` methods always sync: rgb-lib
 
 | Network | Default indexer | Default RGB proxy |
 | --- | --- | --- |
-| `mainnet` | `ssl://electrs-01.utexo.com:50002` | `rpcs://rgb-proxy.utexo.com/json-rpc` |
+| `mainnet` | `ssl://electrum.iriswallet.com:50003` | `rpcs://rgb-proxy.utexo.com/json-rpc` |
 | `utexo` | `https://dev.esplora-01.mint.utexo.com` | `rpcs://dev.rgb-proxy.utexo.com/json-rpc` |
 | `signet` | `https://sandbox.esplora-01.mint.utexo.com` | `rpcs://sandbox.rgb-proxy.utexo.com/json-rpc` |
 

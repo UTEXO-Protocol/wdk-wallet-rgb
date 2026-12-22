@@ -48,7 +48,7 @@ export const DEFAULT_TRANSPORT_ENDPOINTS = Object.freeze({
 
 /** The default bitcoin indexer (electrum or esplora), per network. */
 export const DEFAULT_INDEXER_URLS = Object.freeze({
-  mainnet: 'ssl://electrs-01.utexo.com:50002',
+  mainnet: 'ssl://electrum.iriswallet.com:50003',
   signet: 'https://sandbox.esplora-01.mint.utexo.com',
   utexo: 'https://dev.esplora-01.mint.utexo.com'
 })
