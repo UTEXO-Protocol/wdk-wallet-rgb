@@ -17,8 +17,8 @@ The module wraps rgb-lib's napi bindings from RGB-Tools: [`rgb-lib-bare`](https:
 ```bash
 npm install @utexo/wdk-wallet-rgb
 # and the rgb-lib bindings of the runtime (optional peer dependencies):
-npm install rgb-lib-bare   # Bare
-npm install rgb-lib        # Node.js
+npm install rgb-lib-bare@0.3.0-beta.9  # Bare
+npm install rgb-lib@0.3.0-beta.9       # Node.js
 ```
 
 The package loads the bindings through its `#rgb-lib` import: `rgb-lib-bare` under Bare's `bare` condition, `rgb-lib` elsewhere. Mobile apps also install the device packages and link them with `bare-link`, as the [rgb-lib-bare README](https://github.com/RGB-Tools/rgb-lib-bare#mobile-apps) explains:
@@ -27,7 +27,7 @@ The package loads the bindings through its `#rgb-lib` import: `rgb-lib-bare` und
 npm install @rgb-tools/rgb-lib-bare-android @rgb-tools/rgb-lib-bare-ios
 ```
 
-Both are pinned to rgb-lib 0.3.0-beta.9 exactly, the version this release is built and tested on: `rgb-lib` 0.3.0-beta.8 and earlier are the SWIG package, which this version does not run on.
+Both runtime peers require exactly `0.3.0-beta.9`. Earlier versions of `rgb-lib` use incompatible SWIG bindings.
 
 > **IFA and BFA assets from rgb-lib 0.3.0-beta.8:** rgb-lib 0.3.0-beta.9 changed the IFA and BFA schema ids and does not migrate them, so IFA and BFA assets of a wallet used with beta.8 are not carried over. Consignments of such assets are refused with `UnknownRgbSchema` (`inspectConsignment`). Before upgrading a wallet that holds them, end or fail their pending transfers.
 
@@ -55,7 +55,7 @@ console.log('Address:', address)
 const balance = await account.getBalance()
 console.log('Balance:', balance)
 
-wallet.dispose()
+await wallet.dispose()
 ```
 
 Call `dispose()` to erase the manager's seed copy and private keys and free the rgb-lib wallet. The caller's seed buffer is left intact. Never log or expose the seed phrase or `account.keyPair.privateKey`.
@@ -67,7 +67,7 @@ The wallet state (UTXO allocations, assets, transfers) lives in `dataDir`. Losin
 ```javascript
 await account.createUtxos({ num: 5, size: 1000, feeRate: 2 })
 
-const asset = account.issueAssetNia({ ticker: 'DEMO', name: 'Demo Asset', precision: 0, amounts: [1000] })
+const asset = await account.issueAssetNia({ ticker: 'DEMO', name: 'Demo Asset', precision: 0, amounts: [1000] })
 ```
 
 ### Receive and Transfer
@@ -90,7 +90,7 @@ For a witness invoice (`receiveAsset({ witness: true })`), the sender also pays 
 ### Backup and Restore
 
 ```javascript
-account.createBackup({ backupPath: '/path/to/backup.rgb', password })
+await account.createBackup({ backupPath: '/path/to/backup.rgb', password })
 
 const restoredWallet = new WalletManagerRgb(seedPhrase, {
   network: 'regtest',
@@ -101,7 +101,9 @@ const restoredWallet = new WalletManagerRgb(seedPhrase, {
 const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath: '/path/to/backup.rgb', password })
 ```
 
-To restore a backup file into a `dataDir` where a wallet manager already has the wallet open, first `await manager.dispose()`: it resolves once rgb-lib has closed the wallet's database and released the directory (before that, opening it gives `WalletAlreadyOpen`). Then restore it with a new `WalletManagerRgb`. rgb-lib restores only into a directory that does not hold the wallet, so first move the wallet's folder, `<dataDir>/<masterFingerprint>` (`account.keyPair.masterFingerprint` in hex), aside, or restore into another `dataDir`; otherwise the restore fails with `WalletDirAlreadyExists`.
+Start the restore before calling `getAccount()`. During a file or VSS restore, `getAccount()` on the same manager waits for the restored account or rejects with the same error. A second restore is refused.
+
+To reuse an existing `dataDir`, wait for running operations to finish, then `await manager.dispose()` to release the wallet lock. Move `<dataDir>/<masterFingerprint>` aside before restoring the file with a new manager. If the directory still holds the wallet, rgb-lib returns `WalletDirAlreadyExists`.
 
 ### VSS Backup
 
@@ -130,8 +132,8 @@ await account.vssBackupInfo({ offline: true }) // the local part only, without t
   - this wallet is the one to keep (its only install lost track of the server version, e.g. after a restore from a backup file or a lost `wdk-vss-state.json`): read `serverVersion` with `vssBackupInfo()` and call `vssBackup({ replaceVersion: serverVersion })`. It still conflicts if the server moved on meanwhile.
 
   This protects the backup; it does not make one wallet safe to use on two devices at once.
-- **Restore** is allowed only before `getAccount()`; a `getAccount()` made while a restore runs waits for it and returns the restored account, or fails with its error. If `dataDir` already holds the wallet, it is refused unless `overwrite` is true (a directory left with only rgb-lib's lock, or by an interrupted restore, holds no wallet). Overwrite fails with `WalletAlreadyOpen` while another wallet manager or process has the wallet open: dispose it first. rgb-lib leaves a log of each restore, `restore_<time>`, in `dataDir`. A backup that does not open (`INVALID_BACKUP`) leaves the local wallet as it was. If the process stops while a wallet is being replaced, the next `getAccount()` or restore puts it back (or keeps it aside, if the restore had completed). A restore from a backup file (`restoreAccountFromBackup`, `fromBackup`, `restoreFromBackup`) forgets the server version.
-- **`backupRequired`** is true when the server has no copy, holds one this wallet did not upload or restore, or the wallet changed since its last VSS upload. A file backup (`createBackup`) does not clear it, and with VSS sets it even if the wallet did not change: an operation running meanwhile could have changed it; a backup made directly on the rgb-lib wallet (`getRgbWallet()`) bypasses this tracking. The other way round, `vssBackup()` clears rgb-lib's own `backupInfo()` flag: that flag no longer says whether a file backup is due. `lastBackupError` is kept in the wallet directory, across restarts.
+- **Restore.** If `dataDir` already holds the wallet, VSS restore requires `overwrite: true` (a directory left with only rgb-lib's lock, or by an interrupted restore, holds no wallet). Overwrite fails with `WalletAlreadyOpen` while another wallet manager or process has the wallet open: dispose it first. rgb-lib leaves a log of each restore, `restore_<time>`, in `dataDir`. A backup that does not open (`INVALID_BACKUP`) leaves the local wallet as it was. If the process stops while a wallet is being replaced, the next `getAccount()` or restore puts it back (or keeps it aside, if the restore had completed). A restore from a backup file (`restoreAccountFromBackup`, `fromBackup`, `restoreFromBackup`) forgets the server version.
+- **`backupRequired`** is true when the server has no copy, its version differs from the known version, or local changes need uploading. With VSS enabled, `createBackup()` marks an upload due before writing the file, even if the wallet appears unchanged. This prevents a concurrent update from being missed. Direct backups through `getRgbWallet()` bypass this tracking. A VSS upload clears rgb-lib's `backupInfo()` flag, so track file backups separately. `lastBackupError` persists across restarts.
 - **Secrets** come from the 64-byte BIP-39 seed, so a manager created from the seed phrase and one created from its seed share the backup: the server key is `HMAC-SHA256("utexo-vss-signing-key-v1", seed)`, the archive password the hex of `HMAC-SHA256("utexo-vss-backup-password-v1", seed)`. They cannot be set in the configuration: the seed alone must restore the backup.
 - **Servers.** By default the wallet uses `DEFAULT_VSS_SERVER_URL`, UTEXO's development server, on every network but `regtest` and `signet_custom`: there VSS is off unless `vss.url` names a server. `vss: null` turns VSS off. VSS never uploads by itself, so the default only matters once the app calls `vssBackup()` or `restoreAccountFromVss()`.
 
@@ -156,8 +158,8 @@ sync, then read the rest from the database:
 
 ```javascript
 const balance = await account.getBalance() // syncs the colored and the vanilla keychains
-const transactions = account.listTransactions({ skipSync: true })
-const utxos = account.listUnspents(false, { skipSync: true })
+const transactions = await account.listTransactions({ skipSync: true })
+const utxos = await account.listUnspents(false, { skipSync: true })
 ```
 
 `refresh()` is not such a sync: it only syncs the colored keychain, and only for incoming witness transfers.
