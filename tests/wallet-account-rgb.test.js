@@ -274,6 +274,27 @@ describe('WalletAccountRgb', () => {
       expect(error.cleanupError.code).toBe('CannotAbortPendingVanillaTx')
     })
 
+    test('a refused end keeps the reservation and gives the txid', async () => {
+      const psbt = psbtFor(30_000n)
+      wallet.results.sendBtcBegin = psbt
+      wallet.results.sendBtcEnd = rgbLibError('FailedBroadcast')
+      const error = await account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 }).catch(e => e)
+      expect(error.code).toBe('FailedBroadcast')
+      expect(error.txid).toBe(psbtTxid(psbt))
+      expect(wallet.calls.some(c => c[0] === 'abortPendingVanillaTx')).toBe(false)
+    })
+
+    test('a dispose between begin and signing cleans up on the wallet the begin used', async () => {
+      const psbt = psbtFor(30_000n)
+      wallet.results.sendBtcBegin = () => {
+        account.dispose()
+        return psbt
+      }
+      await expect(account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 })).rejects.toThrow()
+      expect(wallet.calls.filter(c => c[0] === 'abortPendingVanillaTx').map(c => c[1])).toEqual([psbtTxid(psbt)])
+      expect(wallet.calls.some(c => c[0] === 'sendBtcEnd')).toBe(false)
+    })
+
     test('refuses before signing when the fee reaches transactionMaxFee', async () => {
       wallet.results.sendBtcBegin = buildPsbt(seed, {
         inputs: [{ coin: 1, index: 3, amount: 100_000n }],

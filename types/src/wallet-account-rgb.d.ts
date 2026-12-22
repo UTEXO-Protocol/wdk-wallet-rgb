@@ -152,7 +152,9 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * @returns {Promise<string>} The signed psbt (base64).
      * @throws {ValueError} If the psbt is not a transaction the wallet builds, or an option is not valid.
      * @throws {MaximumFeeExceededError} If the psbt's fee exceeds a fee limit.
-     * @throws {AssertionError} If the psbt doesn't match what was requested (an `OnchainSigningError`).
+     * @throws {AssertionError} If the psbt doesn't match what was requested (an `OnchainSigningError`). A refused psbt of
+     *   `sendBtcBegin`, `createUtxosBegin` or `drainToBegin` keeps its inputs reserved: release them with
+     *   `abortPendingVanillaTx`.
      * @throws {DisposalError} If the account has been disposed.
      */
     signPsbt(psbt: string, options?: SignPsbtOptions): Promise<string>;
@@ -202,8 +204,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @private
      * @param {RgbTransaction} tx - The transaction.
-     * @returns {Promise<{ signedPsbt: string, plan: Object, online: Object }>} The signed psbt, the signer's plan and the
-     *   online session.
+     * @returns {Promise<{ signedPsbt: string, plan: Object, wallet: Object, online: Object }>} The signed psbt, the
+     *   signer's plan, the rgb-lib wallet and the online session.
      */
     private _signedBtcSend;
     /**
@@ -238,6 +240,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @private
      * @template T
+     * @param {Object} wallet - The rgb-lib wallet the operation was started on.
+     * @param {Object} online - The online session the operation was started with.
      * @param {bigint} batchTransferIdx - The operation's batch transfer index.
      * @param {() => Promise<T>} fn - The function.
      * @returns {Promise<T>} The function's result.
@@ -248,6 +252,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * its begin reserved. An error of the abort is set as the original error's `cleanupError`.
      *
      * @private
+     * @param {Object} wallet - The rgb-lib wallet the operation was begun on.
      * @param {string} psbt - The operation's psbt (base64).
      * @param {() => any} fn - The rest of the operation.
      * @returns {Promise<any>} The result of `fn`.
@@ -327,8 +332,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @private
      * @param {Object} options - The options of `createUtxos`.
-     * @returns {Promise<{ psbt: string, expectation: Object, online: Object }>} The psbt, the signer's expectation and the
-     *   online session.
+     * @returns {Promise<{ psbt: string, expectation: Object, wallet: Object, online: Object }>} The psbt, the signer's
+     *   expectation, the rgb-lib wallet and the online session.
      */
     private _createUtxosPsbt;
     /**
@@ -356,8 +361,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @private
      * @param {Object} options - The options of `drainTo`.
-     * @returns {Promise<{ psbt: string, expectation: Object, online: Object }>} The psbt, the signer's expectation and the
-     *   online session.
+     * @returns {Promise<{ psbt: string, expectation: Object, wallet: Object, online: Object }>} The psbt, the signer's
+     *   expectation, the rgb-lib wallet and the online session.
      */
     private _drainPsbt;
     /**
@@ -463,8 +468,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @private
      * @param {Object} options - The options of `inflate`.
-     * @returns {Promise<{ begin: { psbt: string, batchTransferIdx: bigint }, online: Object }>} rgb-lib's result and the
-     *   online session.
+     * @returns {Promise<{ begin: { psbt: string, batchTransferIdx: bigint }, wallet: Object, online: Object }>} rgb-lib's
+     *   result, the rgb-lib wallet and the online session.
      */
     private _inflatePsbt;
     /**
@@ -489,8 +494,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      *
      * @private
      * @param {Object} options - The options of `burn`.
-     * @returns {Promise<{ begin: { psbt: string, batchTransferIdx: bigint }, online: Object }>} rgb-lib's result and the
-     *   online session.
+     * @returns {Promise<{ begin: { psbt: string, batchTransferIdx: bigint }, wallet: Object, online: Object }>} rgb-lib's
+     *   result, the rgb-lib wallet and the online session.
      * @throws {ValueError} If the reason is not 32 bytes in hex.
      */
     private _burnPsbt;
@@ -749,6 +754,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
      * Remembers what the psbt of a started RGB operation must do. If that can't be told, fails the operation.
      *
      * @private
+     * @param {Object} wallet - The rgb-lib wallet the operation was started on.
+     * @param {Object} online - The online session the operation was started with.
      * @param {{ psbt: string, batchTransferIdx: bigint }} begin - rgb-lib's result.
      * @param {() => Object} expectationOf - Returns the signer's expectation.
      * @returns {Promise<{ psbt: string, batchTransferIdx: number }>} The psbt and the batch transfer index.

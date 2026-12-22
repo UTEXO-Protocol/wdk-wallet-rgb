@@ -42,7 +42,7 @@ jobs:
         run: npm version ${{ inputs.version }} --no-git-tag-version
 
       - name: Publish to npm
-        run: npm publish --access public || echo "Package version may already exist, continuing..."
+        run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 

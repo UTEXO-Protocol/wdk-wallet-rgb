@@ -41,9 +41,13 @@ Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI 
 
 - **Breaking:** bitcoin sends, utxo creation and drains (`sendTransaction`, `signTransaction`, `createUtxos`,
   `drainTo` and `sendBtcBegin`, `createUtxosBegin`, `drainToBegin`) are no longer begun as dry runs, as rgb-lib
-  0.3.0-beta.9 ends only an operation it saved. Their begin reserves the inputs until the end; if the signer refuses
-  the psbt, the inputs are released. A psbt of `signTransaction` or of a `*Begin` that is never sent keeps its inputs
-  reserved: release them with `abortPendingVanillaTx`. Quotes are still dry runs.
+  0.3.0-beta.9 ends only an operation it saved. Their begin reserves the inputs until the end. In the one-call methods
+  (`sendTransaction`, `signTransaction`, `createUtxos`, `drainTo`), if the signer refuses the psbt, the inputs are
+  released. A psbt of `signTransaction` or of a `*Begin` that is never sent keeps its inputs reserved, and so does a
+  `*Begin` psbt that `signPsbt` refuses: release them with `abortPendingVanillaTx`. If the end of a bitcoin send, a
+  utxo creation or a drain fails, the inputs stay reserved too and the error carries the transaction's id as `txid`:
+  check whether the transaction reached the network, then retry the end with the same signed psbt or abort it.
+  Quotes are still dry runs.
 - From rgb-lib 0.3.0-beta.9: an IFA or BFA asset's `ticker` may be `null`; `sendEnd` refuses a send already waiting
   for the counterparty (`CannotEndTransfer`).
 
