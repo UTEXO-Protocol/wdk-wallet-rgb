@@ -288,7 +288,7 @@ rgb-lib allows one open wallet per wallet directory. The account opens its walle
 
 Receive invoices accept at most one transport endpoint (an empty list enables out-of-band delivery). Invalid endpoints are rejected by rgb-lib. Each WDK send uses one invoice, so it cannot mix proxy and out-of-band recipients.
 
-For two-step sends, retain the signed PSBT for retryable `sendEnd` failures. `SendCancelled` means the send is already cancelled and its inputs are free: start a new send without calling `failTransfers` or retrying the old PSBT. Do not blindly cancel every failed `sendEnd`; a broadcast may already have succeeded.
+For two-step sends, retain the signed PSBT for retryable `sendEnd` failures. `SendCancelled` means the consignment could not be posted and the signed transaction was revoked, so the send can no longer complete: release its allocations with `failTransfers(batchTransferIdx)`, then start a new send instead of retrying the old PSBT. `CannotEndTransfer` means the send was already ended or failed: check its status (`refresh`, `getTransfers`) instead of retrying it. Do not blindly cancel every failed `sendEnd`; a broadcast may already have succeeded.
 
 ### `WalletAccountReadOnlyRgb`
 

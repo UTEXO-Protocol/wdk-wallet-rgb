@@ -435,13 +435,14 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     /**
      * Issues an inflatable fungible asset (IFA).
      *
-     * @param {{ ticker: string, name: string, precision: number | bigint | string, amounts: Array<number | bigint | string>, inflationAmounts?: Array<number | bigint | string>, rejectListUrl?: string, rejectListUrlOpt?: string }} options -
-     *   The asset's ticker, name and precision, the amounts to issue, the inflation rights, and an optional reject list
-     *   (`rejectListUrlOpt` is the 2.x name of `rejectListUrl`).
+     * @param {{ ticker?: string | null, name: string, precision: number | bigint | string, amounts: Array<number | bigint | string>, inflationAmounts?: Array<number | bigint | string>, rejectListUrl?: string, rejectListUrlOpt?: string }} options -
+     *   The asset's ticker (optional; rgb-lib checks it as a Unicode ticker, `InvalidTicker` otherwise), name and
+     *   precision, the amounts to issue, the inflation rights, and an optional reject list (`rejectListUrlOpt` is the
+     *   2.x name of `rejectListUrl`).
      * @returns {Promise<Object>} The issued asset.
      */
     issueAssetIfa(options: {
-        ticker: string;
+        ticker?: string | null;
         name: string;
         precision: number | bigint | string;
         amounts: Array<number | bigint | string>;
@@ -763,8 +764,10 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
     private _begun;
     /**
      * Finishes an RGB transfer started by `sendBegin`: posts the consignment and broadcasts the signed psbt.
-     * Keep the signed psbt for retryable failures. `SendCancelled` means the send is already cancelled and its
-     * inputs are free: start a new send without calling `failTransfers` or retrying the cancelled psbt.
+     * Keep the signed psbt for retryable failures. `SendCancelled` means the consignment could not be posted and the
+     * signed transaction was revoked: the send can no longer complete. Release its allocations with
+     * `failTransfers(batchTransferIdx)`, then start a new send. `CannotEndTransfer` means the send was already ended or
+     * failed: check its status (`refresh`, `getTransfers`) instead of retrying it.
      *
      * @param {{ signedPsbt: string }} options - The signed psbt (base64).
      * @returns {Promise<RgbOperationResult>} The transaction's id and the batch transfer index.

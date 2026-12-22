@@ -17,6 +17,8 @@ Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI 
   dependencies: install the one of the runtime (and, in mobile apps, `@rgb-tools/rgb-lib-bare-android` / `-ios`).
 - rgb-lib errors carry the rgb-lib error's name as `code` (e.g. `InsufficientBitcoins`, `WalletAlreadyOpen`,
   `SendCancelled`); the message is its description.
+- `listPendingVanillaTxs()` and `abortPendingVanillaTx(txid)` on `WalletAccountRgb`, as in rgb-lib.
+- `getPsbtTxid(psbt)`: the txid of a psbt, for `abortPendingVanillaTx`.
 
 ### Changed
 - **Breaking:** every method that reaches rgb-lib returns a `Promise`. Newly async: `listAssets`,
@@ -37,8 +39,7 @@ Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI 
   accounts returns a promise that resolves once the wallet is closed (it never rejects); await it before another
   process opens the same `dataDir`. The keys and the seed are still erased before it returns.
 - `sendTransaction`, `transfer`, `createUtxos`, `drainTo`, `inflate` and `burn` run one after the other on an
-  account, so their rgb-lib calls don't interleave (two sends no longer build psbts from the same inputs).
-
+  account, so their rgb-lib calls don't interleave.
 - **Breaking:** bitcoin sends, utxo creation and drains (`sendTransaction`, `signTransaction`, `createUtxos`,
   `drainTo` and `sendBtcBegin`, `createUtxosBegin`, `drainToBegin`) are no longer begun as dry runs, as rgb-lib
   0.3.0-beta.9 ends only an operation it saved. Their begin reserves the inputs until the end. In the one-call methods
@@ -49,12 +50,11 @@ Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI 
   id as `txid` and `endAttempted: true`. The transaction may be on the network: retry the end with the same signed
   psbt or check the transaction's status, and abort only a psbt never signed, or whose every signed copy is gone.
   Quotes are still dry runs.
-- From rgb-lib 0.3.0-beta.9: an IFA or BFA asset's `ticker` may be `null`; `sendEnd` refuses a send already waiting
-  for the counterparty (`CannotEndTransfer`).
-
-### Added (rgb-lib 0.3.0-beta.9)
-- `listPendingVanillaTxs()` and `abortPendingVanillaTx(txid)` on `WalletAccountRgb`, as in rgb-lib.
-- `getPsbtTxid(psbt)`: the txid of a psbt, for `abortPendingVanillaTx`.
+- From rgb-lib 0.3.0-beta.9: an IFA or BFA asset's `ticker` may be `null`, and `issueAssetIfa` takes no ticker or a
+  Unicode one (it no longer has to be upper-case ASCII); `sendEnd` ends a send only while it is initiated, so a send
+  already ended, waiting for the counterparty or failed gives `CannotEndTransfer`.
+- `SendCancelled` from `sendEnd` (the docs said its inputs were free): the send stays initiated until
+  `failTransfers(batchTransferIdx)` releases its allocations; then start a new send.
 
 ### Removed
 - The `@utexo/rgb-lib-bare` dependency.
