@@ -1320,13 +1320,17 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * @returns {Promise<void>}
    */
   async createBackup (options) {
-    // rgb-lib's backup() clears its backup-required flag, which does not tell a file from a VSS upload: changes the
-    // VSS server has not got yet are recorded as a pending upload first.
-    if ((this._vss || fs.existsSync(path.join(this._walletDir, VSS_STATE_FILE))) && await (await this._wallet()).backupInfo()) {
+    const wallet = await this._wallet()
+
+    // rgb-lib's backup() clears its backup-required flag, which does not tell a file from a VSS upload: a VSS upload
+    // is recorded as due first. Always, not only if backupInfo() says the wallet changed: another operation can
+    // change it between the two calls, and the file backup would then clear the flag of a change the VSS server has
+    // not got.
+    if (this._vss || fs.existsSync(path.join(this._walletDir, VSS_STATE_FILE))) {
       markVssBackupDue(this._walletDir)
     }
 
-    await (await this._wallet()).backup(options.backupPath, options.password)
+    await wallet.backup(options.backupPath, options.password)
   }
 
   /**

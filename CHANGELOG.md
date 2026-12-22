@@ -58,6 +58,10 @@ Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI 
   `UnknownRgbSchema` by `inspectConsignment`. Before upgrading, end or fail their pending transfers.
 - A drain also spends the inputs that pending bitcoin sends, UTXO creations and drains reserved, as in rgb-lib:
   check `listPendingVanillaTxs()` before `drainTo`/`drainToBegin` and abort the ones not needed.
+- A `getAccount()` made while `restoreAccountFromBackup` or `restoreAccountFromVss` runs waits for the restore and
+  returns its account (or fails with its error), instead of opening the wallet being restored.
+- With VSS, `createBackup` always records a VSS upload as due before the file backup: another operation can change
+  the wallet between rgb-lib's `backupInfo()` and `backup()`, and the file backup would clear the flag of that change.
 - `SendCancelled` from `sendEnd` (the docs said its inputs were free): the send stays initiated until
   `failTransfers(batchTransferIdx)` releases its allocations; then start a new send.
 

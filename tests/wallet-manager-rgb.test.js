@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { DisposalError, UnsupportedOperationError, ValueError } from '@tetherto/wdk-wallet'
-import { fake } from './__mocks__/rgb-lib.js'
+import { fake, rgbLibError } from './__mocks__/rgb-lib.js'
 import WalletManagerRgb, { checkIndexerUrl, WalletAccountRgb } from '../index.js'
 import { ENDPOINTS, MNEMONIC } from './helpers.js'
 
@@ -235,6 +235,28 @@ describe('WalletManagerRgb', () => {
     expect(fake.restored).toEqual([{ backupPath: '/b.rgb', password: 'pw', targetDir: dataDir }])
     expect(account).toBe(await manager.getAccount())
     await expect(manager.restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })).rejects.toThrow(/already open/)
+  })
+
+  test('getAccount during a file restore waits for it and returns the restored account', async () => {
+    const restoredAtOpen = []
+    fake.onOpen = () => restoredAtOpen.push(fake.restored.length)
+    const restoring = manager.restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })
+    const opening = manager.getAccount()
+    const [account, other] = await Promise.all([restoring, opening])
+    expect(other).toBe(account)
+    // the wallet is opened once, after the restore
+    expect(restoredAtOpen).toEqual([1])
+    await expect(manager.restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })).rejects.toThrow(/already open/)
+  })
+
+  test('getAccount during a failed file restore gets its error, and opens the wallet afterwards', async () => {
+    fake.onRestore = () => { throw rgbLibError('WrongPassword', 'The password is wrong') }
+    const restoring = manager.restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })
+    const opening = manager.getAccount()
+    await expect(restoring).rejects.toMatchObject({ code: 'WrongPassword' })
+    await expect(opening).rejects.toMatchObject({ code: 'WrongPassword' })
+    expect(fake.wallets).toHaveLength(0)
+    expect(await manager.getAccount()).toBeDefined()
   })
 
   test('getAccount fails, and can be retried, while another wallet manager has the wallet open', async () => {

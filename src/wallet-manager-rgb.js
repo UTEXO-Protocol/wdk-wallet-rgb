@@ -211,7 +211,8 @@ export default class WalletManagerRgb extends WalletManager {
   /**
    * Restores the wallet's state from an encrypted backup into the data directory, then returns the wallet account.
    * Call it before `getAccount()`. The data directory must not hold the wallet yet: rgb-lib refuses to restore over it
-   * (`WalletDirAlreadyExists`). To restore where a manager has the wallet open, see `dispose()`.
+   * (`WalletDirAlreadyExists`). To restore where a manager has the wallet open, see `dispose()`. A `getAccount()` made
+   * while it runs waits for it and returns the restored account, or fails with its error.
    *
    * @param {RgbRestoreOptions} options - The restore's options.
    * @returns {Promise<WalletAccountRgb>} The account.
@@ -228,21 +229,44 @@ export default class WalletManagerRgb extends WalletManager {
 
     this._assertNoAccount()
 
-    await this._recoverVssRestore()
+    return this._openingWith(async () => {
+      await this._recoverVssRestore()
 
-    await rgblib.restoreBackup(options.backupFilePath, options.password, this._config.dataDir)
+      await rgblib.restoreBackup(options.backupFilePath, options.password, this._config.dataDir)
 
-    const account = await this._openAccount()
+      const account = await this._openAccount()
 
-    // The archive's VSS state is that of the wallet it was made from: a file restore knows no server version.
-    forgetVssState(account._walletDir)
+      // The archive's VSS state is that of the wallet it was made from: a file restore knows no server version.
+      forgetVssState(account._walletDir)
 
-    return account
+      return account
+    })
+  }
+
+  /**
+   * Runs a restore as the account's opening: until it ends, `getAccount()` waits for it and returns its account (or
+   * its error), and another restore is refused, so nothing opens the wallet while it is being restored.
+   *
+   * @private
+   * @param {() => Promise<WalletAccountRgb>} restore - The restore.
+   * @returns {Promise<WalletAccountRgb>} The account.
+   */
+  _openingWith (restore) {
+    const opening = restore()
+
+    this._accountOpening = opening
+
+    opening.catch(() => {
+      if (this._accountOpening === opening) this._accountOpening = null
+    })
+
+    return opening
   }
 
   /**
    * Restores the wallet's state from its VSS backup (see `WalletAccountRgb#vssBackup`) into the data directory, then
-   * returns the wallet account. Call it before `getAccount()`.
+   * returns the wallet account. Call it before `getAccount()`. A `getAccount()` made while it runs waits for it and
+   * returns the restored account, or fails with its error.
    *
    * If the data directory already holds the wallet, the restore is refused unless `overwrite` is true; then the
    * wallet is replaced, and put back if the backup does not open. The replaced wallet is kept, as
@@ -271,6 +295,17 @@ export default class WalletManagerRgb extends WalletManager {
 
     this._assertNoAccount()
 
+    return this._openingWith(() => this._restoreFromVss(options))
+  }
+
+  /**
+   * The body of `restoreAccountFromVss`, run as the account's opening.
+   *
+   * @private
+   * @param {RgbVssRestoreOptions} options - The restore's options.
+   * @returns {Promise<WalletAccountRgb>} The account.
+   */
+  async _restoreFromVss (options) {
     const { dataDir } = this._config
     const masterFingerprint = this._masterFingerprint()
     const walletDir = path.join(dataDir, masterFingerprint)
@@ -292,8 +327,6 @@ export default class WalletManagerRgb extends WalletManager {
 
     // Checked again: the download took time, and another wallet manager may have created the wallet meanwhile.
     this._guardDisposed()
-
-    this._assertNoAccount()
 
     assertReplaceable()
 

@@ -385,6 +385,17 @@ describe('VSS backup and restore', () => {
     expect((await account.vssBackupInfo()).backupRequired).toBe(false)
   })
 
+  test('a file backup marks a VSS upload due even if backupInfo() said nothing changed', async () => {
+    const account = backupWrites(await walletOf(fresh()).getAccount(), 'a')
+    await account.vssBackup()
+    expect((await account.vssBackupInfo()).backupRequired).toBe(false)
+
+    // backupInfo() answers false, and another operation changes the wallet before the file backup clears the flag
+    fake.wallets.at(-1).results.backupInfo = false
+    await account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
+    expect(await account.vssBackupInfo()).toMatchObject({ serverVersion: 1, knownVersion: 1, backupRequired: true })
+  })
+
   test('a change marked while an upload runs keeps the backup due', async () => {
     const account = backupWrites(await walletOf(fresh()).getAccount(), 'a')
     const wallet = fake.wallets.at(-1)
@@ -475,6 +486,21 @@ describe('VSS backup and restore', () => {
 
     await walletOf(dataDir).restoreAccountFromVss()
     expect(readFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('restored')
+  })
+
+  test('getAccount during a VSS restore waits for it and returns the restored account', async () => {
+    await backupWrites(await walletOf(fresh()).getAccount(), 'server-copy').vssBackup()
+
+    const restored = restoreCreatesWallet()
+    const restoredAtOpen = []
+    fake.onOpen = () => restoredAtOpen.push(restored.length)
+    const manager = walletOf(fresh())
+    const restoring = manager.restoreAccountFromVss()
+    const opening = manager.getAccount()
+    const [account, other] = await Promise.all([restoring, opening])
+    expect(other).toBe(account)
+    expect(restoredAtOpen).toEqual([1])
+    await expect(manager.restoreAccountFromVss({ overwrite: true })).rejects.toThrow(/already open/)
   })
 
   test('does not replace a wallet created during the download, without overwrite', async () => {

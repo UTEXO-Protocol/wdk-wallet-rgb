@@ -70,7 +70,8 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
     /**
      * Restores the wallet's state from an encrypted backup into the data directory, then returns the wallet account.
      * Call it before `getAccount()`. The data directory must not hold the wallet yet: rgb-lib refuses to restore over it
-     * (`WalletDirAlreadyExists`). To restore where a manager has the wallet open, see `dispose()`.
+     * (`WalletDirAlreadyExists`). To restore where a manager has the wallet open, see `dispose()`. A `getAccount()` made
+     * while it runs waits for it and returns the restored account, or fails with its error.
      *
      * @param {RgbRestoreOptions} options - The restore's options.
      * @returns {Promise<WalletAccountRgb>} The account.
@@ -80,8 +81,18 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      */
     restoreAccountFromBackup(options?: RgbRestoreOptions): Promise<WalletAccountRgb>;
     /**
+     * Runs a restore as the account's opening: until it ends, `getAccount()` waits for it and returns its account (or
+     * its error), and another restore is refused, so nothing opens the wallet while it is being restored.
+     *
+     * @private
+     * @param {() => Promise<WalletAccountRgb>} restore - The restore.
+     * @returns {Promise<WalletAccountRgb>} The account.
+     */
+    private _openingWith;
+    /**
      * Restores the wallet's state from its VSS backup (see `WalletAccountRgb#vssBackup`) into the data directory, then
-     * returns the wallet account. Call it before `getAccount()`.
+     * returns the wallet account. Call it before `getAccount()`. A `getAccount()` made while it runs waits for it and
+     * returns the restored account, or fails with its error.
      *
      * If the data directory already holds the wallet, the restore is refused unless `overwrite` is true; then the
      * wallet is replaced, and put back if the backup does not open. The replaced wallet is kept, as
@@ -98,6 +109,14 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      * @throws {DisposalError} If the wallet manager has been disposed.
      */
     restoreAccountFromVss(options?: RgbVssRestoreOptions): Promise<WalletAccountRgb>;
+    /**
+     * The body of `restoreAccountFromVss`, run as the account's opening.
+     *
+     * @private
+     * @param {RgbVssRestoreOptions} options - The restore's options.
+     * @returns {Promise<WalletAccountRgb>} The account.
+     */
+    private _restoreFromVss;
     /**
      * Disposes the wallet manager and its account, erasing the seed and the private keys from the memory. The manager
      * cannot be used afterwards.
