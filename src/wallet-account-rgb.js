@@ -30,7 +30,7 @@ import rgblib from '#rgb-lib'
 import WalletAccountReadOnlyRgb, { sharedWallet } from './wallet-account-read-only-rgb.js'
 import { bitcoinNetworkOf, normalizeNetwork, skipSyncOf, toInteger } from './rgb-wallet.js'
 import { deriveOnchainSigner } from './signer.js'
-import { addressScript, psbtFee, psbtInputs, psbtOutputs, psbtTxid } from './psbt.js'
+import { addressScript, getPsbtTxid, psbtFee, psbtInputs, psbtOutputs } from './psbt.js'
 import {
   deriveVssSecrets,
   forgetVssState,
@@ -150,9 +150,10 @@ function signedPsbtFee (psbt) {
 }
 
 /**
- * Runs the end of a bitcoin operation; if it throws, sets the transaction's id as the error's `txid`, so the caller
- * can check the network and either retry the end with the same signed psbt or release the inputs with
- * `abortPendingVanillaTx(txid)`.
+ * Runs the end of a bitcoin operation; if it throws, sets the transaction's id as the error's `txid` and
+ * `endAttempted` to true. The inputs stay reserved, as in rgb-lib, which never aborts on a failed end: the
+ * transaction may already be on the network, so retry the end with the same signed psbt or check the transaction's
+ * status rather than aborting it.
  *
  * @param {string} psbt - The operation's psbt, signed or not (base64).
  * @param {() => Promise<T>} end - The end.
@@ -163,10 +164,14 @@ async function endOf (psbt, end) {
   try {
     return await end()
   } catch (error) {
-    if (error && typeof error === 'object' && error.txid === undefined) {
-      try {
-        error.txid = psbtTxid(psbt)
-      } catch {}
+    if (error && typeof error === 'object') {
+      error.endAttempted = true
+
+      if (error.txid === undefined) {
+        try {
+          error.txid = getPsbtTxid(psbt)
+        } catch {}
+      }
     }
 
     throw error
@@ -741,7 +746,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
     } catch (error) {
       try {
         // The wallet the operation was begun on: after a dispose, this._wallet() would throw instead.
-        await wallet.abortPendingVanillaTx(psbtTxid(psbt))
+        await wallet.abortPendingVanillaTx(getPsbtTxid(psbt))
       } catch (cleanupError) {
         if (error && typeof error === 'object') {
           error.cleanupError = cleanupError
@@ -1894,11 +1899,18 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
   }
 
   /**
-   * Aborts a bitcoin operation begun and not ended, releasing the inputs it reserved, as rgb-lib's
-   * `abortPendingVanillaTx` does. Its psbt can no longer be sent.
+   * Aborts a bitcoin operation begun and not ended, as rgb-lib's `abortPendingVanillaTx` does: the wallet forgets it
+   * and releases the inputs it reserved. Take `txid` from the psbt the begin returned, with `getPsbtTxid`.
+   *
+   * It does not invalidate a signed psbt, which anyone who has it can still broadcast. Abort only when the psbt was
+   * never signed, or every signed copy is gone. Do not abort after an end with an unclear result (an error with
+   * `endAttempted`): the transaction may be on the network. Call the end again with the same signed psbt, or check
+   * the transaction's status.
    *
    * @param {string} txid - The operation's transaction id.
    * @returns {Promise<void>}
+   * @throws {Error} With `code` `CannotAbortPendingVanillaTx` if no such operation is pending: unknown, ended or
+   *   already aborted.
    * @throws {DisposalError} If the account has been disposed.
    */
   async abortPendingVanillaTx (txid) {

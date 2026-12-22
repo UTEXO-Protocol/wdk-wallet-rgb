@@ -7,8 +7,7 @@ import { AssertionError, DisposalError, MaximumFeeExceededError, NoSuchElementEr
 import { base58, hex } from '@scure/base'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'fs'
 import { fake, rgbLibError } from './__mocks__/rgb-lib.js'
-import WalletManagerRgb, { WalletAccountReadOnlyRgb, WalletAccountRgb } from '../index.js'
-import { psbtTxid } from '../src/psbt.js'
+import WalletManagerRgb, { getPsbtTxid, WalletAccountReadOnlyRgb, WalletAccountRgb } from '../index.js'
 import { buildPsbt, ENDPOINTS, isFinalized, MNEMONIC, RECIPIENT, RECIPIENT_SCRIPT, witnessRecipientId } from './helpers.js'
 
 const COMMITMENT = Uint8Array.from([0x6a, 0x20, ...new Array(32).fill(9)])
@@ -266,7 +265,7 @@ describe('WalletAccountRgb', () => {
       const psbt = psbtFor(31_000n)
       wallet.results.sendBtcBegin = psbt
       await expect(account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 })).rejects.toThrow(/differs|missing/)
-      expect(wallet.calls.filter(c => c[0] === 'abortPendingVanillaTx').map(c => c[1])).toEqual([psbtTxid(psbt)])
+      expect(wallet.calls.filter(c => c[0] === 'abortPendingVanillaTx').map(c => c[1])).toEqual([getPsbtTxid(psbt)])
 
       wallet.results.abortPendingVanillaTx = rgbLibError('CannotAbortPendingVanillaTx')
       const error = await account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 }).catch(e => e)
@@ -280,7 +279,8 @@ describe('WalletAccountRgb', () => {
       wallet.results.sendBtcEnd = rgbLibError('FailedBroadcast')
       const error = await account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 }).catch(e => e)
       expect(error.code).toBe('FailedBroadcast')
-      expect(error.txid).toBe(psbtTxid(psbt))
+      expect(error.txid).toBe(getPsbtTxid(psbt))
+      expect(error.endAttempted).toBe(true)
       expect(wallet.calls.some(c => c[0] === 'abortPendingVanillaTx')).toBe(false)
     })
 
@@ -291,7 +291,7 @@ describe('WalletAccountRgb', () => {
         return psbt
       }
       await expect(account.sendTransaction({ to: RECIPIENT, value: 30_000, feeRate: 2 })).rejects.toThrow()
-      expect(wallet.calls.filter(c => c[0] === 'abortPendingVanillaTx').map(c => c[1])).toEqual([psbtTxid(psbt)])
+      expect(wallet.calls.filter(c => c[0] === 'abortPendingVanillaTx').map(c => c[1])).toEqual([getPsbtTxid(psbt)])
       expect(wallet.calls.some(c => c[0] === 'sendBtcEnd')).toBe(false)
     })
 
@@ -672,7 +672,7 @@ describe('WalletAccountRgb', () => {
       })
       wallet.results.drainToBegin = drain
       await expect(account.drainToBegin({ address: RECIPIENT, feeRate: 1 })).rejects.toThrow(/destroyAssets/)
-      expect(wallet.calls.filter(c => c[0] === 'abortPendingVanillaTx').map(c => c[1])).toEqual([psbtTxid(drain)])
+      expect(wallet.calls.filter(c => c[0] === 'abortPendingVanillaTx').map(c => c[1])).toEqual([getPsbtTxid(drain)])
       expect(wallet.calls.find(c => c[0] === 'drainToBegin').at(-1)).toBe(false)
       await expect(account.signPsbt(drain)).rejects.toThrow(/colorable/)
       expect(await account.drainToBegin({ address: RECIPIENT, destroyAssets: true, feeRate: 1 })).toBe(drain)

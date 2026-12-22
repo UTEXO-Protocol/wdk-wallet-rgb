@@ -40,13 +40,15 @@ export function psbtInputs(psbt: string, network: string): Array<{
  */
 export function psbtFee(psbt: string): bigint;
 /**
- * Returns the id of the transaction a psbt builds. Every input of the wallet's psbts is segwit (taproot), so the id
- * doesn't change when the psbt is signed.
+ * Returns the txid of a psbt (BIP-174 version 0, base64). With segwit inputs, such as the wallet's own, signing does
+ * not change it. Use it to keep the txid of a `sendBtcBegin`, `createUtxosBegin` or `drainToBegin` result, or of a
+ * psbt of `signTransaction`, for `abortPendingVanillaTx`.
  *
  * @param {string} psbt - The psbt (base64).
  * @returns {string} The transaction's id (hex).
+ * @throws {ValueError} If `psbt` is not such a psbt.
  */
-export function psbtTxid(psbt: string): string;
+export function getPsbtTxid(psbt: string): string;
 /**
  * Returns the output script a witness invoice must be paid to, read from its recipient id
  * (`<network>:wvout:<baid64>[+<internal key>]`). The baid64 payload is one address-type byte and the address' hash or

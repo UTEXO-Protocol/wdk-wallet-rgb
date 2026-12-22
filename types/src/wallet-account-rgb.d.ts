@@ -930,11 +930,18 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb implement
         type: string;
     }>>;
     /**
-     * Aborts a bitcoin operation begun and not ended, releasing the inputs it reserved, as rgb-lib's
-     * `abortPendingVanillaTx` does. Its psbt can no longer be sent.
+     * Aborts a bitcoin operation begun and not ended, as rgb-lib's `abortPendingVanillaTx` does: the wallet forgets it
+     * and releases the inputs it reserved. Take `txid` from the psbt the begin returned, with `getPsbtTxid`.
+     *
+     * It does not invalidate a signed psbt, which anyone who has it can still broadcast. Abort only when the psbt was
+     * never signed, or every signed copy is gone. Do not abort after an end with an unclear result (an error with
+     * `endAttempted`): the transaction may be on the network. Call the end again with the same signed psbt, or check
+     * the transaction's status.
      *
      * @param {string} txid - The operation's transaction id.
      * @returns {Promise<void>}
+     * @throws {Error} With `code` `CannotAbortPendingVanillaTx` if no such operation is pending: unknown, ended or
+     *   already aborted.
      * @throws {DisposalError} If the account has been disposed.
      */
     abortPendingVanillaTx(txid: string): Promise<void>;
