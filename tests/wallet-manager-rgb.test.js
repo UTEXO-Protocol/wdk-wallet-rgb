@@ -65,7 +65,7 @@ describe('WalletManagerRgb', () => {
       const m = new WalletManagerRgb(MNEMONIC, { network: 'signet', dataDir: dir() })
       const account = await m.getAccount()
       expect(account._rgb).toMatchObject({
-        indexerUrl: 'ssl://stage.electrs-signet.mint.utexo.com:60602',
+        indexerUrl: 'https://sandbox.esplora-01.mint.utexo.com',
         transportEndpoint: 'rpcs://sandbox.rgb-proxy.utexo.com/json-rpc'
       })
       expect(fake.wallets.at(-1).walletData.bitcoinNetwork).toBe('Signet')

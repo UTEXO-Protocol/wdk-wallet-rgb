@@ -128,7 +128,7 @@ export const DEFAULT_TRANSPORT_ENDPOINTS: Readonly<{
 /** The default bitcoin indexer (electrum or esplora), per network. */
 export const DEFAULT_INDEXER_URLS: Readonly<{
     mainnet: "ssl://electrs-01.utexo.com:50002";
-    signet: "ssl://stage.electrs-signet.mint.utexo.com:60602";
+    signet: "https://sandbox.esplora-01.mint.utexo.com";
     utexo: "https://dev.esplora-01.mint.utexo.com";
 }>;
 /** The asset schemas rgb-lib supports. */

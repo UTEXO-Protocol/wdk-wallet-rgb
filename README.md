@@ -203,7 +203,7 @@ Transfers, drains, inflations, burns and the `*End` methods always sync: rgb-lib
 | --- | --- | --- |
 | `mainnet` | `ssl://electrs-01.utexo.com:50002` | `rpcs://rgb-proxy.utexo.com/json-rpc` |
 | `utexo` | `https://dev.esplora-01.mint.utexo.com` | `rpcs://dev.rgb-proxy.utexo.com/json-rpc` |
-| `signet` | `ssl://stage.electrs-signet.mint.utexo.com:60602` | `rpcs://sandbox.rgb-proxy.utexo.com/json-rpc` |
+| `signet` | `https://sandbox.esplora-01.mint.utexo.com` | `rpcs://sandbox.rgb-proxy.utexo.com/json-rpc` |
 
 Only these networks have default endpoints. On `testnet`, `testnet4`, `regtest` and `signet_custom`, pass `indexerUrl` and `transportEndpoint`: without them `getAccount()` throws `ValueError`.
 

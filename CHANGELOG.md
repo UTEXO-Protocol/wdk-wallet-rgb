@@ -62,6 +62,8 @@ Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI 
   returns its account (or fails with its error), instead of opening the wallet being restored.
 - With VSS, `createBackup` always records a VSS upload as due before the file backup: another operation can change
   the wallet between rgb-lib's `backupInfo()` and `backup()`, and the file backup would clear the flag of that change.
+- The default signet indexer is the esplora server `https://sandbox.esplora-01.mint.utexo.com` (was
+  `ssl://stage.electrs-signet.mint.utexo.com:60602`).
 - `SendCancelled` from `sendEnd` (the docs said its inputs were free): the send stays initiated until
   `failTransfers(batchTransferIdx)` releases its allocations; then start a new send.
 
