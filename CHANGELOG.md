@@ -67,6 +67,7 @@ Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI 
 
 ### Removed
 - The `@utexo/rgb-lib-bare` dependency.
+- `MIGRATION.md`, the guide from v1 to v2 (it did not cover v3).
 
 ## [3.0.0-rc.6] — 2026-12-17
 
