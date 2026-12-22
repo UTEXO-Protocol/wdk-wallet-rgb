@@ -27,7 +27,7 @@ The package loads the bindings through its `#rgb-lib` import: `rgb-lib-bare` und
 npm install @rgb-tools/rgb-lib-bare-android @rgb-tools/rgb-lib-bare-ios
 ```
 
-Both need rgb-lib 0.3.0-beta.9 or later: `rgb-lib` 0.3.0-beta.8 and earlier are the SWIG package, which this version does not run on.
+Both are pinned to rgb-lib 0.3.0-beta.9 exactly, the version this release is built and tested on: `rgb-lib` 0.3.0-beta.8 and earlier are the SWIG package, which this version does not run on.
 
 > **IFA and BFA assets from rgb-lib 0.3.0-beta.8:** rgb-lib 0.3.0-beta.9 changed the IFA and BFA schema ids and does not migrate them, so IFA and BFA assets of a wallet used with beta.8 are not carried over. Consignments of such assets are refused with `UnknownRgbSchema` (`inspectConsignment`). Before upgrading a wallet that holds them, end or fail their pending transfers.
 

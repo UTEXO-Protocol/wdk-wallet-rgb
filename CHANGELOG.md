@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Moved to rgb-lib's napi bindings from RGB-Tools, built from one crate (`rgb-lib/bindings/napi`) for Bare and
 Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI with JSON). Needs rgb-lib
-0.3.0-beta.9: `rgb-lib-bare` or `rgb-lib` (rgb-lib-nodejs) 0.3.0-beta.9 or later.
+0.3.0-beta.9: `rgb-lib-bare` or `rgb-lib` (rgb-lib-nodejs) 0.3.0-beta.9 exactly (peer dependencies pinned to that version).
 
 ### Added
 - Node.js 20.3+ support through `rgb-lib` (rgb-lib-nodejs), next to Bare 1.37+ through `rgb-lib-bare`.
