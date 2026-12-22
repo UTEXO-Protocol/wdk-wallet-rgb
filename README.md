@@ -29,6 +29,8 @@ npm install @rgb-tools/rgb-lib-bare-android @rgb-tools/rgb-lib-bare-ios
 
 Both need rgb-lib 0.3.0-beta.9 or later: `rgb-lib` 0.3.0-beta.8 and earlier are the SWIG package, which this version does not run on.
 
+> **IFA and BFA assets from rgb-lib 0.3.0-beta.8:** rgb-lib 0.3.0-beta.9 changed the IFA and BFA schema ids and does not migrate them, so IFA and BFA assets of a wallet used with beta.8 are not carried over. Consignments of such assets are refused with `UnknownRgbSchema` (`inspectConsignment`). Before upgrading a wallet that holds them, end or fail their pending transfers.
+
 ## Quick Start
 
 > **Security:** The seed phrase below is public test data. Never use it to hold funds. Generate and protect a unique BIP-39 seed phrase before using a wallet in production.
@@ -238,7 +240,7 @@ Without `reuseAddress`, an existing wallet opens with the setting it was created
 | `issueAssetNia` / `issueAssetCfa` / `issueAssetUda` / `issueAssetIfa` | Issues an asset. No transaction is needed. |
 | `inflate({ assetId, amounts, feeRate?, minConfirmations? })` | Inflates an IFA asset. |
 | `burn({ assetId, amount, reason?, feeRate?, minConfirmations? })` | Burns an amount of an IFA or BFA asset. `reason` is 32 bytes, in hex. |
-| `drainTo({ address, destroyAssets?, feeRate? })` | Sends all the bitcoin to an address. rgb-lib drains every UTXO: if it spends UTXOs that can hold RGB allocations, `destroyAssets: true` is required. The wallet is not usable afterwards. |
+| `drainTo({ address, destroyAssets?, feeRate? })` | Sends all the bitcoin to an address. rgb-lib drains every UTXO: if it spends UTXOs that can hold RGB allocations, `destroyAssets: true` is required. The wallet is not usable afterwards. A drain also spends the inputs that pending bitcoin operations reserved: check `listPendingVanillaTxs()` first and release the ones you don't need with `abortPendingVanillaTx(txid)`, by its rule. |
 | `refresh(assetId?, { skipSync? })` | Advances the pending transfers. Needs the indexer and the RGB proxy even with `skipSync`. |
 | `sync(options)` | Syncs the wallet with the indexer (rgb-lib's sync options). |
 | `failTransfers({ batchTransferIdx?, noAssetOnly?, skipSync? })` / `deleteTransfers(...)` | Fails or deletes pending transfers. |

@@ -991,6 +991,10 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
    * allocations; if any is spent, `destroyAssets` must be true, since the assets on it are lost. The wallet is not
    * usable afterwards.
    *
+   * A drain also spends the inputs that pending bitcoin sends, UTXO creations or drains reserved. Before draining,
+   * check `listPendingVanillaTxs()` and release the ones you don't need with `abortPendingVanillaTx(txid)`, by the
+   * rule documented there.
+   *
    * @param {Object} options - The options.
    * @param {string} options.address - The recipient's bitcoin address.
    * @param {boolean} [options.destroyAssets] - If true, allows spending utxos that can hold RGB allocations.
@@ -1860,7 +1864,8 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
   /**
    * Starts a drain: builds its psbt and reserves its inputs. Sign it with `signPsbt` and send it with `drainToEnd`, or
-   * release the inputs with `abortPendingVanillaTx`.
+   * release the inputs with `abortPendingVanillaTx`. Like `drainTo`, it also takes the inputs that pending bitcoin
+   * operations reserved: check `listPendingVanillaTxs()` first.
    *
    * @param {{ address: string, destroyAssets?: boolean, feeRate?: number }} options - The options, as for `drainTo`.
    * @returns {Promise<string>} The unsigned psbt (base64).

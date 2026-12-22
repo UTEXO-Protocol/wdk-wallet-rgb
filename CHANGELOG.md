@@ -53,6 +53,11 @@ Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI 
 - From rgb-lib 0.3.0-beta.9: an IFA or BFA asset's `ticker` may be `null`, and `issueAssetIfa` takes no ticker or a
   Unicode one (it no longer has to be upper-case ASCII); `sendEnd` ends a send only while it is initiated, so a send
   already ended, waiting for the counterparty or failed gives `CannotEndTransfer`.
+- **Breaking:** rgb-lib 0.3.0-beta.9 changed the IFA and BFA schema ids and does not migrate them: IFA and BFA
+  assets of a wallet used with beta.8 are not carried over, and their consignments are refused with
+  `UnknownRgbSchema` by `inspectConsignment`. Before upgrading, end or fail their pending transfers.
+- A drain also spends the inputs that pending bitcoin sends, UTXO creations and drains reserved, as in rgb-lib:
+  check `listPendingVanillaTxs()` before `drainTo`/`drainToBegin` and abort the ones not needed.
 - `SendCancelled` from `sendEnd` (the docs said its inputs were free): the send stays initiated until
   `failTransfers(batchTransferIdx)` releases its allocations; then start a new send.
 
