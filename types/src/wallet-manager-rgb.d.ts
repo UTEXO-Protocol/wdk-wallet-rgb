@@ -29,6 +29,20 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      */
     private _vssSecrets;
     /**
+     * The account's opening, shared by concurrent `getAccount()` calls.
+     *
+     * @private
+     * @type {Promise<WalletAccountRgb> | null}
+     */
+    private _accountOpening;
+    /**
+     * The closing of the account's rgb-lib wallet, set by `dispose()`.
+     *
+     * @private
+     * @type {Promise<void> | null}
+     */
+    private _closed;
+    /**
      * Returns the wallet account. RGB wallets have a single account (index 0).
      *
      * @param {number} [index] - The index of the account to get (must be 0).
@@ -37,7 +51,6 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      * @throws {DisposalError} If the wallet manager has been disposed.
      */
     getAccount(index?: number): Promise<WalletAccountRgb>;
-    _accountOpening: Promise<WalletAccountRgb>;
     /**
      * Opens the account and its rgb-lib wallet, or returns the open one. If the wallet does not open, the account is
      * disposed.
@@ -56,11 +69,13 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
     getAccountByPath(path: string): Promise<never>;
     /**
      * Restores the wallet's state from an encrypted backup into the data directory, then returns the wallet account.
-     * The data directory must not hold a wallet yet.
+     * Call it before `getAccount()`. The data directory must not hold the wallet yet: rgb-lib refuses to restore over it
+     * (`WalletDirAlreadyExists`). To restore where a manager has the wallet open, see `dispose()`.
      *
      * @param {RgbRestoreOptions} options - The restore's options.
      * @returns {Promise<WalletAccountRgb>} The account.
      * @throws {ValueError} If the backup file's path or the password is missing.
+     * @throws {AssertionError} If the account is already open.
      * @throws {DisposalError} If the wallet manager has been disposed.
      */
     restoreAccountFromBackup(options?: RgbRestoreOptions): Promise<WalletAccountRgb>;
@@ -87,11 +102,16 @@ export default class WalletManagerRgb extends WalletManager<import("@tetherto/wd
      * Disposes the wallet manager and its account, erasing the seed and the private keys from the memory. The manager
      * cannot be used afterwards.
      *
+     * To restore a backup file into a data directory where this manager has the wallet open, await `dispose()` first,
+     * so rgb-lib closes the wallet's database and releases the directory (before that, opening it gives
+     * `WalletAlreadyOpen`). Then move the wallet's folder (`<dataDir>/<masterFingerprint>`) aside, or use another data
+     * directory, and restore it with a new `WalletManagerRgb`: rgb-lib refuses to restore over a wallet
+     * (`WalletDirAlreadyExists`).
+     *
      * @returns {Promise<void>} Resolves once the account's rgb-lib wallet is closed and its data directory released; it
      *   never rejects. The seed and the keys are erased before it returns.
      */
     dispose(): Promise<void>;
-    _closed: Promise<any>;
     /**
      * The master key fingerprint of the seed (hex): the name of the rgb-lib wallet's directory.
      *

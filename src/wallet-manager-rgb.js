@@ -115,6 +115,22 @@ export default class WalletManagerRgb extends WalletManager {
      * @type {import('./vss/index.js').VssSecrets | null}
      */
     this._vssSecrets = vssSettings(config.vss, this._network) ? deriveVssSecrets(this.seed) : null
+
+    /**
+     * The account's opening, shared by concurrent `getAccount()` calls.
+     *
+     * @private
+     * @type {Promise<WalletAccountRgb> | null}
+     */
+    this._accountOpening = null
+
+    /**
+     * The closing of the account's rgb-lib wallet, set by `dispose()`.
+     *
+     * @private
+     * @type {Promise<void> | null}
+     */
+    this._closed = null
   }
 
   /**
@@ -194,11 +210,13 @@ export default class WalletManagerRgb extends WalletManager {
 
   /**
    * Restores the wallet's state from an encrypted backup into the data directory, then returns the wallet account.
-   * The data directory must not hold a wallet yet.
+   * Call it before `getAccount()`. The data directory must not hold the wallet yet: rgb-lib refuses to restore over it
+   * (`WalletDirAlreadyExists`). To restore where a manager has the wallet open, see `dispose()`.
    *
    * @param {RgbRestoreOptions} options - The restore's options.
    * @returns {Promise<WalletAccountRgb>} The account.
    * @throws {ValueError} If the backup file's path or the password is missing.
+   * @throws {AssertionError} If the account is already open.
    * @throws {DisposalError} If the wallet manager has been disposed.
    */
   async restoreAccountFromBackup (options = {}) {
@@ -369,6 +387,12 @@ export default class WalletManagerRgb extends WalletManager {
   /**
    * Disposes the wallet manager and its account, erasing the seed and the private keys from the memory. The manager
    * cannot be used afterwards.
+   *
+   * To restore a backup file into a data directory where this manager has the wallet open, await `dispose()` first,
+   * so rgb-lib closes the wallet's database and releases the directory (before that, opening it gives
+   * `WalletAlreadyOpen`). Then move the wallet's folder (`<dataDir>/<masterFingerprint>`) aside, or use another data
+   * directory, and restore it with a new `WalletManagerRgb`: rgb-lib refuses to restore over a wallet
+   * (`WalletDirAlreadyExists`).
    *
    * @returns {Promise<void>} Resolves once the account's rgb-lib wallet is closed and its data directory released; it
    *   never rejects. The seed and the keys are erased before it returns.

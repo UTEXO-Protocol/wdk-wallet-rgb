@@ -99,6 +99,8 @@ const restoredWallet = new WalletManagerRgb(seedPhrase, {
 const restored = await restoredWallet.restoreAccountFromBackup({ backupFilePath: '/path/to/backup.rgb', password })
 ```
 
+To restore a backup file into a `dataDir` where a wallet manager already has the wallet open, first `await manager.dispose()`: it resolves once rgb-lib has closed the wallet's database and released the directory (before that, opening it gives `WalletAlreadyOpen`). Then restore it with a new `WalletManagerRgb`. rgb-lib restores only into a directory that does not hold the wallet, so first move the wallet's folder, `<dataDir>/<masterFingerprint>` (`account.keyPair.masterFingerprint` in hex), aside, or restore into another `dataDir`; otherwise the restore fails with `WalletDirAlreadyExists`.
+
 ### VSS Backup
 
 The account can keep its state on a [VSS](https://github.com/lightningdevkit/vss-server) (Versioned Storage Service) server, and a new install restores it with the seed (or its seed phrase) alone. rgb-lib has no VSS, so the client is part of this package: it uploads rgb-lib's encrypted backup archive, encrypted again with a key derived from the seed. The blob, its encryption, the key layout and the authentication are those of the RGB web and React Native SDKs, but they derive their keys from the seed phrase, so their backups and these do not open each other.
@@ -211,7 +213,7 @@ Without `reuseAddress`, an existing wallet opens with the setting it was created
 | --- | --- |
 | `constructor(seed, config)` | Creates the manager from a BIP-39 seed phrase or a 64-byte seed. Throws `ValueError` if the network is not supported or `dataDir` is missing. |
 | `getAccount(index?)` | Returns the account. RGB wallets have a single account: any index other than 0 throws `ValueError`. |
-| `restoreAccountFromBackup({ backupFilePath, password })` | Restores a backup into `dataDir`, then returns the account. |
+| `restoreAccountFromBackup({ backupFilePath, password })` | Restores a backup into `dataDir`, then returns the account. Before `getAccount()` only, and `dataDir` must not hold the wallet (see [Backup and Restore](#backup-and-restore)). |
 | `restoreAccountFromVss({ overwrite? })` | Restores the VSS backup into `dataDir`, then returns the account. Before `getAccount()` only; replaces a local wallet only with `overwrite: true`, and keeps it as `<masterFingerprint>.vss-replaced-<time>`. |
 | `getFeeRates()` | Returns `{ normal, fast }` (in sat/vB), estimated by the indexer for 6 and 1 blocks. |
 | `dispose()` | Disposes the account and erases the manager's copy of the seed. A seed buffer passed by the caller is left intact. Returns a promise that resolves once the rgb-lib wallet is closed. |
