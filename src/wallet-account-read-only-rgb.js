@@ -175,7 +175,7 @@ export function recipientFor (invoice, options) {
     expirationTimestamp: invoice.expirationTimestamp ?? null
   }
 
-  // The witness output's script is decoded from the invoice itself, so the psbt cannot redirect it.
+  // The witness output's script is decoded from the invoice itself, so the PSBT cannot redirect it.
   const witnessScriptHex = witness ? witnessScript(invoice.recipientId) : null
 
   return { recipient, witness, witnessScriptHex }
@@ -380,7 +380,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   }
 
   /**
-   * Quotes the costs of a send transaction operation. No utxo is reserved.
+   * Quotes the costs of a send transaction operation. No UTXO is reserved.
    *
    * @param {RgbTransaction} tx - The transaction.
    * @returns {Promise<Omit<TransactionResult, 'hash'>>} The transaction's quotes.
@@ -640,11 +640,11 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   }
 
   /**
-   * Lists the wallet's utxos with their RGB allocations.
+   * Lists the wallet's UTXOs with their RGB allocations.
    *
    * @param {boolean} [settledOnly] - If true, only lists settled allocations (default: false).
    * @param {RgbReadOptions} [options] - The read's options.
-   * @returns {Promise<Object[]>} The utxos.
+   * @returns {Promise<Object[]>} The UTXOs.
    */
   async listUnspents (settledOnly = false, options) {
     const skipSync = skipSyncOf(options)

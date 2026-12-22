@@ -18,7 +18,7 @@ Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI 
 - rgb-lib errors carry the rgb-lib error's name as `code` (e.g. `InsufficientBitcoins`, `WalletAlreadyOpen`,
   `SendCancelled`); the message is its description.
 - `listPendingVanillaTxs()` and `abortPendingVanillaTx(txid)` on `WalletAccountRgb`, as in rgb-lib.
-- `getPsbtTxid(psbt)`: the txid of a psbt, for `abortPendingVanillaTx`.
+- `getPsbtTxid(psbt)`: the txid of a PSBT, for `abortPendingVanillaTx`.
 
 ### Changed
 - **Breaking:** every method that reaches rgb-lib returns a `Promise`. Newly async: `listAssets`,
@@ -40,15 +40,15 @@ Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI 
   process opens the same `dataDir`. The keys and the seed are still erased before it returns.
 - `sendTransaction`, `transfer`, `createUtxos`, `drainTo`, `inflate` and `burn` run one after the other on an
   account, so their rgb-lib calls don't interleave.
-- **Breaking:** bitcoin sends, utxo creation and drains (`sendTransaction`, `signTransaction`, `createUtxos`,
+- **Breaking:** bitcoin sends, UTXO creation and drains (`sendTransaction`, `signTransaction`, `createUtxos`,
   `drainTo` and `sendBtcBegin`, `createUtxosBegin`, `drainToBegin`) are no longer begun as dry runs, as rgb-lib
   0.3.0-beta.9 ends only an operation it saved. Their begin reserves the inputs until the end. In the one-call methods
-  (`sendTransaction`, `signTransaction`, `createUtxos`, `drainTo`), if the signer refuses the psbt, the inputs are
-  released. A psbt of `signTransaction` or of a `*Begin` that is never sent keeps its inputs reserved, and so does a
-  `*Begin` psbt that `signPsbt` refuses: release them with `abortPendingVanillaTx`. If the end of a bitcoin send, a
-  utxo creation or a drain fails, the inputs stay reserved too, as in rgb-lib, and the error carries the transaction's
+  (`sendTransaction`, `signTransaction`, `createUtxos`, `drainTo`), if the signer refuses the PSBT, the inputs are
+  released. A PSBT of `signTransaction` or of a `*Begin` that is never sent keeps its inputs reserved, and so does a
+  `*Begin` PSBT that `signPsbt` refuses: release them with `abortPendingVanillaTx`. If the end of a bitcoin send, a
+  UTXO creation or a drain fails, the inputs stay reserved too, as in rgb-lib, and the error carries the transaction's
   id as `txid` and `endAttempted: true`. The transaction may be on the network: retry the end with the same signed
-  psbt or check the transaction's status, and abort only a psbt never signed, or whose every signed copy is gone.
+  PSBT or check the transaction's status, and abort only a PSBT never signed, or whose every signed copy is gone.
   Quotes are still dry runs.
 - From rgb-lib 0.3.0-beta.9: an IFA or BFA asset's `ticker` may be `null`, and `issueAssetIfa` takes no ticker or a
   Unicode one (it no longer has to be upper-case ASCII); `sendEnd` ends a send only while it is initiated, so a send

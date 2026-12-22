@@ -8,6 +8,7 @@
     "bip-32",
     "rgb"
   ],
+  "homepage": "https://github.com/UTEXO-Protocol/wdk-wallet-rgb#readme",
   "author": "UTEXO",
   "license": "Apache-2.0",
   "repository": {

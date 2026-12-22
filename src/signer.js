@@ -11,6 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+'use strict'
 
 import { AssertionError } from '@tetherto/wdk-wallet'
 
@@ -37,7 +38,7 @@ const SIGHASH_DEFAULT = 0
 const TX_OPTIONS = Object.freeze({ allowUnknownOutputs: true, unknown: 'strict', proprietary: 'ignore' })
 
 /**
- * Thrown when the signer refuses a psbt or a message. A WDK `AssertionError`, with the refusal's `code`.
+ * Thrown when the signer refuses a PSBT or a message. A WDK `AssertionError`, with the refusal's `code`.
  */
 export class OnchainSigningError extends AssertionError {
   constructor (code, message) {

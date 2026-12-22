@@ -391,7 +391,7 @@ export default class WalletManagerRgb extends WalletManager {
    * Wait for the account's running operations (sends, transfers, a `*Begin` and its `*End`, `refresh`, `sync`) to
    * finish before disposing: `dispose()` waits only for the rgb-lib calls already made, not for the steps an
    * operation has still to make (signing, the end). An operation cut off this way fails and may leave its inputs
-   * reserved: after opening the wallet again, check `listPendingVanillaTxs()` and release a psbt that was never signed
+   * reserved: after opening the wallet again, check `listPendingVanillaTxs()` and release a PSBT that was never signed
    * with `abortPendingVanillaTx(txid)`, by the rule documented there.
    *
    * To restore a backup file into a data directory where this manager has the wallet open, await `dispose()` first,

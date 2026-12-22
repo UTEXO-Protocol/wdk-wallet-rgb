@@ -136,7 +136,8 @@ declare class VssHttpClient {
     _signingKey: any;
     _transport: any;
     _now: any;
-    _post(endpoint: any, body: any, timeoutMs: any, maxValueBytes?: number): Promise<any>;
+    /** @private */
+    private _post;
     getObject(storeId: any, key: any, maxValueBytes: any): Promise<import("./protobuf.js").KeyValue>;
     keyVersion(storeId: any, key: any): Promise<number>;
     putObject(storeId: any, item: any): Promise<void>;

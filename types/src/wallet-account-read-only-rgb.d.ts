@@ -194,7 +194,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
      */
     protected _feeRate(feeRate?: number): Promise<number>;
     /**
-     * Quotes the costs of a send transaction operation. No utxo is reserved.
+     * Quotes the costs of a send transaction operation. No UTXO is reserved.
      *
      * @param {RgbTransaction} tx - The transaction.
      * @returns {Promise<Omit<TransactionResult, 'hash'>>} The transaction's quotes.
@@ -312,11 +312,11 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly impl
      */
     listTransactions(options?: RgbReadOptions): Promise<any[]>;
     /**
-     * Lists the wallet's utxos with their RGB allocations.
+     * Lists the wallet's UTXOs with their RGB allocations.
      *
      * @param {boolean} [settledOnly] - If true, only lists settled allocations (default: false).
      * @param {RgbReadOptions} [options] - The read's options.
-     * @returns {Promise<Object[]>} The utxos.
+     * @returns {Promise<Object[]>} The UTXOs.
      */
     listUnspents(settledOnly?: boolean, options?: RgbReadOptions): Promise<any[]>;
     /**

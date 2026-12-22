@@ -168,6 +168,7 @@ class VssHttpClient {
     this._now = now
   }
 
+  /** @private */
   async _post (endpoint, body, timeoutMs, maxValueBytes = 0) {
     let response
     try {

@@ -56,7 +56,7 @@ export function deriveOnchainSigner(seedBytes: Uint8Array, { network }?: {
     destroy(): void;
 }>;
 /**
- * Thrown when the signer refuses a psbt or a message. A WDK `AssertionError`, with the refusal's `code`.
+ * Thrown when the signer refuses a PSBT or a message. A WDK `AssertionError`, with the refusal's `code`.
  */
 export class OnchainSigningError extends AssertionError {
     constructor(code: any, message: any);

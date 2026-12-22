@@ -134,7 +134,7 @@ export const DEFAULT_INDEXER_URLS: Readonly<{
 /** The asset schemas rgb-lib supports. */
 export const ASSET_SCHEMAS: readonly string[];
 /**
- * A watch-only rgb-lib wallet and its online session. The wallet never holds private keys: the psbts it builds are
+ * A watch-only rgb-lib wallet and its online session. The wallet never holds private keys: the PSBTs it builds are
  * signed by the account's signer.
  *
  * rgb-lib's wallet is opened on first use (`open()`), as its bindings open it asynchronously. Every rgb-lib call is
@@ -153,7 +153,7 @@ export default class RgbWallet {
      *   other than mainnet, signet and utexo).
      * @param {string} [options.transportEndpoint] - The RGB proxy (default: the network's default; required on networks
      *   other than mainnet, signet and utexo).
-     * @param {number | bigint | string} [options.maxAllocationsPerUtxo] - The maximum number of allocations per utxo (default: 1).
+     * @param {number | bigint | string} [options.maxAllocationsPerUtxo] - The maximum number of allocations per UTXO (default: 1).
      * @param {AssetSchema[]} [options.supportedSchemas] - The asset schemas the wallet supports (default: all of them,
      *   except IFA and BFA on mainnet unless `allowRecklessSchemas` is true).
      * @param {boolean} [options.allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet (default: false).
@@ -258,7 +258,7 @@ export default class RgbWallet {
      */
     online(): Promise<any>;
     /**
-     * Runs an operation made of several rgb-lib calls (e.g. a psbt built, signed, then broadcast) after the operations
+     * Runs an operation made of several rgb-lib calls (e.g. a PSBT built, signed, then broadcast) after the operations
      * run before it, so their calls don't interleave.
      *
      * @template T
