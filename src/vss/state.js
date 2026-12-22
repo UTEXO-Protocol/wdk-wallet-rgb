@@ -13,7 +13,7 @@
 // limitations under the License.
 'use strict'
 
-// What a wallet knows about its VSS backup, and the upload that relies on it (as the React Native SDK).
+// What a wallet knows about its VSS backup, and the upload that relies on it.
 //
 // The state is kept in the wallet directory, so a new wallet (or one whose directory was deleted) has no known version
 // and can never replace a server copy it has not restored. Every restore replaces the state that came inside the
@@ -127,7 +127,7 @@ export async function uploadBackup (client, archive, state, save) {
     if (!(error instanceof VssError) || error.code !== 'VSS_VERSION_CONFLICT') throw error
     const stored = await client.read()
     if (!stored && known !== undefined) {
-      // The server lost the backup: create it again, as rgb-lib-wasm.
+      // The server lost the backup: create it again.
       version = await client.write(blob.bytes, undefined)
     } else if (stored?.id === blob.id) {
       // The HTTP stack sent the request twice; the first one was stored.

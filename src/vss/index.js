@@ -14,8 +14,7 @@
 'use strict'
 
 // VSS (Versioned Storage Service) backup of the wallet's state: rgb-lib's encrypted backup archive, encrypted again
-// and stored on a VSS server (lightningdevkit vss-server API). rgb-lib master has no VSS: the client is JavaScript,
-// with the storage format of rgb-lib-wasm and the React Native SDK.
+// and stored on a VSS server (lightningdevkit vss-server API). rgb-lib has no VSS: the client is JavaScript.
 //
 // Every secret comes from the 64-byte BIP-39 seed, so a backup restores with the seed (or its phrase) alone, and a
 // wallet opened from a seed has VSS too:
@@ -23,7 +22,6 @@
 //   encryption;
 // - archive password: hex(HMAC-SHA256("utexo-vss-backup-password-v1", seed)). A separate domain, so the server key
 //   alone does not open the archive.
-// The web and React Native SDKs still derive theirs from the phrase; they are to move to these.
 
 import fs from 'fs'
 import { join } from 'path'
@@ -36,6 +34,7 @@ import { VssBackupClient } from './client.js'
 import { randomBytes, toHex } from './crypto.js'
 import { VssError } from './errors.js'
 import { parseVssState } from './state.js'
+import { hasRgbLibCode } from '../rgb-wallet.js'
 
 export { VssError } from './errors.js'
 export { restoredVssState, uploadBackup } from './state.js'
@@ -63,8 +62,7 @@ export const VSS_STATE_FILE = 'wdk-vss-state.json'
  */
 
 /**
- * The default VSS server: UTEXO's development server, as in the RGB React Native and web SDKs, until a production
- * server exists. Used on every network but regtest and signet_custom, which have none.
+ * The default VSS server: UTEXO's development server, until a production server exists. Used on every network but regtest and signet_custom, which have none.
  */
 export const DEFAULT_VSS_SERVER_URL = 'https://dev.vss-server.mint.utexo.com/vss'
 
@@ -122,7 +120,7 @@ export function deriveVssSecrets (seed) {
   }
 }
 
-/** The default store id of a wallet. The React Native SDK uses the same with `_rn`, the web SDK `wallet_<fp>`. */
+/** The default store id of a wallet. */
 export function vssStoreId (masterFingerprint, network) {
   return `wallet_${masterFingerprint}_${network}_taproot_wdk`
 }
@@ -258,6 +256,5 @@ export function removeStaleTemporaryFiles (dir) {
 
 /** True if an rgb-lib error says that a backup archive does not open (wrong password, damaged, other wallet). */
 export function isBackupRejection (error) {
-  return /RgbLib\((WrongPassword|UnsupportedBackupVersion|InvalidFilePath|FingerprintMismatch)\b/
-    .test(String(error?.message ?? error))
+  return hasRgbLibCode(error, 'WrongPassword', 'UnsupportedBackupVersion', 'InvalidFilePath', 'FingerprintMismatch')
 }

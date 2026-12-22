@@ -13,9 +13,8 @@
 // limitations under the License.
 'use strict'
 
-// VSS backup client, with the storage model of rgb-lib-wasm (`wallet/vss.rs` `VssStore`) and the React Native SDK:
-// the whole backup is one value (see blob.js) under `backup/wallet/<fingerprint>/<network>`. `write` takes the
-// version the caller knows, so the server refuses to replace any other one.
+// VSS backup client. The whole backup is one value (see blob.js) under `backup/wallet/<fingerprint>/<network>`.
+// `write` takes the version the caller knows, so the server refuses to replace any other one.
 
 import { sha256 } from '@noble/hashes/sha2.js'
 
@@ -169,6 +168,7 @@ class VssHttpClient {
     this._now = now
   }
 
+  /** @private */
   async _post (endpoint, body, timeoutMs, maxValueBytes = 0) {
     let response
     try {

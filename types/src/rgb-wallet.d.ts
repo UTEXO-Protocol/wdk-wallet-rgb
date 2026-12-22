@@ -42,7 +42,7 @@ export function bitcoinNetworkOf(network: RgbNetwork): "mainnet" | "testnet" | "
  */
 export function rgbLibNetworkOf(network: RgbNetwork): string;
 /**
- * Converts an integer option to the BigInt rgb-lib-bare takes.
+ * Converts an integer option to the BigInt rgb-lib takes.
  *
  * @param {number | bigint | string} value - The value.
  * @param {string} name - The option's name, for the error's message.
@@ -110,6 +110,15 @@ export function checkIndexerUrl(indexerUrl: string, options?: {
  * @returns {boolean | undefined} The wallet's `address_reuse_vanilla`, or undefined if there is no readable manifest.
  */
 export function storedReuseAddress(dataDir: string, masterFingerprint: string): boolean | undefined;
+/**
+ * Returns true if an rgb-lib error has one of the given codes (the rgb-lib error variant name, e.g.
+ * `'WalletAlreadyOpen'`).
+ *
+ * @param {unknown} error - The error.
+ * @param {...string} codes - The codes.
+ * @returns {boolean} True if the error has one of the codes.
+ */
+export function hasRgbLibCode(error: unknown, ...codes: string[]): boolean;
 /** The default RGB proxy used to exchange consignments, per network. */
 export const DEFAULT_TRANSPORT_ENDPOINTS: Readonly<{
     mainnet: "rpcs://rgb-proxy.utexo.com/json-rpc";
@@ -118,25 +127,23 @@ export const DEFAULT_TRANSPORT_ENDPOINTS: Readonly<{
 }>;
 /** The default bitcoin indexer (electrum or esplora), per network. */
 export const DEFAULT_INDEXER_URLS: Readonly<{
-    mainnet: "ssl://electrs-01.utexo.com:50002";
-    signet: "ssl://stage.electrs-signet.mint.utexo.com:60602";
+    mainnet: "ssl://electrum.iriswallet.com:50003";
+    signet: "https://sandbox.esplora-01.mint.utexo.com";
     utexo: "https://dev.esplora-01.mint.utexo.com";
 }>;
 /** The asset schemas rgb-lib supports. */
 export const ASSET_SCHEMAS: readonly string[];
 /**
- * @typedef {Object} RgbIdentity
- * @property {string} accountXpubVanilla - The BIP-86 account xpub of the vanilla (BTC) keychain.
- * @property {string} accountXpubColored - The BIP-86 account xpub of the colored (RGB) keychain.
- * @property {string} masterFingerprint - The master key fingerprint (hex).
- */
-/**
- * A watch-only rgb-lib wallet and its online session. The wallet never holds private keys: the psbts it builds are
+ * A watch-only rgb-lib wallet and its online session. The wallet never holds private keys: the PSBTs it builds are
  * signed by the account's signer.
+ *
+ * rgb-lib's wallet is opened on first use (`open()`), as its bindings open it asynchronously. Every rgb-lib call is
+ * asynchronous; rgb-lib runs the calls on one wallet one at a time, in the order they were made.
  */
 export default class RgbWallet {
     /**
-     * Opens the rgb-lib wallet in the data directory, creating it if needed.
+     * Checks the options of an rgb-lib wallet. The wallet is opened in the data directory, and created there if needed,
+     * on first use.
      *
      * @param {Object} options - The options.
      * @param {RgbNetwork} options.network - The network.
@@ -146,7 +153,7 @@ export default class RgbWallet {
      *   other than mainnet, signet and utexo).
      * @param {string} [options.transportEndpoint] - The RGB proxy (default: the network's default; required on networks
      *   other than mainnet, signet and utexo).
-     * @param {number | bigint | string} [options.maxAllocationsPerUtxo] - The maximum number of allocations per utxo (default: 1).
+     * @param {number | bigint | string} [options.maxAllocationsPerUtxo] - The maximum number of allocations per UTXO (default: 1).
      * @param {AssetSchema[]} [options.supportedSchemas] - The asset schemas the wallet supports (default: all of them,
      *   except IFA and BFA on mainnet unless `allowRecklessSchemas` is true).
      * @param {boolean} [options.allowRecklessSchemas] - If true, allows supporting IFA and BFA on mainnet (default: false).
@@ -190,24 +197,82 @@ export default class RgbWallet {
      * @type {string}
      */
     dataDir: string;
-    /**
-     * The rgb-lib-bare wallet, or null once disposed.
-     *
-     * @type {any}
-     */
-    wallet: any;
     /** @private */
+    private _walletData;
+    /** @private */
+    private _keys;
+    /**
+     * The opening of the rgb-lib wallet, once started.
+     *
+     * @private
+     * @type {Promise<any> | null}
+     */
+    private _opening;
+    /**
+     * The online session, once requested.
+     *
+     * @private
+     * @type {Promise<Object> | null}
+     */
     private _online;
     /**
-     * Returns the online session, connecting to the indexer on first use.
+     * The tail of the queue of exclusive operations.
      *
-     * @returns {Object} The online session.
+     * @private
+     * @type {Promise<unknown>}
      */
-    online(): any;
+    private _queue;
     /**
-     * Frees the rgb-lib wallet.
+     * Resolves once the rgb-lib wallet is closed, after `dispose()`; null until then.
+     *
+     * @type {Promise<void> | null}
      */
-    dispose(): void;
+    closed: Promise<void> | null;
+    /**
+     * The directory rgb-lib keeps the wallet in.
+     *
+     * @private
+     * @type {string}
+     */
+    private get _walletDir();
+    /**
+     * True once the wallet is disposed.
+     *
+     * @type {boolean}
+     */
+    get disposed(): boolean;
+    /**
+     * Returns the rgb-lib wallet, opening it (and creating it, if the data directory has none) on first use. If opening
+     * fails, the next call tries again.
+     *
+     * @returns {Promise<any>} The rgb-lib wallet.
+     * @throws {Error} rgb-lib's error if the wallet can't be opened (e.g. `WalletAlreadyOpen` if another wallet holds
+     *   the data directory).
+     */
+    open(): Promise<any>;
+    /**
+     * Returns the online session, connecting to the indexer on first use. If connecting fails, the next call tries
+     * again.
+     *
+     * @returns {Promise<Object>} The online session.
+     */
+    online(): Promise<any>;
+    /**
+     * Runs an operation made of several rgb-lib calls (e.g. a PSBT built, signed, then broadcast) after the operations
+     * run before it, so their calls don't interleave.
+     *
+     * @template T
+     * @param {() => Promise<T>} operation - The operation.
+     * @returns {Promise<T>} The operation's result.
+     */
+    exclusive<T>(operation: () => Promise<T>): Promise<T>;
+    /**
+     * Closes the rgb-lib wallet, once the calls already made on it are done, and releases its data directory. The
+     * closing completes asynchronously: `closed` resolves once it is done.
+     *
+     * @returns {Promise<void>} The closing (`closed`).
+     */
+    dispose(): Promise<void>;
 }
 export type AssetSchema = "Nia" | "Cfa" | "Uda" | "Ifa" | "Bfa";
 export type EvmChain = {

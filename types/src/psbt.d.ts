@@ -8,10 +8,10 @@
  */
 export function addressScript(address: string, network: string): string;
 /**
- * Lists the outputs of an unsigned psbt with their owner, as declared by the psbt itself. The signer verifies every
+ * Lists the outputs of an unsigned PSBT with their owner, as declared by the PSBT itself. The signer verifies every
  * claim before signing; this is only used to build the expectation it checks against.
  *
- * @param {string} psbt - The psbt (base64).
+ * @param {string} psbt - The PSBT (base64).
  * @param {string} network - The bitcoin network.
  * @returns {Array<{ index: number, scriptHex: string, amountSats: string, owner: 'vanilla' | 'colored' | 'commitment' | 'foreign' }>} The outputs.
  */
@@ -22,9 +22,9 @@ export function psbtOutputs(psbt: string, network: string): Array<{
     owner: "vanilla" | "colored" | "commitment" | "foreign";
 }>;
 /**
- * Lists the inputs of an unsigned psbt with their keychain, as declared by the psbt itself.
+ * Lists the inputs of an unsigned PSBT with their keychain, as declared by the PSBT itself.
  *
- * @param {string} psbt - The psbt (base64).
+ * @param {string} psbt - The PSBT (base64).
  * @param {string} network - The bitcoin network.
  * @returns {Array<{ index: number, owner: 'vanilla' | 'colored' | 'foreign' }>} The inputs.
  */
@@ -33,12 +33,22 @@ export function psbtInputs(psbt: string, network: string): Array<{
     owner: "vanilla" | "colored" | "foreign";
 }>;
 /**
- * Returns the fee of an unsigned psbt whose inputs carry their previous outputs.
+ * Returns the fee of an unsigned PSBT whose inputs carry their previous outputs.
  *
- * @param {string} psbt - The psbt (base64).
+ * @param {string} psbt - The PSBT (base64).
  * @returns {bigint} The fee (in satoshis).
  */
 export function psbtFee(psbt: string): bigint;
+/**
+ * Returns the txid of a PSBT (BIP-174 version 0, base64). With segwit inputs, such as the wallet's own, signing does
+ * not change it. Use it to keep the txid of a `sendBtcBegin`, `createUtxosBegin` or `drainToBegin` result, or of a
+ * PSBT of `signTransaction`, for `abortPendingVanillaTx`.
+ *
+ * @param {string} psbt - The PSBT (base64).
+ * @returns {string} The transaction's id (hex).
+ * @throws {ValueError} If `psbt` is not such a PSBT.
+ */
+export function getPsbtTxid(psbt: string): string;
 /**
  * Returns the output script a witness invoice must be paid to, read from its recipient id
  * (`<network>:wvout:<baid64>[+<internal key>]`). The baid64 payload is one address-type byte and the address' hash or

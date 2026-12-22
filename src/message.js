@@ -11,6 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+'use strict'
 
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1.js'
 import { randomBytes, utf8ToBytes } from '@noble/hashes/utils.js'
@@ -35,8 +36,8 @@ export const BIP322_CAPABILITIES = Object.freeze({
   signing: true,
   verification: true,
   protocol: 'bip322-simple',
-  // Match the established Iris capability contract. This key-path subset also
-  // rejects the upgrade mechanisms described in BIP-322 2.1.0.
+  // The BIP-322 version this key-path subset follows: it also rejects the upgrade mechanisms described in
+  // BIP-322 2.1.0.
   specVersion: '2.0.0',
   addressTypes: Object.freeze(['p2tr']),
   verificationAddressTypes: Object.freeze(['p2tr', 'p2wpkh'])

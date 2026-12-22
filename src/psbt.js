@@ -49,10 +49,10 @@ export function addressScript (address, network) {
 }
 
 /**
- * Lists the outputs of an unsigned psbt with their owner, as declared by the psbt itself. The signer verifies every
+ * Lists the outputs of an unsigned PSBT with their owner, as declared by the PSBT itself. The signer verifies every
  * claim before signing; this is only used to build the expectation it checks against.
  *
- * @param {string} psbt - The psbt (base64).
+ * @param {string} psbt - The PSBT (base64).
  * @param {string} network - The bitcoin network.
  * @returns {Array<{ index: number, scriptHex: string, amountSats: string, owner: 'vanilla' | 'colored' | 'commitment' | 'foreign' }>} The outputs.
  */
@@ -76,9 +76,9 @@ export function psbtOutputs (psbt, network) {
 }
 
 /**
- * Lists the inputs of an unsigned psbt with their keychain, as declared by the psbt itself.
+ * Lists the inputs of an unsigned PSBT with their keychain, as declared by the PSBT itself.
  *
- * @param {string} psbt - The psbt (base64).
+ * @param {string} psbt - The PSBT (base64).
  * @param {string} network - The bitcoin network.
  * @returns {Array<{ index: number, owner: 'vanilla' | 'colored' | 'foreign' }>} The inputs.
  */
@@ -98,13 +98,110 @@ export function psbtInputs (psbt, network) {
 }
 
 /**
- * Returns the fee of an unsigned psbt whose inputs carry their previous outputs.
+ * Returns the fee of an unsigned PSBT whose inputs carry their previous outputs.
  *
- * @param {string} psbt - The psbt (base64).
+ * @param {string} psbt - The PSBT (base64).
  * @returns {bigint} The fee (in satoshis).
  */
 export function psbtFee (psbt) {
   return Transaction.fromPSBT(base64.decode(psbt), TX_OPTIONS).fee
+}
+
+const PSBT_MAGIC = [0x70, 0x73, 0x62, 0x74, 0xff]
+const BASE64_REGEX = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
+
+function invalidPsbt (detail) {
+  throw new ValueError(`Invalid PSBT: ${detail}`)
+}
+
+// Reads a PSBT's bytes in order; sizes are Bitcoin's CompactSize (2^32 and above never fit a PSBT here).
+function psbtReader (bytes) {
+  let offset = 0
+
+  const reader = {
+    get done () {
+      return offset === bytes.length
+    },
+    take (length) {
+      const end = offset + length
+      if (end > bytes.length) invalidPsbt('it ends too early')
+      const taken = bytes.subarray(offset, end)
+      offset = end
+      return taken
+    },
+    size () {
+      const first = reader.take(1)[0]
+      if (first < 0xfd) return first
+      if (first === 0xff) invalidPsbt('a size is too large')
+      return reader.take(first === 0xfd ? 2 : 4).reduceRight((sum, byte) => sum * 256 + byte, 0)
+    }
+  }
+
+  return reader
+}
+
+// The unsigned transaction (key 0x00) of the global map.
+function unsignedTx (reader) {
+  let tx
+
+  for (;;) {
+    const keyLength = reader.size()
+    if (keyLength === 0) break
+    const key = reader.take(keyLength)
+    const value = reader.take(reader.size())
+    if (keyLength !== 1 || key[0] !== 0x00) continue
+    if (tx) invalidPsbt('a key is repeated')
+    tx = value
+  }
+
+  return tx ?? invalidPsbt('it has no unsigned transaction')
+}
+
+// Only a whole transaction without signatures hashes to the txid.
+function checkUnsignedTx (tx) {
+  const reader = psbtReader(tx)
+  reader.take(4)
+  const inputs = reader.size()
+  if (inputs === 0) invalidPsbt('the transaction has no inputs')
+  for (let i = 0; i < inputs; i++) {
+    reader.take(36)
+    if (reader.size() !== 0) invalidPsbt('an input is already signed')
+    reader.take(4)
+  }
+  const outputs = reader.size()
+  for (let i = 0; i < outputs; i++) {
+    reader.take(8)
+    reader.take(reader.size())
+  }
+  reader.take(4)
+  if (!reader.done) invalidPsbt('the transaction has trailing data')
+}
+
+/**
+ * Returns the txid of a PSBT (BIP-174 version 0, base64). With segwit inputs, such as the wallet's own, signing does
+ * not change it. Use it to keep the txid of a `sendBtcBegin`, `createUtxosBegin` or `drainToBegin` result, or of a
+ * PSBT of `signTransaction`, for `abortPendingVanillaTx`.
+ *
+ * @param {string} psbt - The PSBT (base64).
+ * @returns {string} The transaction's id (hex).
+ * @throws {ValueError} If `psbt` is not such a PSBT.
+ */
+export function getPsbtTxid (psbt) {
+  if (typeof psbt !== 'string' || psbt.length === 0 || !BASE64_REGEX.test(psbt)) {
+    invalidPsbt('it must be a base64 string')
+  }
+
+  const reader = psbtReader(base64.decode(psbt))
+
+  if (!PSBT_MAGIC.every(byte => !reader.done && reader.take(1)[0] === byte)) {
+    invalidPsbt('the header is wrong')
+  }
+
+  const tx = unsignedTx(reader)
+
+  checkUnsignedTx(tx)
+
+  return hex.encode(sha256(sha256(tx)).reverse())
 }
 
 const BAID64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_~'

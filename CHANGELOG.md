@@ -5,6 +5,38 @@ All notable changes to `@utexo/wdk-wallet-rgb` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0-rc.7] — Unreleased
+
+Runs on rgb-lib 0.3.0-beta.9 through its napi bindings, on Bare and Node.js. See [Installation](README.md#installation).
+
+### Added
+- Node.js 20.3+ support through `rgb-lib`, next to Bare 1.37+ through `rgb-lib-bare` (optional peer dependencies,
+  pinned to 0.3.0-beta.9).
+- `error.code` on rgb-lib errors: the rgb-lib error's name (e.g. `InsufficientBitcoins`).
+- `listPendingVanillaTxs()`, `abortPendingVanillaTx(txid)` and `getPsbtTxid(psbt)`.
+
+### Changed
+- **Breaking:** every method that reaches rgb-lib returns a `Promise`, the reads and the issuances too.
+- **Breaking:** match rgb-lib errors by `error.code`; messages no longer read `RgbLib(Variant ...)`.
+- **Breaking:** `getRgbWallet()` returns the napi wallet (async methods, `issueAssetNia` for `issueAssetNIA`).
+- **Breaking:** bitcoin sends, UTXO creation and drains reserve their inputs from the begin to the end, as rgb-lib
+  0.3.0-beta.9 requires. A failed end keeps them, and its error has `txid` and `endAttempted`. See
+  [Security](README.md#security).
+- **Breaking:** IFA and BFA assets of a wallet used with rgb-lib 0.3.0-beta.8 are not carried over (new schema ids).
+  Before upgrading, end or fail their pending transfers.
+- `dispose()` returns a promise that resolves once the rgb-lib wallet is closed.
+- `getReceivedMint` returns an array; `sync` resolves to nothing.
+- IFA tickers are optional and may be Unicode; `sendEnd` gives `CannotEndTransfer` once a send is no longer initiated.
+- A drain also spends the inputs of pending bitcoin operations: check `listPendingVanillaTxs()` first.
+- Default indexers: mainnet `ssl://electrum.iriswallet.com:50003`, signet `https://sandbox.esplora-01.mint.utexo.com`.
+
+### Fixed
+- A `getAccount()` during a restore waits for it instead of opening the wallet being restored.
+- With VSS, a file backup no longer hides a wallet change from `vssBackupInfo()`.
+
+### Removed
+- The `@utexo/rgb-lib-bare` dependency and `MIGRATION.md` (the v1 to v2 guide).
+
 ## [3.0.0-rc.6] — 2026-12-17
 
 ### Changed
@@ -85,7 +117,7 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
   `DisposalError` after `dispose()`; `dispose()` zeroes the manager's own copy of the seed (a caller's buffer is left intact).
 - Witness transfers check the output against the script decoded from the
   invoice's recipient ID.
-- Only mainnet, signet and utexo have default endpoints, the ones `@utexo/rgb-sdk-rn` uses: mainnet `ssl://electrs-01.utexo.com:50002` and
+- Only mainnet, signet and utexo have default endpoints: mainnet `ssl://electrs-01.utexo.com:50002` and
   `rpcs://rgb-proxy.utexo.com/json-rpc`, signet `ssl://stage.electrs-signet.mint.utexo.com:60602` and
   `rpcs://sandbox.rgb-proxy.utexo.com/json-rpc`, utexo `https://dev.esplora-01.mint.utexo.com` and
   `rpcs://dev.rgb-proxy.utexo.com/json-rpc`. testnet, testnet4 and regtest lost theirs: pass
@@ -128,12 +160,11 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
   refuses IFA and BFA on mainnet unless `allowRecklessSchemas` is set.
 - VSS backup again, without rgb-lib: the `vss: { url }` option, `vssBackup({ replaceVersion })`,
   `vssBackupInfo({ offline })` and `restoreAccountFromVss({ overwrite })`, and `VssError`. A JavaScript client
-  uploads rgb-lib's backup archive in the blob format of the RGB web and React Native SDKs, with secrets derived from
-  the 64-byte seed (a seed phrase or the seed itself), so their phrase-derived backups do not open here. Uploads run
+  uploads rgb-lib's backup archive, encrypted again, with secrets derived from the 64-byte seed (a seed phrase or the
+  seed itself), so a backup made with secrets derived from the phrase does not open here. Uploads run
   only when asked, and replace only the server version the wallet knows (`VSS_VERSION_CONFLICT` otherwise, with
   `replaceVersion` as the way out for the wallet to keep). An overwriting restore keeps the replaced wallet aside.
-  VSS is on by default with `DEFAULT_VSS_SERVER_URL` (UTEXO's development server, as in the React Native and
-  web SDKs), except on regtest and signet_custom; `vss: null` turns it off.
+  VSS is on by default with `DEFAULT_VSS_SERVER_URL` (UTEXO's development server), except on regtest and signet_custom; `vss: null` turns it off.
   The 2.x VSS API (`configureVssBackup`, automatic uploads) and its server data are not supported.
 
 ### Removed

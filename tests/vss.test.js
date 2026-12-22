@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSy
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { AssertionError, ValueError, WdkError } from '@tetherto/wdk-wallet'
-import { fake } from './__mocks__/rgb-lib-bare.js'
+import { fake, rgbLibError } from './__mocks__/rgb-lib.js'
 import WalletManagerRgb, { VssError, WalletAccountRgb } from '../index.js'
 import { buildAuthToken } from '../src/vss/auth.js'
 import { fetchTransport, VssBackupClient } from '../src/vss/client.js'
@@ -19,8 +19,8 @@ const mnemonicToSeedSync = (phrase) => pbkdf2(sha512, phrase.normalize('NFKD'), 
 const OTHER_MNEMONIC = 'legal winner thank year wave sausage worth useful legal winner thank yellow'
 const FINGERPRINT = '73c5da0a' // of MNEMONIC
 
-// Made by the React Native SDK's VSS code (rgb-lib-rn src/wallet/vss), with the same inputs as `vectorInputs`.
-const RN_VECTORS = {
+// Fixed test vectors of the VSS format (blob, auth token, protobuf), made with the inputs of `vectorInputs`.
+const VECTORS = {
   blob: '010b30557a9fc4e90e33587da2c7ec11365b80a5caef14395e83a8cdf2173c6186abd0f51a3f6489aed3f81d42678cb1d6fb2045f5fbf973d406d54c529f2bae0cacd914e28350e521700cc17c18f5389b59a9e11d602e065fba38c41a86f0300817eace487d5b4909e8c583b0af49a96157629ff3a16afd9b2d52f49cd83b704082e9108ab5f0a6cb78adf84ce80458f3ac892fc6ac6397a3c7827c6e7e87b5c4a6dee145f0a8cc1decbd4c78a74ef78537b98a2f8155b3b08675c5f7d0e1ccdc22258077ec0ec93a1bb7335ed724747bfb71542d019589a584e10a31baf776163f48ecfb16033a4d921dd160e719d7df5b14c5589be4ed449de25518b87a911c495d4610f8ee8cb569b2ad2ca11f05b6520b106803e5d536971dc40002fe8d9d2f49b4d33d7df815f725a77173a5494676e70353fafbeecc3dd98540f750c5a2bf001e23c28737c9dacdac5e3e88983a6fe1f310b4fe94968f2b557e57155841587aabf1faa3684b45df66f6bdca93aee6e3e2fa11d5c555e326b516bbfa733dd94e79a06b2c0a46',
   token: '0284bf7562262bbd6940085748f3be6afa52ae317155181ece31b66351ccffa4b08b2b511b1e3bbaa5002ebce9e8c4ad41ec03a69c0739938577105c883f2897d942803c36c06f808785ad273c1e5fa615f1fbf6142229a2b74f43a752b2f89dab1700000000',
   put: '0a01731a0c0a016b10031a0500070e151c'
@@ -138,7 +138,7 @@ function vssServer () {
       if (server.afterPut) {
         const hook = server.afterPut
         server.afterPut = null
-        hook()
+        await hook()
       }
       return { status: 200, body: new Uint8Array(0) }
     }
@@ -149,18 +149,18 @@ function vssServer () {
 // ----------------------------------------------------------------------------
 
 describe('VSS format', () => {
-  test('blob, auth token and protobuf match the React Native SDK byte for byte', () => {
+  test('blob, auth token and protobuf match the fixed vectors byte for byte', () => {
     const { random, key, payload } = vectorInputs()
-    expect(hex(encodeBackupBlob(payload, 'abcd1234', key, random).bytes)).toBe(RN_VECTORS.blob)
-    expect(buildAuthToken(key, 1700000000)).toBe(RN_VECTORS.token)
+    expect(hex(encodeBackupBlob(payload, 'abcd1234', key, random).bytes)).toBe(VECTORS.blob)
+    expect(buildAuthToken(key, 1700000000)).toBe(VECTORS.token)
     expect(hex(encodePutObjectRequest({
       storeId: 's', transactionItems: [{ key: 'k', version: 3, value: payload.subarray(0, 5) }], deleteItems: []
-    }))).toBe(RN_VECTORS.put)
+    }))).toBe(VECTORS.put)
   })
 
-  test('decrypts a React Native blob, and only for its wallet and key', () => {
+  test('decrypts the vector blob, and only for its wallet and key', () => {
     const { key, payload } = vectorInputs()
-    const blob = Buffer.from(RN_VECTORS.blob, 'hex')
+    const blob = Buffer.from(VECTORS.blob, 'hex')
     expect(hex(decodeBackupBlob(blob, 'abcd1234', key))).toBe(hex(payload))
     expect(() => decodeBackupBlob(blob, 'ffffffff', key)).toThrow(/different wallet/)
     expect(() => decodeBackupBlob(blob, 'abcd1234', new Uint8Array(32).fill(9))).toThrow(VssError)
@@ -368,7 +368,7 @@ describe('VSS backup and restore', () => {
 
     // only a file backup: the server has nothing
     wallet.results.backupInfo = true
-    account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
+    await account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
     wallet.results.backupInfo = false
     expect(await account.vssBackupInfo()).toMatchObject({ backupExists: false, knownVersion: null, backupRequired: true })
 
@@ -377,12 +377,23 @@ describe('VSS backup and restore', () => {
 
     // the wallet changes, then a file backup clears rgb-lib's flag: the server copy is still behind
     wallet.results.backupInfo = true
-    account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
+    await account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
     wallet.results.backupInfo = false
     expect(await account.vssBackupInfo()).toMatchObject({ serverVersion: 1, knownVersion: 1, backupRequired: true })
 
     await account.vssBackup()
     expect((await account.vssBackupInfo()).backupRequired).toBe(false)
+  })
+
+  test('a file backup marks a VSS upload due even if backupInfo() said nothing changed', async () => {
+    const account = backupWrites(await walletOf(fresh()).getAccount(), 'a')
+    await account.vssBackup()
+    expect((await account.vssBackupInfo()).backupRequired).toBe(false)
+
+    // backupInfo() answers false, and another operation changes the wallet before the file backup clears the flag
+    fake.wallets.at(-1).results.backupInfo = false
+    await account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
+    expect(await account.vssBackupInfo()).toMatchObject({ serverVersion: 1, knownVersion: 1, backupRequired: true })
   })
 
   test('a change marked while an upload runs keeps the backup due', async () => {
@@ -391,9 +402,9 @@ describe('VSS backup and restore', () => {
     wallet.results.backupInfo = false
 
     // while the upload is on the wire, the wallet changes and a file backup is made
-    server.afterPut = () => {
+    server.afterPut = async () => {
       wallet.results.backupInfo = true
-      account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
+      await account.createBackup({ backupPath: join(fresh(), 'f.rgb'), password: 'pw' })
       wallet.results.backupInfo = false
     }
     expect(await account.vssBackup()).toEqual({ version: 1 })
@@ -420,7 +431,7 @@ describe('VSS backup and restore', () => {
 
   test('a lost response does not turn into a conflict with ourselves', async () => {
     const account = backupWrites(await walletOf(fresh()).getAccount(), 'a')
-    server.afterPut = () => { throw new Error('connection reset') }
+    server.afterPut = async () => { throw new Error('connection reset') }
     await expect(account.vssBackup()).rejects.toMatchObject({ code: 'VSS_NETWORK' })
     expect((await account.vssBackupInfo()).backupRequired).toBe(true)
     expect(await account.vssBackup()).toEqual({ version: 2 })
@@ -477,6 +488,21 @@ describe('VSS backup and restore', () => {
     expect(readFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('restored')
   })
 
+  test('getAccount during a VSS restore waits for it and returns the restored account', async () => {
+    await backupWrites(await walletOf(fresh()).getAccount(), 'server-copy').vssBackup()
+
+    const restored = restoreCreatesWallet()
+    const restoredAtOpen = []
+    fake.onOpen = () => restoredAtOpen.push(restored.length)
+    const manager = walletOf(fresh())
+    const restoring = manager.restoreAccountFromVss()
+    const opening = manager.getAccount()
+    const [account, other] = await Promise.all([restoring, opening])
+    expect(other).toBe(account)
+    expect(restoredAtOpen).toEqual([1])
+    await expect(manager.restoreAccountFromVss({ overwrite: true })).rejects.toThrow(/already open/)
+  })
+
   test('does not replace a wallet created during the download, without overwrite', async () => {
     await backupWrites(await walletOf(fresh()).getAccount(), 'server-copy').vssBackup()
 
@@ -507,9 +533,9 @@ describe('VSS backup and restore', () => {
     mkdirSync(join(dataDir, FINGERPRINT))
     writeFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'local')
     restoreCreatesWallet()
-    fake.onOpen = () => { throw new Error(`RgbLib(WalletAlreadyOpen { path: "${dataDir}" })`) }
+    fake.onOpen = () => { throw rgbLibError('WalletAlreadyOpen', `Wallet in ${dataDir} is already open`) }
 
-    await expect(walletOf(dataDir).restoreAccountFromVss({ overwrite: true })).rejects.toThrow(/WalletAlreadyOpen/)
+    await expect(walletOf(dataDir).restoreAccountFromVss({ overwrite: true })).rejects.toMatchObject({ code: 'WalletAlreadyOpen' })
     expect(readFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'utf8')).toBe('local')
     expect(fake.restored).toHaveLength(0)
   })
@@ -522,7 +548,7 @@ describe('VSS backup and restore', () => {
     writeFileSync(join(dataDir, FINGERPRINT, 'rgb_lib_db'), 'local')
     fake.onRestore = (file, password, targetDir) => {
       mkdirSync(join(targetDir, FINGERPRINT))
-      throw new Error('RgbLib(WrongPassword)')
+      throw rgbLibError('WrongPassword')
     }
 
     const manager = walletOf(dataDir)
@@ -602,8 +628,8 @@ describe('VSS backup and restore', () => {
     mkdirSync(join(busy, `${FINGERPRINT}.vss-restoring`))
     mkdirSync(join(busy, FINGERPRINT))
     writeFileSync(join(busy, FINGERPRINT, 'restore.in_progress'), '')
-    fake.onOpen = () => { throw new Error(`RgbLib(WalletAlreadyOpen { path: "${busy}" })`) }
-    await expect(walletOf(busy).restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })).rejects.toThrow(/WalletAlreadyOpen/)
+    fake.onOpen = () => { throw rgbLibError('WalletAlreadyOpen', `Wallet in ${busy} is already open`) }
+    await expect(walletOf(busy).restoreAccountFromBackup({ backupFilePath: '/b.rgb', password: 'pw' })).rejects.toMatchObject({ code: 'WalletAlreadyOpen' })
     expect(readdirSync(join(busy, FINGERPRINT))).toEqual(['restore.in_progress'])
     expect(existsSync(join(busy, `${FINGERPRINT}.vss-restoring`))).toBe(true)
     fake.onOpen = null
@@ -658,7 +684,7 @@ describe('VSS backup and restore', () => {
   test('the last upload error outlives the account', async () => {
     const dataDir = fresh()
     const account = backupWrites(await walletOf(dataDir).getAccount(), 'a')
-    server.afterPut = () => { throw new Error('connection reset') }
+    server.afterPut = async () => { throw new Error('connection reset') }
     await expect(account.vssBackup()).rejects.toMatchObject({ code: 'VSS_NETWORK' })
     managers.splice(0).forEach((manager) => manager.dispose())
 

@@ -17,10 +17,11 @@ import { WalletAccountReadOnly, DisposalError, NoSuchElementError, ValueError } 
 
 import fs from 'fs'
 
-import rgblib from '@utexo/rgb-lib-bare'
 import { base64 } from '@scure/base'
 import { HDKey } from '@scure/bip32'
 import { p2tr } from '@scure/btc-signer'
+
+import rgblib from '#rgb-lib'
 
 import RgbWallet, { bitcoinNetworkOf, normalizeNetwork, rgbLibNetworkOf, skipSyncOf, toInteger } from './rgb-wallet.js'
 import { bip322Network, verifyMessageBip322 } from './message.js'
@@ -174,7 +175,7 @@ export function recipientFor (invoice, options) {
     expirationTimestamp: invoice.expirationTimestamp ?? null
   }
 
-  // The witness output's script is decoded from the invoice itself, so the psbt cannot redirect it.
+  // The witness output's script is decoded from the invoice itself, so the PSBT cannot redirect it.
   const witnessScriptHex = witness ? witnessScript(invoice.recipientId) : null
 
   return { recipient, witness, witnessScriptHex }
@@ -238,29 +239,39 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   }
 
   /**
-   * The rgb-lib-bare wallet.
+   * Returns the rgb-lib wallet, opening it on first use.
    *
    * @protected
-   * @type {any}
+   * @returns {Promise<any>} The rgb-lib wallet.
    * @throws {DisposalError} If the account has been disposed.
    */
-  get _wallet () {
-    if (!this._rgb?.wallet) {
+  async _wallet () {
+    this._assertNotDisposed()
+
+    return this._rgb.open()
+  }
+
+  /**
+   * Throws if the account has been disposed, or the account it shares the wallet with has.
+   *
+   * @protected
+   * @throws {DisposalError} If the account has been disposed.
+   */
+  _assertNotDisposed () {
+    if (!this._rgb || this._rgb.disposed) {
       throw new DisposalError('The wallet account has been disposed.')
     }
-
-    return this._rgb.wallet
   }
 
   /**
    * Returns the wallet's online session, connecting to the indexer on first use.
    *
    * @protected
-   * @returns {Object} The online session.
+   * @returns {Promise<Object>} The online session.
    * @throws {DisposalError} If the account has been disposed.
    */
-  _online () {
-    this._wallet // eslint-disable-line no-unused-expressions
+  async _online () {
+    this._assertNotDisposed()
 
     return this._rgb.online()
   }
@@ -270,10 +281,10 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    *
    * @protected
    * @param {boolean} skipSync - Whether the read skips the sync.
-   * @returns {Object | null} The online session, or null.
+   * @returns {Promise<Object | null>} The online session, or null.
    * @throws {DisposalError} If the account has been disposed.
    */
-  _readOnline (skipSync) {
+  async _readOnline (skipSync) {
     return skipSync ? null : this._online()
   }
 
@@ -286,7 +297,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * @throws {DisposalError} If the account has been disposed.
    */
   async getAddress () {
-    return this._fixedAddress ?? this._wallet.getAddress()
+    return this._fixedAddress ?? (await this._wallet()).getAddress()
   }
 
   /**
@@ -317,8 +328,8 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    */
   async getBalance (options) {
     const skipSync = skipSyncOf(options)
-
-    const balance = this._wallet.getBtcBalance(this._readOnline(skipSync), skipSync)
+    const wallet = await this._wallet()
+    const balance = await wallet.getBtcBalance(await this._readOnline(skipSync), skipSync)
 
     return balance.vanilla.settled
   }
@@ -330,7 +341,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * @returns {Promise<bigint>} The asset balance (in the asset's base unit).
    */
   async getTokenBalance (tokenAddress) {
-    return this._wallet.getAssetBalance(tokenAddress).settled
+    return (await this.getAssetBalance(tokenAddress)).settled
   }
 
   /**
@@ -340,7 +351,8 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * @returns {Promise<number>} The fee rate (in sat/vB, at least 1).
    */
   async getFeeRate (blocks = DEFAULT_FEE_BLOCKS) {
-    const rate = Number(this._wallet.getFeeEstimation(this._online(), toInteger(blocks, 'number of blocks')))
+    const wallet = await this._wallet()
+    const rate = Number(await wallet.getFeeEstimation(await this._online(), toInteger(blocks, 'number of blocks')))
 
     return Math.max(1, Math.ceil(Number.isFinite(rate) ? rate : 1))
   }
@@ -368,7 +380,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   }
 
   /**
-   * Quotes the costs of a send transaction operation. No utxo is reserved.
+   * Quotes the costs of a send transaction operation. No UTXO is reserved.
    *
    * @param {RgbTransaction} tx - The transaction.
    * @returns {Promise<Omit<TransactionResult, 'hash'>>} The transaction's quotes.
@@ -377,8 +389,9 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
     const skipSync = skipSyncOf(tx)
     const feeRate = await this._feeRate(tx.feeRate)
 
-    const psbt = this._wallet.sendBtcBegin(this._online(), tx.to, toInteger(tx.value, 'value'), BigInt(feeRate), skipSync,
-      true)
+    const wallet = await this._wallet()
+    const psbt = await wallet.sendBtcBegin(await this._online(), tx.to, toInteger(tx.value, 'value'), BigInt(feeRate),
+      skipSync, true)
 
     return { fee: psbtFee(psbt) }
   }
@@ -393,7 +406,8 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
   async quoteTransfer (options) {
     const { recipientMap, feeRate, minConfirmations, expirationTimestamp } = await this._transferPlan(options)
 
-    const begin = this._wallet.sendBegin(this._online(), recipientMap, false, BigInt(feeRate),
+    const wallet = await this._wallet()
+    const begin = await wallet.sendBegin(await this._online(), recipientMap, false, BigInt(feeRate),
       toInteger(minConfirmations, 'number of confirmations'), BigInt(expirationTimestamp), this._rgb.transportEndpoint,
       true)
 
@@ -417,7 +431,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
       throw new ValueError('The amount must be positive.')
     }
 
-    const invoice = rgblib.invoiceData(options.recipient)
+    const invoice = await this.decodeRgbInvoice(options.recipient)
 
     const network = rgbLibNetworkOf(this._network)
     if (String(invoice.network).toLowerCase() !== network.toLowerCase()) {
@@ -462,7 +476,7 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * @returns {Promise<Object | null>} The transaction's record, or null if the wallet has no such transaction.
    */
   async getTransactionReceipt (hash, options) {
-    const transactions = this.listTransactions(options)
+    const transactions = await this.listTransactions(options)
 
     return transactions.find(t => t.txid === hash) ?? null
   }
@@ -495,30 +509,30 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * Lists the wallet's RGB assets, grouped by schema.
    *
    * @param {string[]} [schemas] - The schemas to list (default: all).
-   * @returns {Object} The assets.
+   * @returns {Promise<Object>} The assets.
    */
-  listAssets (schemas = []) {
-    return this._wallet.listAssets(schemas)
+  async listAssets (schemas = []) {
+    return (await this._wallet()).listAssets(schemas)
   }
 
   /**
    * Returns the full balance of an RGB asset.
    *
    * @param {string} assetId - The asset's id.
-   * @returns {{ settled: number | bigint, future: number | bigint, spendable: number | bigint }} The balance.
+   * @returns {Promise<{ settled: bigint, future: bigint, spendable: bigint }>} The balance.
    */
-  getAssetBalance (assetId) {
-    return this._wallet.getAssetBalance(assetId)
+  async getAssetBalance (assetId) {
+    return (await this._wallet()).getAssetBalance(assetId)
   }
 
   /**
    * Returns the metadata of an RGB asset.
    *
    * @param {string} assetId - The asset's id.
-   * @returns {Object} The asset's metadata (name, ticker, precision, supply, ...).
+   * @returns {Promise<Object>} The asset's metadata (name, ticker, precision, supply, ...).
    */
-  getAssetMetadata (assetId) {
-    return this._wallet.getAssetMetadata(assetId)
+  async getAssetMetadata (assetId) {
+    return (await this._wallet()).getAssetMetadata(assetId)
   }
 
   /**
@@ -527,17 +541,19 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    *
    * @param {string} assetId - The asset's id.
    * @param {string} txid - The operation's transaction id.
-   * @returns {string} The consignment file's path.
+   * @returns {Promise<string>} The consignment file's path.
    * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
    * @throws {ValueError} If the consignment is not a file inside the wallet's data directory.
    * @throws {DisposalError} If the account has been disposed.
    */
-  getConsignmentPath (assetId, txid) {
+  async getConsignmentPath (assetId, txid) {
     if (typeof assetId !== 'string' || typeof txid !== 'string') {
       throw new ValueError('The asset id and the transaction id are required.')
     }
 
-    const paths = new Set(this._wallet.listTransfers({ Id: assetId }, { Txid: txid })
+    const transfers = await (await this._wallet()).listTransfers({ Id: assetId }, { Txid: txid })
+
+    const paths = new Set(transfers
       .map(transfer => transfer.consignmentPath)
       .filter(path => typeof path === 'string' && path.length > 0))
 
@@ -567,13 +583,13 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    *
    * @param {string} assetId - The asset's id.
    * @param {string} txid - The operation's transaction id.
-   * @returns {string} The consignment file's bytes, in base64.
+   * @returns {Promise<string>} The consignment file's bytes, in base64.
    * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
    * @throws {ValueError} If the consignment is not a file inside the wallet's data directory.
    * @throws {DisposalError} If the account has been disposed.
    */
-  getConsignment (assetId, txid) {
-    return base64.encode(new Uint8Array(fs.readFileSync(this.getConsignmentPath(assetId, txid))))
+  async getConsignment (assetId, txid) {
+    return base64.encode(new Uint8Array(fs.readFileSync(await this.getConsignmentPath(assetId, txid))))
   }
 
   /**
@@ -587,13 +603,13 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * @param {string} [options.txid] - The operation's transaction id, to find the wallet's consignment.
    * @param {'All' | 'Terminals' | { Witness: string }} [options.bundleFilter] - The bundles to inspect (default: the
    *   bundle of `txid` if set, otherwise `'Terminals'`, the bundles nothing in the consignment builds on).
-   * @returns {Object} rgb-lib's consignment inspection.
+   * @returns {Promise<Object>} rgb-lib's consignment inspection.
    * @throws {NoSuchElementError} If the wallet has no single consignment for this asset and transaction.
    * @throws {ValueError} If neither a consignment path nor an asset and a transaction are given.
    * @throws {DisposalError} If the account has been disposed.
    */
-  inspectConsignment (options = {}) {
-    const path = options.consignmentPath ?? this.getConsignmentPath(options.assetId, options.txid)
+  async inspectConsignment (options = {}) {
+    const path = options.consignmentPath ?? await this.getConsignmentPath(options.assetId, options.txid)
 
     const bundleFilter = options.bundleFilter ?? (options.txid ? { Witness: options.txid } : 'Terminals')
 
@@ -604,44 +620,47 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * Lists the wallet's RGB transfers.
    *
    * @param {string} [assetId] - If set, only lists the transfers of this asset.
-   * @returns {Object[]} The transfers.
+   * @returns {Promise<Object[]>} The transfers.
    */
-  listTransfers (assetId) {
-    return this._wallet.listTransfers(assetId ? { Id: assetId } : 'AnyOrNone', null)
+  async listTransfers (assetId) {
+    return (await this._wallet()).listTransfers(assetId ? { Id: assetId } : 'AnyOrNone', null)
   }
 
   /**
    * Lists the wallet's bitcoin transactions.
    *
    * @param {RgbReadOptions} [options] - The read's options.
-   * @returns {Object[]} The transactions.
+   * @returns {Promise<Object[]>} The transactions.
    */
-  listTransactions (options) {
+  async listTransactions (options) {
     const skipSync = skipSyncOf(options)
+    const wallet = await this._wallet()
 
-    return this._wallet.listTransactions(this._readOnline(skipSync), skipSync)
+    return wallet.listTransactions(await this._readOnline(skipSync), skipSync)
   }
 
   /**
-   * Lists the wallet's utxos with their RGB allocations.
+   * Lists the wallet's UTXOs with their RGB allocations.
    *
    * @param {boolean} [settledOnly] - If true, only lists settled allocations (default: false).
    * @param {RgbReadOptions} [options] - The read's options.
-   * @returns {Object[]} The utxos.
+   * @returns {Promise<Object[]>} The UTXOs.
    */
-  listUnspents (settledOnly = false, options) {
+  async listUnspents (settledOnly = false, options) {
     const skipSync = skipSyncOf(options)
+    const wallet = await this._wallet()
 
-    return this._wallet.listUnspents(this._readOnline(skipSync), settledOnly, skipSync)
+    return wallet.listUnspents(await this._readOnline(skipSync), settledOnly, skipSync)
   }
 
   /**
    * Decodes an RGB invoice.
    *
    * @param {string} invoice - The invoice.
-   * @returns {Object} The invoice's data.
+   * @returns {Promise<Object>} The invoice's data.
+   * @throws {Error} rgb-lib's `InvalidInvoice` (as `code`) if the invoice is not valid.
    */
-  decodeRgbInvoice (invoice) {
+  async decodeRgbInvoice (invoice) {
     return rgblib.invoiceData(invoice)
   }
 
@@ -649,9 +668,9 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * Decodes an RGB invoice (the 2.x form of `decodeRgbInvoice`).
    *
    * @param {{ invoice: string } | string} options - The invoice, or an object carrying it.
-   * @returns {Object} rgb-lib's invoice data.
+   * @returns {Promise<Object>} rgb-lib's invoice data.
    */
-  decodeRGBInvoice (options) {
+  async decodeRGBInvoice (options) {
     return this.decodeRgbInvoice(typeof options === 'string' ? options : options?.invoice)
   }
 
@@ -662,17 +681,29 @@ export default class WalletAccountReadOnlyRgb extends WalletAccountReadOnly {
    * @returns {Promise<Object | null>} The transfer, or null if the wallet has no transfer with this transaction.
    */
   async getTransferReceipt (hash) {
-    return this.listTransfers().find(t => t.txid === hash) ?? null
+    return (await this.listTransfers()).find(t => t.txid === hash) ?? null
   }
 
   /**
-   * Disposes the account, freeing the native wallet unless it belongs to the account this one was created from.
+   * Disposes the account, closing the rgb-lib wallet unless it belongs to the account this one was created from. The
+   * wallet closes once the calls already made on it are done, and releases its data directory then.
+   *
+   * @returns {Promise<void>} Resolves once that wallet is closed and its data directory released; it never rejects.
+   *   Await it before another process, or another wallet, opens the same data directory.
    */
   dispose () {
     if (this._ownsWallet && this._rgb) {
-      this._rgb.dispose()
+      /**
+       * Resolves once the rgb-lib wallet this account owned is closed and its data directory released.
+       *
+       * @protected
+       * @type {Promise<void> | undefined}
+       */
+      this._closing = this._rgb.dispose()
     }
 
     this._rgb = null
+
+    return this._closing ?? Promise.resolve()
   }
 }

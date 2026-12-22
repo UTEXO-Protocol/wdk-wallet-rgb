@@ -13,8 +13,7 @@
 // limitations under the License.
 'use strict'
 
-// Encryption of the VSS payload, byte for byte as rgb-lib-wasm (`wallet/vss.rs` `encrypt_data` / `decrypt_data`) and
-// the React Native SDK:
+// Encryption of the VSS payload:
 //
 // - key = HKDF-SHA256(salt, IKM = signing key, info = HKDF_INFO), 32 bytes;
 // - XChaCha20-Poly1305 over 239-byte plaintext blocks (255 bytes sealed);
