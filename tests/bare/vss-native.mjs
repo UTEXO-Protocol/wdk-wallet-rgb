@@ -1,4 +1,4 @@
-// VSS backup and restore on Bare with the native rgb-lib bindings (@rgb-tools/rgb-lib-bare), against a VSS server in memory. Not run by Jest (it needs
+// VSS backup and restore on Bare with the native rgb-lib bindings (rgb-lib-bare), against a VSS server in memory. Not run by Jest (it needs
 // the native addon): `npm run test:bare`, with Bare 1.37 or later on the PATH.
 import 'bare-wdk-runtime/global'
 import fs from 'bare-fs'

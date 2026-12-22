@@ -9,10 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Moved to rgb-lib's napi bindings from RGB-Tools, built from one crate (`rgb-lib/bindings/napi`) for Bare and
 Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI with JSON). Needs rgb-lib
-0.3.0-beta.9: `@rgb-tools/rgb-lib-bare` or `rgb-lib` (rgb-lib-nodejs) 0.3.0-beta.9 or later.
+0.3.0-beta.9: `rgb-lib-bare` or `rgb-lib` (rgb-lib-nodejs) 0.3.0-beta.9 or later.
 
 ### Added
-- Node.js 20.3+ support through `rgb-lib` (rgb-lib-nodejs), next to Bare 1.37+ through `@rgb-tools/rgb-lib-bare`.
+- Node.js 20.3+ support through `rgb-lib` (rgb-lib-nodejs), next to Bare 1.37+ through `rgb-lib-bare`.
   The package picks them with its `#rgb-lib` import (`bare` condition, `default`). Both are optional peer
   dependencies: install the one of the runtime (and, in mobile apps, `@rgb-tools/rgb-lib-bare-android` / `-ios`).
 - rgb-lib errors carry the rgb-lib error's name as `code` (e.g. `InsufficientBitcoins`, `WalletAlreadyOpen`,

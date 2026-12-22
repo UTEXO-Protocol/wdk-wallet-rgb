@@ -1547,7 +1547,7 @@ export default class WalletAccountRgb extends WalletAccountReadOnlyRgb {
 
   /**
    * Returns the rgb-lib wallet, to reach rgb-lib methods the account does not wrap. Its methods follow rgb-lib's
-   * napi bindings (`@rgb-tools/rgb-lib-bare` on Bare, `rgb-lib` on Node.js): they are async, take the online session
+   * napi bindings (`rgb-lib-bare` on Bare, `rgb-lib` on Node.js): they are async, take the online session
    * first and integers as BigInt, and their errors carry rgb-lib's error name as `code`. A psbt from one of its
    * `*Begin` methods can be signed with `signPsbt`. Don't close it: `dispose()` does.
    *

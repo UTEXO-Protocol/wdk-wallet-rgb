@@ -1,4 +1,4 @@
-// Stand-in for rgb-lib's napi bindings (`@rgb-tools/rgb-lib-bare` on Bare, `rgb-lib` on Node.js) in the tests: the
+// Stand-in for rgb-lib's napi bindings (`rgb-lib-bare` on Bare, `rgb-lib` on Node.js) in the tests: the
 // native addons don't load in Jest. It follows the bindings' contract:
 //
 // - every function and wallet method is async; wallets are created with `await Wallet.create(...)` and released with

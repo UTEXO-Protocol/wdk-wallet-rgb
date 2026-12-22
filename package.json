@@ -19,7 +19,7 @@
   "types": "./types",
   "imports": {
     "#rgb-lib": {
-      "bare": "@rgb-tools/rgb-lib-bare",
+      "bare": "rgb-lib-bare",
       "default": "rgb-lib"
     }
   },
@@ -43,11 +43,11 @@
     "sodium-universal": "5.0.1"
   },
   "peerDependencies": {
-    "@rgb-tools/rgb-lib-bare": ">=0.3.0-beta.9 <0.4.0",
+    "rgb-lib-bare": ">=0.3.0-beta.9 <0.4.0",
     "rgb-lib": ">=0.3.0-beta.9 <0.4.0"
   },
   "peerDependenciesMeta": {
-    "@rgb-tools/rgb-lib-bare": {
+    "rgb-lib-bare": {
       "optional": true
     },
     "rgb-lib": {

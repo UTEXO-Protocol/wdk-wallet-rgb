@@ -248,8 +248,8 @@ describe('WalletManagerRgb', () => {
 
   test('the package maps #rgb-lib to the napi bindings of each runtime', () => {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
-    expect(pkg.imports['#rgb-lib']).toEqual({ bare: '@rgb-tools/rgb-lib-bare', default: 'rgb-lib' })
-    for (const name of ['@rgb-tools/rgb-lib-bare', 'rgb-lib']) {
+    expect(pkg.imports['#rgb-lib']).toEqual({ bare: 'rgb-lib-bare', default: 'rgb-lib' })
+    for (const name of ['rgb-lib-bare', 'rgb-lib']) {
       expect(pkg.peerDependenciesMeta[name]).toEqual({ optional: true })
     }
   })

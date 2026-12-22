@@ -10,26 +10,24 @@
 
 An RGB wallet module for WDK (Wallet Development Kit). It derives the RGB account (BIP-86 Taproot) of a BIP-39 seed and supports bitcoin and RGB asset balances, sending bitcoin, transferring, issuing, inflating and burning RGB assets, receive invoices, message signing, and encrypted backups (local files or a VSS server).
 
-The module wraps rgb-lib's napi bindings from RGB-Tools: [`@rgb-tools/rgb-lib-bare`](https://github.com/RGB-Tools/rgb-lib-bare) on Bare and [`rgb-lib`](https://github.com/RGB-Tools/rgb-lib-nodejs) on Node.js, built from the same crate with the same API. The rgb-lib wallet is watch-only: it holds the account xpubs and builds the transactions, and the account signs them in JavaScript after checking each PSBT against what the operation should do.
+The module wraps rgb-lib's napi bindings from RGB-Tools: [`rgb-lib-bare`](https://github.com/RGB-Tools/rgb-lib-bare) on Bare and [`rgb-lib`](https://github.com/RGB-Tools/rgb-lib-nodejs) on Node.js, built from the same crate with the same API. The rgb-lib wallet is watch-only: it holds the account xpubs and builds the transactions, and the account signs them in JavaScript after checking each PSBT against what the operation should do.
 
 ## Installation
 
 ```bash
 npm install @utexo/wdk-wallet-rgb
 # and the rgb-lib bindings of the runtime (optional peer dependencies):
-npm install @rgb-tools/rgb-lib-bare   # Bare
-npm install rgb-lib                   # Node.js
+npm install rgb-lib-bare   # Bare
+npm install rgb-lib        # Node.js
 ```
 
-The package loads the bindings through its `#rgb-lib` import: `@rgb-tools/rgb-lib-bare` under Bare's `bare` condition, `rgb-lib` elsewhere. Mobile apps also install the device packages and link them with `bare-link`, as the [rgb-lib-bare README](https://github.com/RGB-Tools/rgb-lib-bare#mobile-apps) explains:
+The package loads the bindings through its `#rgb-lib` import: `rgb-lib-bare` under Bare's `bare` condition, `rgb-lib` elsewhere. Mobile apps also install the device packages and link them with `bare-link`, as the [rgb-lib-bare README](https://github.com/RGB-Tools/rgb-lib-bare#mobile-apps) explains:
 
 ```bash
 npm install @rgb-tools/rgb-lib-bare-android @rgb-tools/rgb-lib-bare-ios
 ```
 
 Both need rgb-lib 0.3.0-beta.9 or later: `rgb-lib` 0.3.0-beta.8 and earlier are the SWIG package, which this version does not run on.
-
-> **Not on npm yet:** `@rgb-tools/rgb-lib-bare` 0.3.0-beta.9 is tagged in [rgb-lib-bare](https://github.com/RGB-Tools/rgb-lib-bare) but not published; its platform packages (`@rgb-tools/rgb-lib-bare-darwin-arm64`, `-android`, `-ios`, …) are. Until it is, pack it from that tag: it holds only JavaScript.
 
 ## Quick Start
 
@@ -170,7 +168,7 @@ Transfers, drains, inflations, burns and the `*End` methods always sync: rgb-lib
 - **Networks**: Bitcoin mainnet, testnet, testnet4, signet, regtest, UTEXO (signet with UTEXO endpoints), and a custom signet (`signet_custom`)
 - **Address Types**: BIP-86 P2TR (Taproot)
 - **Indexers**: Electrum (`tcp://`, `ssl://`) and Esplora (`http://`, `https://`)
-- **Runtimes**: [Bare](https://github.com/holepunchto/bare) 1.37 or later (Linux x64/arm64, macOS, Windows x64, Android 10+ and iOS 15+, the hosts `@rgb-tools/rgb-lib-bare` ships for) and Node.js 20.3 or later (Linux, macOS and Windows x64, with `rgb-lib`).
+- **Runtimes**: [Bare](https://github.com/holepunchto/bare) 1.37 or later (Linux x64/arm64, macOS, Windows x64, Android 10+ and iOS 15+, the hosts `rgb-lib-bare` ships for) and Node.js 20.3 or later (Linux, macOS and Windows x64, with `rgb-lib`).
 
 > **Production endpoints:** The default indexers and RGB proxies are provided for convenience. Configure services you operate or trust for production.
 
