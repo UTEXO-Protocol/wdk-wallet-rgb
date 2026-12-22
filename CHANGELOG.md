@@ -7,71 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.0-rc.7] — Unreleased
 
-Moved to rgb-lib's napi bindings from RGB-Tools, built from one crate (`rgb-lib/bindings/napi`) for Bare and
-Node.js, so the package runs on both. They replace `@utexo/rgb-lib-bare` (C FFI with JSON). Needs rgb-lib
-0.3.0-beta.9: `rgb-lib-bare` or `rgb-lib` (rgb-lib-nodejs) 0.3.0-beta.9 exactly (peer dependencies pinned to that version).
+Runs on rgb-lib 0.3.0-beta.9 through its napi bindings, on Bare and Node.js. See [Installation](README.md#installation).
 
 ### Added
-- Node.js 20.3+ support through `rgb-lib` (rgb-lib-nodejs), next to Bare 1.37+ through `rgb-lib-bare`.
-  The package picks them with its `#rgb-lib` import (`bare` condition, `default`). Both are optional peer
-  dependencies: install the one of the runtime (and, in mobile apps, `@rgb-tools/rgb-lib-bare-android` / `-ios`).
-- rgb-lib errors carry the rgb-lib error's name as `code` (e.g. `InsufficientBitcoins`, `WalletAlreadyOpen`,
-  `SendCancelled`); the message is its description.
-- `listPendingVanillaTxs()` and `abortPendingVanillaTx(txid)` on `WalletAccountRgb`, as in rgb-lib.
-- `getPsbtTxid(psbt)`: the txid of a PSBT, for `abortPendingVanillaTx`.
+- Node.js 20.3+ support through `rgb-lib`, next to Bare 1.37+ through `rgb-lib-bare` (optional peer dependencies,
+  pinned to 0.3.0-beta.9).
+- `error.code` on rgb-lib errors: the rgb-lib error's name (e.g. `InsufficientBitcoins`).
+- `listPendingVanillaTxs()`, `abortPendingVanillaTx(txid)` and `getPsbtTxid(psbt)`.
 
 ### Changed
-- **Breaking:** every method that reaches rgb-lib returns a `Promise`. Newly async: `listAssets`,
-  `getAssetBalance`, `getAssetMetadata`, `listTransfers`, `listTransactions`, `listUnspents`, `decodeRgbInvoice`,
-  `decodeRGBInvoice`, `getConsignmentPath`, `getConsignment`, `inspectConsignment` (also on
-  `WalletAccountReadOnlyRgb`), and on `WalletAccountRgb` `issueAssetNia`/`Cfa`/`Uda`/`Ifa`, `refresh`, `sync`,
-  `failTransfers`, `deleteTransfers`, `createBackup`, `backupInfo`, `importContract`, `exportContract`,
-  `getReceivedMint`, `getTransfers`, `refreshWallet`, `syncWallet`, `restoreFromBackup`, `getRgbWallet`,
-  `getRgbOnline`. rgb-lib runs off the event loop; the calls on one wallet run in order.
-- **Breaking:** `getRgbWallet()` returns the napi wallet: async methods, `issueAssetNia` etc. (were
-  `issueAssetNIA`), errors with `code`. Don't close it: `dispose()` does.
-- **Breaking:** errors from rgb-lib no longer read `RgbLib(Variant ...)`: match `error.code` instead of the message.
-- `getReceivedMint` returns an array (empty if none), `sync` resolves to nothing, as rgb-lib does.
-- The rgb-lib wallet opens on first use; `getAccount()`, `WalletAccountRgb.at` and `fromBackup` open it before
-  returning, so `WalletAlreadyOpen` still comes from them.
-- `dispose()` closes the rgb-lib wallet once the calls already made on it are done. A wallet opened again in the
-  same process waits for that close instead of failing with `WalletAlreadyOpen`. `dispose()` on the manager and the
-  accounts returns a promise that resolves once the wallet is closed (it never rejects); await it before another
-  process opens the same `dataDir`. The keys and the seed are still erased before it returns.
-- `sendTransaction`, `transfer`, `createUtxos`, `drainTo`, `inflate` and `burn` run one after the other on an
-  account, so their rgb-lib calls don't interleave.
-- **Breaking:** bitcoin sends, UTXO creation and drains (`sendTransaction`, `signTransaction`, `createUtxos`,
-  `drainTo` and `sendBtcBegin`, `createUtxosBegin`, `drainToBegin`) are no longer begun as dry runs, as rgb-lib
-  0.3.0-beta.9 ends only an operation it saved. Their begin reserves the inputs until the end. In the one-call methods
-  (`sendTransaction`, `signTransaction`, `createUtxos`, `drainTo`), if the signer refuses the PSBT, the inputs are
-  released. A PSBT of `signTransaction` or of a `*Begin` that is never sent keeps its inputs reserved, and so does a
-  `*Begin` PSBT that `signPsbt` refuses: release them with `abortPendingVanillaTx`. If the end of a bitcoin send, a
-  UTXO creation or a drain fails, the inputs stay reserved too, as in rgb-lib, and the error carries the transaction's
-  id as `txid` and `endAttempted: true`. The transaction may be on the network: retry the end with the same signed
-  PSBT or check the transaction's status, and abort only a PSBT never signed, or whose every signed copy is gone.
-  Quotes are still dry runs.
-- From rgb-lib 0.3.0-beta.9: an IFA or BFA asset's `ticker` may be `null`, and `issueAssetIfa` takes no ticker or a
-  Unicode one (it no longer has to be upper-case ASCII); `sendEnd` ends a send only while it is initiated, so a send
-  already ended, waiting for the counterparty or failed gives `CannotEndTransfer`.
-- **Breaking:** rgb-lib 0.3.0-beta.9 changed the IFA and BFA schema ids and does not migrate them: IFA and BFA
-  assets of a wallet used with beta.8 are not carried over, and their consignments are refused with
-  `UnknownRgbSchema` by `inspectConsignment`. Before upgrading, end or fail their pending transfers.
-- A drain also spends the inputs that pending bitcoin sends, UTXO creations and drains reserved, as in rgb-lib:
-  check `listPendingVanillaTxs()` before `drainTo`/`drainToBegin` and abort the ones not needed.
-- A `getAccount()` made while `restoreAccountFromBackup` or `restoreAccountFromVss` runs waits for the restore and
-  returns its account (or fails with its error), instead of opening the wallet being restored.
-- With VSS, `createBackup` always records a VSS upload as due before the file backup: another operation can change
-  the wallet between rgb-lib's `backupInfo()` and `backup()`, and the file backup would clear the flag of that change.
-- The default mainnet indexer is the Electrum server `ssl://electrum.iriswallet.com:50003` (was
-  `ssl://electrs-01.utexo.com:50002`, which does not answer).
-- The default signet indexer is the esplora server `https://sandbox.esplora-01.mint.utexo.com` (was
-  `ssl://stage.electrs-signet.mint.utexo.com:60602`).
-- `SendCancelled` from `sendEnd` (the docs said its inputs were free): the send stays initiated until
-  `failTransfers(batchTransferIdx)` releases its allocations; then start a new send.
+- **Breaking:** every method that reaches rgb-lib returns a `Promise`, the reads and the issuances too.
+- **Breaking:** match rgb-lib errors by `error.code`; messages no longer read `RgbLib(Variant ...)`.
+- **Breaking:** `getRgbWallet()` returns the napi wallet (async methods, `issueAssetNia` for `issueAssetNIA`).
+- **Breaking:** bitcoin sends, UTXO creation and drains reserve their inputs from the begin to the end, as rgb-lib
+  0.3.0-beta.9 requires. A failed end keeps them, and its error has `txid` and `endAttempted`. See
+  [Security](README.md#security).
+- **Breaking:** IFA and BFA assets of a wallet used with rgb-lib 0.3.0-beta.8 are not carried over (new schema ids).
+  Before upgrading, end or fail their pending transfers.
+- `dispose()` returns a promise that resolves once the rgb-lib wallet is closed.
+- `getReceivedMint` returns an array; `sync` resolves to nothing.
+- IFA tickers are optional and may be Unicode; `sendEnd` gives `CannotEndTransfer` once a send is no longer initiated.
+- A drain also spends the inputs of pending bitcoin operations: check `listPendingVanillaTxs()` first.
+- Default indexers: mainnet `ssl://electrum.iriswallet.com:50003`, signet `https://sandbox.esplora-01.mint.utexo.com`.
+
+### Fixed
+- A `getAccount()` during a restore waits for it instead of opening the wallet being restored.
+- With VSS, a file backup no longer hides a wallet change from `vssBackupInfo()`.
 
 ### Removed
-- The `@utexo/rgb-lib-bare` dependency.
-- `MIGRATION.md`, the guide from v1 to v2 (it did not cover v3).
+- The `@utexo/rgb-lib-bare` dependency and `MIGRATION.md` (the v1 to v2 guide).
 
 ## [3.0.0-rc.6] — 2026-12-17
 
