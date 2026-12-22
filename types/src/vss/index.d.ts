@@ -14,7 +14,7 @@ export function vssSettings(vss: RgbVssConfig | null | undefined, network: strin
  * @returns {VssSecrets} The secrets.
  */
 export function deriveVssSecrets(seed: Uint8Array): VssSecrets;
-/** The default store id of a wallet. The React Native SDK uses the same with `_rn`, the web SDK `wallet_<fp>`. */
+/** The default store id of a wallet. */
 export function vssStoreId(masterFingerprint: any, network: any): string;
 /**
  * Returns the client of a wallet's backup, and the archive password.
@@ -77,8 +77,7 @@ export const VSS_STATE_FILE: "wdk-vss-state.json";
  * @property {string} password - The password of rgb-lib's backup archive.
  */
 /**
- * The default VSS server: UTEXO's development server, as in the RGB React Native and web SDKs, until a production
- * server exists. Used on every network but regtest and signet_custom, which have none.
+ * The default VSS server: UTEXO's development server, until a production server exists. Used on every network but regtest and signet_custom, which have none.
  */
 export const DEFAULT_VSS_SERVER_URL: "https://dev.vss-server.mint.utexo.com/vss";
 /** The suffix of a wallet directory that a VSS restore is replacing. */

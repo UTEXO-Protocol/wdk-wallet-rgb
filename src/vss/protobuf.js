@@ -13,8 +13,7 @@
 // limitations under the License.
 'use strict'
 
-// The VSS messages the backup sends and reads, in protobuf wire format. Field numbers match vss-server's proto (and
-// rgb-lib-wasm `wallet/vss.rs`). Only what the backup needs is here: no general protobuf support.
+// The VSS messages the backup sends and reads, in protobuf wire format. Field numbers match vss-server's proto. Only what the backup needs is here: no general protobuf support.
 
 /**
  * @typedef {Object} KeyValue

@@ -7,7 +7,7 @@ This guide explains how to migrate your RGB wallet state from `@utexo/wdk-wallet
 
 ## Overview
 
-`@utexo/wdk-wallet-rgb` v2 uses RGB SDK v2, which stores all wallet data locally using `rgb-lib` directly (no RGB Node server required). The migration process consists of:
+`@utexo/wdk-wallet-rgb` v2 stores all wallet data locally with `rgb-lib` (no RGB Node server required). The migration process consists of:
 
 1. Creating a backup of your wallet state in v1
 2. Restoring the backup in v2 to a local directory
@@ -48,7 +48,7 @@ const seedPhrase = 'your seed phrase here'
 // Initialize wallet manager in v1
 const manager = new WalletManagerRgb(seedPhrase, {
   network: 'testnet',
-  rgbNodeEndpoint: 'https://rgb-node.test.thunderstack.org' // v1 required parameter
+  rgbNodeEndpoint: 'https://rgb-node.example.com' // v1 required parameter
 })
 
 const account = await manager.getAccount()
@@ -90,13 +90,15 @@ https.get(backup.download_url, (response) => {
 
 ## Step 2: Restore Wallet in v2
 
-The backup is restored using `@utexo/wdk-wallet-rgb` v2:
+The backup is restored with `@utexo/wdk-wallet-rgb` v2: `restoreAccountFromBackup` restores it into the data directory
+and returns the account. Call it on a new wallet manager, before `getAccount()`:
 
 ```javascript
-import { restoreFromBackup } from '@utexo/rgb-sdk'
+import WalletManagerRgb from '@utexo/wdk-wallet-rgb@^2.0.0'
 import path from 'path'
 import fs from 'fs'
 
+const seedPhrase = 'your seed phrase here'
 const backupFilePath = './backups/wallet.backup'
 const password = 'your-strong-password'
 const dataDir = path.resolve('./restored-wallet')
@@ -106,37 +108,21 @@ if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true })
 }
 
-// Restore wallet from backup
-// This MUST be called BEFORE creating the WalletManager instance
-// Note: restoreFromBackup is imported from @utexo/rgb-sdk
-const responseMsg = restoreFromBackup({
-  backupFilePath,
-  password,
-  dataDir
-})
-
-console.log(responseMsg.message)
-```
-
-## Step 3: Initialize Wallet in v2
-
-After the restore is complete, the wallet instance is created pointing to the restored directory:
-
-```javascript
-import WalletManagerRgb from '@utexo/wdk-wallet-rgb@^2.0.0'
-
-const seedPhrase = 'your seed phrase here'
-
-// Initialize wallet manager in v2 pointing to restored directory
 const manager = new WalletManagerRgb(seedPhrase, {
   network: 'testnet',
-  dataDir: './restored-wallet', // Point to restored directory
-  indexerUrl: 'ssl://electrum.iriswallet.com:50013', // optional
-  transportEndpoint: 'rpcs://proxy.iriswallet.com/0.2/json-rpc' // optional
+  dataDir, // The restored directory
+  indexerUrl: 'ssl://electrum.example.com:50002', // optional: your indexer
+  transportEndpoint: 'rpcs://rgb-proxy.example.com/json-rpc' // optional: your RGB proxy
 })
 
-const account = await manager.getAccount()
+const account = await manager.restoreAccountFromBackup({ backupFilePath, password, dataDir })
+```
 
+## Step 3: Use the Wallet in v2
+
+The restored account works on the restored directory:
+
+```javascript
 // Register wallet (synchronous in v2)
 const { address, btcBalance } = account.registerWallet()
 console.log('Wallet address:', address)
@@ -155,7 +141,6 @@ Here's a complete example showing the full migration process:
 
 ```javascript
 import WalletManagerRgb from '@utexo/wdk-wallet-rgb'
-import { restoreFromBackup } from '@utexo/rgb-sdk'
 import fs from 'fs'
 import path from 'path'
 import https from 'https'
@@ -169,12 +154,12 @@ async function migrateFromV1ToV2() {
   // ============================================
   console.log('Step 1: Creating backup in v1...')
 
-  // Use v1 SDK for this step
+  // Use v1 of this package for this step
   const { default: WalletManagerRgbV1 } = await import('@utexo/wdk-wallet-rgb@^1.0.0')
 
   const managerV1 = new WalletManagerRgbV1(seedPhrase, {
     network: 'testnet',
-    rgbNodeEndpoint: 'https://rgb-node.test.thunderstack.org'
+    rgbNodeEndpoint: 'https://rgb-node.example.com'
   })
 
   const accountV1 = await managerV1.getAccount()
@@ -216,7 +201,14 @@ async function migrateFromV1ToV2() {
     fs.mkdirSync(dataDir, { recursive: true })
   }
 
-  restoreFromBackup({
+  const managerV2 = new WalletManagerRgb(seedPhrase, {
+    network: 'testnet',
+    dataDir,
+    indexerUrl: 'ssl://electrum.example.com:50002',
+    transportEndpoint: 'rpcs://rgb-proxy.example.com/json-rpc'
+  })
+
+  const accountV2 = await managerV2.restoreAccountFromBackup({
     backupFilePath,
     password: backupPassword,
     dataDir
@@ -225,18 +217,9 @@ async function migrateFromV1ToV2() {
   console.log('Wallet restored to:', dataDir)
 
   // ============================================
-  // STEP 3: Initialize wallet in v2
+  // STEP 3: Use the wallet in v2
   // ============================================
-  console.log('Step 3: Initializing wallet in v2...')
-
-  const managerV2 = new WalletManagerRgb(seedPhrase, {
-    network: 'testnet',
-    dataDir: dataDir,
-    indexerUrl: 'ssl://electrum.iriswallet.com:50013',
-    transportEndpoint: 'rpcs://proxy.iriswallet.com/0.2/json-rpc'
-  })
-
-  const accountV2 = await managerV2.getAccount()
+  console.log('Step 3: Using the wallet in v2...')
 
   // Register wallet (synchronous in v2)
   const { address, btcBalance } = accountV2.registerWallet()

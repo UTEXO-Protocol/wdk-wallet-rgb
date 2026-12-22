@@ -13,8 +13,7 @@
 // limitations under the License.
 'use strict'
 
-// The stored backup is one value, as rgb-lib-wasm (`wallet/backup_store.rs` `encode_backup_blob`) and the React
-// Native SDK store it:
+// The stored backup is one value:
 //
 //   version (1 byte) ‖ salt (32) ‖ nonce (19) ‖ ciphertext
 //

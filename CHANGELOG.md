@@ -137,7 +137,7 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
   `DisposalError` after `dispose()`; `dispose()` zeroes the manager's own copy of the seed (a caller's buffer is left intact).
 - Witness transfers check the output against the script decoded from the
   invoice's recipient ID.
-- Only mainnet, signet and utexo have default endpoints, the ones `@utexo/rgb-sdk-rn` uses: mainnet `ssl://electrs-01.utexo.com:50002` and
+- Only mainnet, signet and utexo have default endpoints: mainnet `ssl://electrs-01.utexo.com:50002` and
   `rpcs://rgb-proxy.utexo.com/json-rpc`, signet `ssl://stage.electrs-signet.mint.utexo.com:60602` and
   `rpcs://sandbox.rgb-proxy.utexo.com/json-rpc`, utexo `https://dev.esplora-01.mint.utexo.com` and
   `rpcs://dev.rgb-proxy.utexo.com/json-rpc`. testnet, testnet4 and regtest lost theirs: pass
@@ -180,12 +180,11 @@ wherever rgb-lib still offers it; what changed or is gone is listed below.
   refuses IFA and BFA on mainnet unless `allowRecklessSchemas` is set.
 - VSS backup again, without rgb-lib: the `vss: { url }` option, `vssBackup({ replaceVersion })`,
   `vssBackupInfo({ offline })` and `restoreAccountFromVss({ overwrite })`, and `VssError`. A JavaScript client
-  uploads rgb-lib's backup archive in the blob format of the RGB web and React Native SDKs, with secrets derived from
-  the 64-byte seed (a seed phrase or the seed itself), so their phrase-derived backups do not open here. Uploads run
+  uploads rgb-lib's backup archive, encrypted again, with secrets derived from the 64-byte seed (a seed phrase or the
+  seed itself), so a backup made with secrets derived from the phrase does not open here. Uploads run
   only when asked, and replace only the server version the wallet knows (`VSS_VERSION_CONFLICT` otherwise, with
   `replaceVersion` as the way out for the wallet to keep). An overwriting restore keeps the replaced wallet aside.
-  VSS is on by default with `DEFAULT_VSS_SERVER_URL` (UTEXO's development server, as in the React Native and
-  web SDKs), except on regtest and signet_custom; `vss: null` turns it off.
+  VSS is on by default with `DEFAULT_VSS_SERVER_URL` (UTEXO's development server), except on regtest and signet_custom; `vss: null` turns it off.
   The 2.x VSS API (`configureVssBackup`, automatic uploads) and its server data are not supported.
 
 ### Removed

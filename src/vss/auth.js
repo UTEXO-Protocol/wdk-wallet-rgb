@@ -13,7 +13,7 @@
 // limitations under the License.
 'use strict'
 
-// VSS SigsAuth token, as rgb-lib-wasm `build_auth_token` (which matches vss-client-ng `sigs_auth.rs`):
+// VSS SigsAuth token, as vss-client-ng `sigs_auth.rs` builds it:
 //
 //   hex(compressed pubkey) ‖ hex(compact ECDSA signature) ‖ timestamp
 //
